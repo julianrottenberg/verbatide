@@ -84,7 +84,7 @@ A provider that hit a wall is skipped for 24 h, so later dictations go straight 
 
 ### Easiest: download the APK
 
-Grab the latest APK from [GitHub Releases](https://github.com/julianrottenberg/verbatide/releases). CI builds a signed release APK on every release.
+Grab the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). CI builds and signs the release APK on Forgejo for every `v*` tag; [GitHub](https://github.com/julianrottenberg/verbatide/releases) is a read-only mirror.
 
 Open it on your phone, install it, then launch the app once to finish setup.
 
@@ -93,7 +93,7 @@ Open it on your phone, install it, then launch the app once to finish setup.
 Requires JDK 17 and Android SDK.
 
 ```bash
-git clone https://github.com/julianrottenberg/verbatide.git && cd verbatide
+git clone https://git.julianrottenberg.com/julianrottenberg/verbatide.git && cd verbatide
 make build
 ```
 

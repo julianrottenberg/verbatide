@@ -116,8 +116,14 @@ jobs:
         # GitHub-hosted runners ship the SDK at /usr/local/lib/android/sdk;
         # anywhere else (Forgejo, plain node images) download the
         # commandline-tools ourselves first. Works on both.
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
+          # Every step in this job appends here; the failure reporter below reads
+          # it, because the Forgejo API cannot hand out job logs. /tmp is stable
+          # across the steps of one job, RUNNER_TEMP is not guaranteed to be set.
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          echo "=== Install Android SDK packages ==="
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if [ ! -d "$SDK/cmdline-tools" ]; then
             echo "No preinstalled SDK at $SDK — fetching commandline-tools"
@@ -146,7 +152,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          echo "=== Build release APK ==="
           if [ -z "${ANDROID_KEYSTORE_BASE64}" ]; then
             echo "::error::ANDROID_KEYSTORE_BASE64 is not set — refusing to publish an unsigned release APK"
             exit 1
@@ -154,7 +164,11 @@ jobs:
           ./gradlew assembleRelease --stacktrace
 
       - name: Rename APK to verbatide
+        shell: bash
         run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          echo "=== Rename APK to verbatide ==="
           APK="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK" ]; then
             echo "::error::$APK was not produced"
@@ -176,6 +190,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
           # No python3, no jq: the Forgejo runner image ships neither, and the
           # GitHub image does not guarantee jq either. Everything below is bash
           # + coreutils + curl, so one step works unchanged on both hosts.
@@ -245,7 +260,7 @@ jobs:
             echo "Uploaded $(basename "$APK") to release $TAG"
           }
 
-          publish 2>&1 | tee "$RUNNER_TEMP/release.log"
+          publish
 
       - name: Record CI failure in an issue
         # Forgejo 1.22 has no job-log API and the runner host is not reachable
@@ -264,7 +279,11 @@ jobs:
           else
             API="$GITHUB_SERVER_URL/api/v1"
           fi
-          TAIL="$(tail -n 80 "$RUNNER_TEMP/release.log" 2>/dev/null || echo 'no step log captured')"
+          TAIL="$(tail -n 120 /tmp/verbatide-ci.log 2>/dev/null || echo 'no step log captured')"
+          if [ "$TAIL" = 'no step log captured' ]; then
+            TAIL="No step wrote a log. The failure happened before any step in this
+          job could start, or the runner container was reused from an earlier job."
+          fi
           ESCAPED="$(printf '%s' "$TAIL" \
             | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
