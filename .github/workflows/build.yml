@@ -94,7 +94,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      # contents: write publishes the release; issues: write lets the failure
+      # reporter below file the log it could not otherwise surface.
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,61 +172,104 @@ jobs:
         # GitHub gets auto-generated notes, Forgejo gets the commit log
         # between the previous tag and this one.
       - name: Create release and upload APK
+        shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -eu
+          # No python3, no jq: the Forgejo runner image ships neither, and the
+          # GitHub image does not guarantee jq either. Everything below is bash
+          # + coreutils + curl, so one step works unchanged on both hosts.
+          set -euo pipefail
+
+          json_escape() {
+            # stdin -> JSON string *contents* (backslashes and quotes escaped,
+            # newlines as \n). Used for the release body and the issue body.
+            awk 'BEGIN { ORS = "" }
+                 NR > 1 { printf "\\n" }
+                 { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s", $0 }'
+          }
+          json_first_id() { grep -o '"id":[0-9]*' | head -n 1 | cut -d: -f2; }
+
+          publish() {
+            REPO="$GITHUB_REPOSITORY"
+            TAG="$GITHUB_REF_NAME"
+            APK="$(ls app/build/outputs/apk/release/verbatide-*.apk)"
+            [ -f "$APK" ] || { echo "::error::no APK found"; exit 1; }
+
+            PREV="$(git describe --tags --abbrev=0 HEAD~1 2>/dev/null || true)"
+            if [ -n "$PREV" ]; then
+              LOG="$(git log --oneline --no-decorate "$PREV..HEAD")"
+            else
+              LOG="$(git log --oneline --no-decorate -20)"
+            fi
+            BODY="\"$(printf '%s' "$LOG" | json_escape)\""
+
+            if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
+              API="https://api.github.com"
+              UPLOAD="https://uploads.github.com"
+              CREATE="{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"generate_release_notes\":true}"
+            else
+              API="$GITHUB_SERVER_URL/api/v1"
+              UPLOAD="$GITHUB_SERVER_URL/api/v1"
+              CREATE="{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$BODY,\"draft\":false,\"prerelease\":false}"
+            fi
+
+            # Idempotent: reuse the release if a re-run already created it.
+            REL="$(curl -fsS -H "Authorization: token $TOKEN" "$API/repos/$REPO/releases/tags/$TAG" 2>/dev/null || true)"
+            ID="$(printf '%s' "$REL" | json_first_id || true)"
+            if [ -z "${ID:-}" ]; then
+              ID="$(curl -fsS -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+                      -d "$CREATE" "$API/repos/$REPO/releases" | json_first_id)"
+              echo "Created release $TAG (id $ID)"
+            else
+              echo "Release $TAG already exists (id $ID)"
+              # Both APIs reject duplicate asset names — drop an existing one
+              # first (the two hosts also use different DELETE paths).
+              AID="$(printf '%s' "$REL" | tr '{' '\n' \
+                     | grep -F "\"name\":\"$(basename "$APK")\"" | head -n 1 | json_first_id || true)"
+              if [ -n "${AID:-}" ]; then
+                if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
+                  DEL="$API/repos/$REPO/releases/assets/$AID"
+                else
+                  DEL="$API/repos/$REPO/releases/$ID/assets/$AID"
+                fi
+                curl -fsS -X DELETE -H "Authorization: token $TOKEN" "$DEL" > /dev/null
+                echo "Deleted existing asset $(basename "$APK") (id $AID)"
+              fi
+            fi
+
+            curl -fsS -X POST -H "Authorization: token $TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$APK" \
+              "$UPLOAD/repos/$REPO/releases/$ID/assets?name=$(basename "$APK")" > /dev/null
+            echo "Uploaded $(basename "$APK") to release $TAG"
+          }
+
+          publish 2>&1 | tee "$RUNNER_TEMP/release.log"
+
+      - name: Record CI failure in an issue
+        # Forgejo 1.22 has no job-log API and the runner host is not reachable
+        # from the dev laptop, so a red run is otherwise invisible. On failure
+        # the captured step log is posted as a repo issue, which the API can
+        # read back.
+        if: failure()
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
           REPO="$GITHUB_REPOSITORY"
-          TAG="$GITHUB_REF_NAME"
-          APK="$(ls app/build/outputs/apk/release/verbatide-*.apk)"
-          [ -f "$APK" ] || { echo "::error::no APK found"; exit 1; }
-
-          PREV="$(git describe --tags --abbrev=0 HEAD~1 2>/dev/null || true)"
-          if [ -n "$PREV" ]; then
-            LOG="$(git log --oneline --no-decorate "$PREV..HEAD")"
-          else
-            LOG="$(git log --oneline --no-decorate -20)"
-          fi
-          BODY="$(printf '%s' "$LOG" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
-
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
             API="https://api.github.com"
-            UPLOAD="https://uploads.github.com"
-            CREATE="{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"generate_release_notes\":true}"
           else
             API="$GITHUB_SERVER_URL/api/v1"
-            UPLOAD="$GITHUB_SERVER_URL/api/v1"
-            CREATE="{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$BODY,\"draft\":false,\"prerelease\":false}"
           fi
-
-          # Idempotent: reuse the release if a re-run already created it.
-          REL="$(curl -fsS -H "Authorization: token $TOKEN" "$API/repos/$REPO/releases/tags/$TAG" 2>/dev/null || true)"
-          ID="$(printf '%s' "$REL" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null || true)"
-          if [ -z "${ID:-}" ]; then
-            ID="$(
-              curl -fsS -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
-                -d "$CREATE" "$API/repos/$REPO/releases" \
-                | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
-            )"
-            echo "Created release $TAG (id $ID)"
-          else
-            echo "Release $TAG already exists (id $ID)"
-            # Both APIs reject duplicate asset names — drop an existing one
-            # first (the two hosts also use different DELETE paths).
-            AID="$(printf '%s' "$REL" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(next((a["id"] for a in r.get("assets", []) if a["name"] == sys.argv[1]), ""))' "$(basename "$APK")")"
-            if [ -n "$AID" ]; then
-              if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
-                DEL="$API/repos/$REPO/releases/assets/$AID"
-              else
-                DEL="$API/repos/$REPO/releases/$ID/assets/$AID"
-              fi
-              curl -fsS -X DELETE -H "Authorization: token $TOKEN" "$DEL" > /dev/null
-              echo "Deleted existing asset $(basename "$APK") (id $AID)"
-            fi
-          fi
-
-          curl -fsS -X POST -H "Authorization: token $TOKEN" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary "@$APK" \
-            "$UPLOAD/repos/$REPO/releases/$ID/assets?name=$(basename "$APK")" > /dev/null
-          echo "Uploaded $(basename "$APK") to release $TAG"
+          TAIL="$(tail -n 80 "$RUNNER_TEMP/release.log" 2>/dev/null || echo 'no step log captured')"
+          ESCAPED="$(printf '%s' "$TAIL" \
+            | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s", $0 }')"
+          REF="${GITHUB_REF_NAME:-unknown}"
+          TITLE="CI failure: run $GITHUB_RUN_NUMBER on $REF"
+          curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+            -d "{\"title\":\"$TITLE\",\"body\":\"$ESCAPED\"}" \
+            "$API/repos/$REPO/issues" > /dev/null \
+            && echo "Posted the failure log as an issue: $TITLE"
