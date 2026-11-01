@@ -99,6 +99,18 @@ jobs:
       contents: write
       issues: write
     steps:
+      - name: Open the CI log
+        # Runs before checkout, so a failure in setup, checkout or setup-java
+        # still leaves evidence: without this, the failure reporter cannot tell
+        # "the job never started" from "no step logged anything".
+        # Never print the environment here. Secrets stay out of this file, which
+        # is posted to a public issue.
+        shell: bash
+        run: |
+          set -uo pipefail
+          echo "=== job started at $(date -u +%FT%TZ) ===" > /tmp/verbatide-ci.log
+          echo "ref=${GITHUB_REF:-unset} sha=${GITHUB_SHA:-unset} runner=${RUNNER_NAME:-unset}"
+          echo "pwd=$(pwd)"
       - uses: actions/checkout@v4
         with:
           # Full history: the Forgejo release step below derives release
