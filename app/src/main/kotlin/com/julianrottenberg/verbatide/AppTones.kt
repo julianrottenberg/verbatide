@@ -136,6 +136,32 @@ object ToneManager {
         toneKey: String,
     ): List<AppToneMapping> = mappings.filterNot { it.toneKey == toneKey }
 
+    /**
+     * Mapping list after the app picker closes for [toneKey]. Selected packages
+     * point at that tone, packages deselected for it lose their mapping, and
+     * assignments belonging to other tones stay untouched.
+     *
+     * Selection, not visibility, decides: an app filtered out by the picker's
+     * search box keeps its mapping because it is still in [selected].
+     */
+    fun applySelection(
+        existing: List<AppToneMapping>,
+        selected: Set<String>,
+        labels: Map<String, String>,
+        toneKey: String,
+    ): List<AppToneMapping> {
+        val kept = existing.filter { it.toneKey != toneKey && it.packageName !in selected }
+        val assigned =
+            selected.map { pkg ->
+                val label =
+                    labels[pkg]
+                        ?: existing.firstOrNull { it.packageName == pkg }?.appLabel
+                        ?: pkg
+                AppToneMapping(pkg, label, toneKey)
+            }
+        return kept + assigned
+    }
+
     fun toneFor(
         mappings: List<AppToneMapping>,
         packageName: String?,
@@ -174,6 +200,12 @@ object ToneManager {
     ) {
         writeMappings(context, mappings(context).filterNot { it.packageName == packageName })
     }
+
+    /** Replaces the whole mapping table, e.g. with the result of [applySelection]. */
+    fun replaceMappings(
+        context: Context,
+        mappings: List<AppToneMapping>,
+    ) = writeMappings(context, mappings)
 
     fun effectiveTones(context: Context): List<Tone> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

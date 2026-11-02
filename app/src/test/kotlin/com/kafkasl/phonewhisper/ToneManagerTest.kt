@@ -127,4 +127,43 @@ class ToneManagerTest {
         assertEquals("A", tones[0].label)
         assertFalse(tones[0].instruction.isBlank())
     }
+
+    @Test
+    fun applySelectionAssignsSelectedAppsAndKeepsOtherTones() {
+        val existing =
+            listOf(
+                AppToneMapping("com.whatsapp", "WhatsApp", "formal"),
+                AppToneMapping("com.slack", "Slack", "formal"),
+            )
+        val result =
+            ToneManager.applySelection(
+                existing,
+                linkedSetOf("com.whatsapp", "org.telegram.messenger"),
+                mapOf("org.telegram.messenger" to "Telegram"),
+                "casual",
+            )
+        assertEquals(3, result.size)
+        assertEquals("casual", result.first { it.packageName == "com.whatsapp" }.toneKey)
+        assertEquals("Telegram", result.first { it.packageName == "org.telegram.messenger" }.appLabel)
+        assertEquals("formal", result.first { it.packageName == "com.slack" }.toneKey)
+    }
+
+    @Test
+    fun applySelectionDropsDeselectedAppsOfThisToneOnly() {
+        val existing =
+            listOf(
+                AppToneMapping("com.whatsapp", "WhatsApp", "casual"),
+                AppToneMapping("com.gmail", "Gmail", "formal"),
+            )
+        val result = ToneManager.applySelection(existing, emptySet(), emptyMap(), "casual")
+        assertEquals(listOf("com.gmail"), result.map { it.packageName })
+    }
+
+    @Test
+    fun applySelectionKeepsKnownLabelWhenAppIsNotInPickerList() {
+        val existing = listOf(AppToneMapping("com.example.gone", "Old label", "formal"))
+        val result = ToneManager.applySelection(existing, setOf("com.example.gone"), emptyMap(), "casual")
+        assertEquals("Old label", result.single().appLabel)
+        assertEquals("casual", result.single().toneKey)
+    }
 }

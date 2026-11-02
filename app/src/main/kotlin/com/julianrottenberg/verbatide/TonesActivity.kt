@@ -70,7 +70,7 @@ class TonesActivity : AppCompatActivity() {
     override fun onBackPressed() {
         when (screen) {
             Screen.PICKER -> {
-                showDetail(detailToneKey)
+                commitPicker()
             }
 
             Screen.DETAIL -> {
@@ -301,7 +301,7 @@ class TonesActivity : AppCompatActivity() {
                         "Apps for ${tone.label}",
                         actionLabel = "Done",
                         onAction = { applyPicker(tone) },
-                        onBack = { showDetail(tone.key) },
+                        onBack = { commitPicker() },
                     ),
                     layoutWidth(),
                 )
@@ -395,9 +395,15 @@ class TonesActivity : AppCompatActivity() {
         currentMapping: AppToneMapping?,
         tone: Tone,
     ): View {
+        // The checkbox must not own the click. A CheckBox is clickable by
+        // default, so a tap on the box toggled only its own drawable and never
+        // touched pickerSelection: the row looked selected, Done saved nothing,
+        // and the app never appeared under the tone.
         val box =
             CheckBox(this).apply {
                 isChecked = entry.packageName in pickerSelection
+                isClickable = false
+                isFocusable = false
             }
         val secondary =
             if (currentMapping != null && currentMapping.toneKey != tone.key) {
@@ -454,18 +460,22 @@ class TonesActivity : AppCompatActivity() {
         showPicker()
     }
 
+    /** Leaves the picker and saves it, so both Done and Back keep the selection. */
+    private fun commitPicker() {
+        val tone = ToneManager.effectiveTones(this).firstOrNull { it.key == detailToneKey } ?: return showList()
+        applyPicker(tone)
+    }
+
     private fun applyPicker(tone: Tone) {
-        val entries = appEntries.orEmpty()
-        val before =
-            ToneManager
-                .mappings(this)
-                .filter { it.toneKey == tone.key }
-                .map { it.packageName }
-                .toSet()
-        entries.filter { it.packageName in pickerSelection }.forEach {
-            ToneManager.upsert(this, AppToneMapping(it.packageName, it.label, tone.key))
-        }
-        (before - pickerSelection).forEach { ToneManager.remove(this, it) }
+        val labels = appEntries.orEmpty().associate { it.packageName to it.label }
+        val updated =
+            ToneManager.applySelection(
+                ToneManager.mappings(this),
+                pickerSelection,
+                labels,
+                tone.key,
+            )
+        ToneManager.replaceMappings(this, updated)
         showDetail(tone.key)
     }
 
