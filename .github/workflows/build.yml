@@ -73,13 +73,16 @@ jobs:
 
       - name: Build debug APK
         shell: bash
-        # The runner is a small VPS. Gradle defaults plus an extra JVM is what
-        # got the daemon killed, so: one JVM, modest heap, two workers.
+        # The runner container is capped at 2 GiB. Gradle's Kotlin compile
+        # daemon is a second JVM with its own heap, and two JVMs under a 2 GiB
+        # cgroup is what got killed ("daemon disappeared"). In-process Kotlin
+        # compilation plus one modestly sized JVM keeps it to a single process.
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1024m -XX:MaxMetaspaceSize=384m"
+            -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m" \
+            -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Run unit tests
         shell: bash
@@ -87,7 +90,8 @@ jobs:
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew testDebugUnitTest --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1024m -XX:MaxMetaspaceSize=384m"
+            -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m" \
+            -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Rename APK to verbatide
         run: |
@@ -232,7 +236,8 @@ jobs:
             exit 1
           fi
           ./gradlew assembleRelease --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m"
+            -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m" \
+            -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Rename APK to verbatide
         shell: bash
