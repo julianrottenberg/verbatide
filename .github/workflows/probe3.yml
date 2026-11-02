@@ -1,0 +1,92 @@
+name: probe3
+
+# Manual only. Answers "do our builds cause the memory pressure?" by sampling
+# the host's memory counters before, during and after a real build in the same
+# job, then posting the numbers as an issue.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Sample and build
+        id: sample
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          snap() {
+            awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree|Committed_AS):/ \
+              { printf "%s %s %s\n", $1, $2, $3 }' /proc/meminfo
+            echo "load $(cut -d' ' -f1-3 /proc/loadavg)"
+            grep -E '^(oom_kill|pswpin|pswpout)' /proc/vmstat
+          }
+          SAMPLES=/tmp/samples.txt
+          : > "$SAMPLES"
+          echo "=== idle (20s) ===" >> "$SAMPLES"
+          for i in $(seq 1 10); do
+            echo "-- t$i" >> "$SAMPLES"
+            snap >> "$SAMPLES"
+            sleep 2
+          done
+          echo "=== build ===" >> "$SAMPLES"
+          ( for i in $(seq 1 150); do
+              echo "-- b$i" >> "$SAMPLES"
+              snap >> "$SAMPLES"
+              sleep 2
+            done ) &
+          SAMPLER=$!
+          ./gradlew assembleDebug --no-daemon --stacktrace \
+            > /tmp/build.txt 2>&1
+          BUILD_RC=$?
+          kill "$SAMPLER" 2>/dev/null || true
+          wait "$SAMPLER" 2>/dev/null || true
+          echo "build_rc=$BUILD_RC" >> "$SAMPLES"
+          tail -n 5 /tmp/build.txt >> "$SAMPLES"
+          echo "sample done"
+
+      - name: Report
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          REPO="$GITHUB_REPOSITORY"
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
+            API="https://api.github.com"
+          else
+            API="$GITHUB_SERVER_URL/api/v1"
+          fi
+          BODY="$(awk '
+            /^-- / { next }
+            /^=== / { print; next }
+            /^MemAvailable / { print "MemAvailable_mb", int($2/1024) }
+            /^SwapFree / { print "SwapFree_mb", int($2/1024) }
+            /^MemTotal / { print "MemTotal_mb", int($2/1024) }
+            /^SwapTotal / { print "SwapTotal_mb", int($2/1024) }
+            /^load / { print }
+            /^oom_kill|^pswpin|^pswpout/ { print }
+            /^build_rc/ { print }
+          ' /tmp/samples.txt | sort | uniq -c | sort -rn | head -40)"
+          ESC_AWK='BEGIN { ORS = "" }
+          NR > 1 { printf "\\n" }
+          { gsub(/[[:cntrl:]]/, " ")
+            gsub(/\\/, "\\\\"); gsub(/"/, "\\\"")
+            printf "%s", $0 }'
+          ESCAPED="$(printf '%s' "$BODY" | awk "$ESC_AWK")"
+          curl -fsS -X POST \
+            -H "Authorization: token $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"title\":\"Runner probe 3\",\"body\":\"$ESCAPED\"}" \
+            "$API/repos/$REPO/issues" > /dev/null
+          echo "probe 3 posted"
