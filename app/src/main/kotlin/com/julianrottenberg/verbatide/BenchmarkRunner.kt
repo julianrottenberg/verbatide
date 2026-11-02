@@ -25,6 +25,11 @@ object BenchmarkRunner {
         val ok: Boolean,
         val chars: Int = 0,
         val error: String = "",
+        /**
+         * True when the provider has a key but sits outside the active chain.
+         * It is benchmarked on request and still never used for dictation.
+         */
+        val offChain: Boolean = false,
     )
 
     data class Report(
@@ -51,6 +56,8 @@ object BenchmarkRunner {
                         .append(s.provider)
                         .append(" · ")
                         .append(s.model)
+                    if (s.offChain) b.append(" · not in chain")
+                    b
                         .append(" · ")
                         .append(status)
                     if (s.ok && s.chars > 0) b.append(" · ${s.chars} chars")
@@ -63,6 +70,22 @@ object BenchmarkRunner {
 
         /** Fastest successful provider on a stage, or null when every one failed. */
         fun fastest(stage: String): Sample? = samples.filter { it.stage == stage && it.ok }.minByOrNull { it.ms }
+    }
+
+    /**
+     * Providers a benchmark should try: every one in the chain that has a key,
+     * then every other eligible provider that has a key and is ready. Off-chain
+     * entries are tested on request; they never reach the dictation path.
+     */
+    fun candidates(
+        chain: List<Provider>,
+        eligible: List<Provider>,
+        hasKey: (Provider) -> Boolean,
+        ready: (Provider) -> Boolean,
+    ): List<Provider> {
+        val inChain = chain.filter { hasKey(it) }
+        val offChain = eligible.filter { it !in chain && hasKey(it) && ready(it) }
+        return (inChain + offChain).distinct()
     }
 
     /**
@@ -81,28 +104,43 @@ object BenchmarkRunner {
         val vocabulary = DictionaryManager.outputTerms(ctx)
         val audioMs = ((wav.size - 44).coerceAtLeast(0) / 32)
         val out = ArrayList<Sample>()
-        val sttChain = ProviderHealth.sttChain(prefs).filter { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() }
-        for (p in sttChain) {
+        val sttChain = ProviderHealth.sttChain(prefs)
+        val sttCandidates =
+            candidates(
+                chain = sttChain,
+                eligible = ProviderConfig.sttProviders,
+                hasKey = { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() },
+                ready = { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.STT, it) },
+            )
+        for (p in sttCandidates) {
             if (isCancelled()) {
                 abortAll()
                 break
             }
             val model = ProviderConfig.sttModelFor(prefs, p)
             onProgress("Transcribing with ${p.displayName}…")
-            out += transcribeOne(ctx, wav, language, vocabulary, p, model)
+            out += transcribeOne(ctx, wav, language, vocabulary, p, model, offChain = p !in sttChain)
         }
+        if (!isCancelled()) out += localSamples(ctx, wav, onProgress, isCancelled)
         if (rawText.isNotBlank() && !isCancelled()) {
             val prompt = prefs.getString("post_processing_prompt", PostProcessor.DEFAULT_PROMPT) ?: PostProcessor.DEFAULT_PROMPT
             val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))
-            val chatChain = ProviderHealth.chatChain(prefs).filter { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
-            for (p in chatChain) {
+            val chatChain = ProviderHealth.chatChain(prefs)
+            val chatCandidates =
+                candidates(
+                    chain = chatChain,
+                    eligible = ProviderConfig.chatProviders,
+                    hasKey = { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() },
+                    ready = { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.CHAT, it) },
+                )
+            for (p in chatCandidates) {
                 if (isCancelled()) {
                     abortAll()
                     break
                 }
                 val model = ProviderConfig.chatModelFor(prefs, p)
                 onProgress("Cleaning up with ${p.displayName}…")
-                out += cleanupOne(ctx, rawText, prompt, reasoning, language, p, model)
+                out += cleanupOne(ctx, rawText, prompt, reasoning, language, p, model, offChain = p !in chatChain)
             }
         }
         abortAll()
@@ -124,6 +162,79 @@ object BenchmarkRunner {
         FalTranscriber.cancel()
     }
 
+    /**
+     * Every model that is actually installed on the phone. These are the ones
+     * the benchmark can compare without a network call, so they belong in the
+     * same table as the cloud providers.
+     */
+    private fun localSamples(
+        ctx: Context,
+        wav: ByteArray,
+        onProgress: (String) -> Unit,
+        isCancelled: () -> Boolean,
+    ): List<Sample> {
+        val samples = pcm16ToFloat(wav)
+        if (samples.isEmpty()) return emptyList()
+        val out = ArrayList<Sample>()
+        for (name in LocalTranscriber.availableModels(ctx).sorted()) {
+            if (isCancelled()) break
+            onProgress("Transcribing locally with $name…")
+            val started = System.currentTimeMillis()
+            val transcriber = LocalTranscriber.create(ctx, name)
+            if (transcriber == null) {
+                out +=
+                    Sample(
+                        stage = "Transcription",
+                        provider = "On-device",
+                        model = name,
+                        ms = System.currentTimeMillis() - started,
+                        ok = false,
+                        error = "model failed to load",
+                    )
+                continue
+            }
+            out +=
+                try {
+                    val text = transcriber.transcribe(samples, 16_000)
+                    val ok = text.isNotBlank()
+                    Sample(
+                        stage = "Transcription",
+                        provider = "On-device",
+                        model = name,
+                        ms = System.currentTimeMillis() - started,
+                        ok = ok,
+                        chars = text.length,
+                        error = if (ok) "" else "empty transcript",
+                    )
+                } catch (e: Exception) {
+                    Sample(
+                        stage = "Transcription",
+                        provider = "On-device",
+                        model = name,
+                        ms = System.currentTimeMillis() - started,
+                        ok = false,
+                        error = e.message ?: "local error",
+                    )
+                } finally {
+                    transcriber.release()
+                }
+        }
+        return out
+    }
+
+    /** 16-bit little-endian PCM after the 44-byte WAV header, as sherpa expects. */
+    private fun pcm16ToFloat(wav: ByteArray): FloatArray {
+        val start = 44.coerceAtMost(wav.size)
+        val count = (wav.size - start) / 2
+        val out = FloatArray(count)
+        for (i in 0 until count) {
+            val lo = wav[start + i * 2].toInt() and 0xFF
+            val hi = wav[start + i * 2 + 1].toInt()
+            out[i] = ((hi shl 8) or lo).toShort().toFloat() / 32768f
+        }
+        return out
+    }
+
     private fun transcribeOne(
         ctx: Context,
         wav: ByteArray,
@@ -131,6 +242,7 @@ object BenchmarkRunner {
         vocabulary: List<String>,
         provider: Provider,
         model: String,
+        offChain: Boolean = false,
     ): Sample {
         var sample: Sample? = null
         val lock = Object()
@@ -147,6 +259,7 @@ object BenchmarkRunner {
                             ok,
                             text?.length ?: 0,
                             error ?: "",
+                            offChain = offChain,
                         )
                     lock.notifyAll()
                 }
@@ -187,7 +300,7 @@ object BenchmarkRunner {
                     break
                 }
             }
-            return sample ?: Sample("Transcription", provider.displayName, model, deadline - started, false, 0, "timeout")
+            return sample ?: Sample("Transcription", provider.displayName, model, deadline - started, false, 0, "timeout", offChain)
         }
     }
 
@@ -199,6 +312,7 @@ object BenchmarkRunner {
         language: String?,
         provider: Provider,
         model: String,
+        offChain: Boolean = false,
     ): Sample {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
         var sample: Sample? = null
@@ -228,6 +342,7 @@ object BenchmarkRunner {
                                 ok,
                                 r.text?.length ?: 0,
                                 r.error ?: if (ok) "" else "empty response",
+                                offChain = offChain,
                             )
                         lock.notifyAll()
                     }
@@ -242,7 +357,7 @@ object BenchmarkRunner {
                     break
                 }
             }
-            return sample ?: Sample("Cleanup", provider.displayName, model, deadline - started, false, 0, "timeout")
+            return sample ?: Sample("Cleanup", provider.displayName, model, deadline - started, false, 0, "timeout", offChain)
         }
     }
 }

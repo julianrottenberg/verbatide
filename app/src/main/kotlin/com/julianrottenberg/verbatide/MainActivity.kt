@@ -432,22 +432,17 @@ class MainActivity : AppCompatActivity() {
                 isClickable = false
                 buttonTintList = ColorStateList.valueOf(attrColor(com.google.android.material.R.attr.colorPrimary))
             }
-        val defaults = ProviderConfig.defaultsFor(provider)
-        val subtitle =
-            when (provider) {
-                Provider.OPENAI -> "api.openai.com · whisper-1 · gpt-4o-mini"
-                Provider.GROQ -> "api.groq.com · ${defaults.sttModel} · ${defaults.chatModel}"
-                Provider.OPENROUTER -> "openrouter.ai · ${defaults.sttModel} · ${defaults.chatModel}"
-                Provider.TOGETHER -> "api.together.ai · ${defaults.sttModel} · ${defaults.chatModel}"
-                Provider.VENICE -> "api.venice.ai · ${defaults.sttModel} · ${defaults.chatModel}"
-                Provider.MISTRAL -> "api.mistral.ai · voxtral-mini-latest · mistral-small"
-                Provider.NANOGPT -> "api.nano-gpt.com · Whisper-Large-V3 · gpt-4o-mini"
-                Provider.MINIMAX -> "api.minimax.io · asr-1.0 · M3.1-Flash"
-                Provider.FAL -> "queue.fal.run · wizper (STT only)"
-                Provider.CUSTOM -> if (isStt) "Your own STT endpoint" else "Your own chat endpoint"
-            }
+        val subtitle = providerSubtitle(provider, isStt)
         val row =
-            settingsRow(provider.displayName, subtitle, radio) {
+            settingsRow(
+                provider.displayName,
+                subtitle,
+                radio,
+                // Long-press sets the key for this account. Doing it from the
+                // provider row (instead of the chain editor) is what lets a
+                // user pre-fill every provider they might benchmark.
+                onLongClick = { promptKeyFor(provider) { refresh() } },
+            ) {
                 ProviderConfig.select(
                     prefs(),
                     if (isStt) ProviderConfig.Purpose.STT else ProviderConfig.Purpose.CHAT,
@@ -462,6 +457,34 @@ class MainActivity : AppCompatActivity() {
         return row
     }
 
+    /** Base subtitle plus the one thing a long-press changes: whether a key is set. */
+    private fun providerSubtitle(
+        provider: Provider,
+        isStt: Boolean,
+    ): String {
+        val defaults = ProviderConfig.defaultsFor(provider)
+        val base =
+            when (provider) {
+                Provider.OPENAI -> "api.openai.com · whisper-1 · gpt-4o-mini"
+                Provider.GROQ -> "api.groq.com · ${defaults.sttModel} · ${defaults.chatModel}"
+                Provider.OPENROUTER -> "openrouter.ai · ${defaults.sttModel} · ${defaults.chatModel}"
+                Provider.TOGETHER -> "api.together.ai · ${defaults.sttModel} · ${defaults.chatModel}"
+                Provider.VENICE -> "api.venice.ai · ${defaults.sttModel} · ${defaults.chatModel}"
+                Provider.MISTRAL -> "api.mistral.ai · voxtral-mini-latest · mistral-small"
+                Provider.NANOGPT -> "api.nano-gpt.com · Whisper-Large-V3 · gpt-4o-mini"
+                Provider.MINIMAX -> "api.minimax.io · asr-1.0 · M3.1-Flash"
+                Provider.FAL -> "queue.fal.run · wizper (STT only)"
+                Provider.CUSTOM -> if (isStt) "Your own STT endpoint" else "Your own chat endpoint"
+            }
+        val hasKey =
+            if (isStt) {
+                SecurePrefs.hasSttApiKey(this, provider)
+            } else {
+                SecurePrefs.hasChatApiKey(this, provider)
+            }
+        return base + if (hasKey) " · key set" else " · no key"
+    }
+
     private fun refreshProviderRow(
         provider: Provider,
         isStt: Boolean = true,
@@ -473,6 +496,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 ProviderConfig.selectedChat(prefs()) == provider
             }
+        views.subtitle.text = providerSubtitle(provider, isStt)
     }
 
     private fun refreshProviderRows() {
@@ -1383,19 +1407,125 @@ class MainActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val sttCount = ProviderHealth.sttChain(prefs()).count { SecurePrefs.getSttApiKey(this, it).isNotBlank() }
-        val chatCount = ProviderHealth.chatChain(prefs()).count { SecurePrefs.getChatApiKey(this, it).isNotBlank() }
+        val prefs = prefs()
+        // Every provider that has a key, chain or not: benchmarking an account
+        // the user keeps disabled is exactly how they decide to enable it.
+        val sttCount =
+            BenchmarkRunner.candidates(
+                ProviderConfig.chain(prefs, ProviderConfig.Purpose.STT),
+                ProviderConfig.sttProviders,
+                { SecurePrefs.getSttApiKey(this, it).isNotBlank() },
+                { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.STT, it) },
+            ).size
+        val chatCount =
+            BenchmarkRunner.candidates(
+                ProviderConfig.chain(prefs, ProviderConfig.Purpose.CHAT),
+                ProviderConfig.chatProviders,
+                { SecurePrefs.getChatApiKey(this, it).isNotBlank() },
+                { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.CHAT, it) },
+            ).size
+        val localCount = LocalTranscriber.availableModels(this).size
+        val missingCount = MODEL_CATALOG.count { !ModelDownloader.isInstalled(this, it) }
         val secs = String.format(java.util.Locale.US, "%.1f", (wav.size - 44).coerceAtLeast(0) / 32000.0)
+        val localNote = if (localCount > 0) " plus $localCount installed on-device model(s)" else ""
+        val missingNote =
+            if (missingCount > 0) {
+                " $missingCount catalog model(s) are not installed; you can add them before the run."
+            } else {
+                ""
+            }
         android.app.AlertDialog
             .Builder(this)
-            .setTitle("Benchmark ${sttCount + chatCount} providers?")
+            .setTitle("Benchmark ${sttCount + chatCount + localCount} providers?")
             .setMessage(
-                "$sttCount transcription and $chatCount cleanup provider(s) will each get one " +
-                    "request with the same ${secs}s of audio. Every provider is billed once.",
+                "$sttCount transcription and $chatCount cleanup provider(s)$localNote will each get one " +
+                    "request with the same ${secs}s of audio. Providers outside the active chain are " +
+                    "tested too. Every cloud provider is billed once.$missingNote",
             )
-            .setPositiveButton("Run") { _, _ -> runBenchmark(wav, source.rawText.ifBlank { source.text }) }
+            .setPositiveButton("Run") { _, _ -> ensureBenchmarkModels(wav, source.rawText.ifBlank { source.text }) }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /**
+     * The benchmark compares on-device models, but only installed ones exist.
+     * Offer the missing catalog entries instead of silently leaving gaps.
+     */
+    private fun ensureBenchmarkModels(
+        wav: ByteArray,
+        rawText: String,
+    ) {
+        val missing = MODEL_CATALOG.filter { !ModelDownloader.isInstalled(this, it) }
+        if (missing.isEmpty()) {
+            runBenchmark(wav, rawText)
+            return
+        }
+        val mb = missing.sumOf { it.sizeMb }
+        val names = missing.joinToString("\n") { "· ${it.name} (${it.sizeMb} MB)" }
+        android.app.AlertDialog
+            .Builder(this)
+            .setTitle("Install ${missing.size} model(s) for the benchmark?")
+            .setMessage(
+                "$names\n\nWithout them the on-device comparison only covers what is already " +
+                    "on the phone. Total download: $mb MB.",
+            )
+            .setPositiveButton("Install ($mb MB)") { _, _ -> downloadModelsThenBenchmark(missing, wav, rawText) }
+            .setNegativeButton("Skip") { _, _ -> runBenchmark(wav, rawText) }
+            .setNeutralButton("Cancel", null)
+            .show()
+    }
+
+    private fun downloadModelsThenBenchmark(
+        missing: List<Model>,
+        wav: ByteArray,
+        rawText: String,
+    ) {
+        benchmarkCancelled = false
+        val progress =
+            android.app.ProgressDialog(this).apply {
+                isIndeterminate = false
+                max = missing.size
+                this.progress = 0
+                setTitle("Preparing models")
+                setMessage("Starting…")
+                setCancelable(false)
+                setButton(android.content.DialogInterface.BUTTON_NEGATIVE, "Cancel") { _, _ ->
+                    benchmarkCancelled = true
+                }
+                show()
+            }
+        Thread {
+            val failures = ArrayList<String>()
+            for ((i, model) in missing.withIndex()) {
+                if (benchmarkCancelled) break
+                runOnUiThread { progress.setMessage("${model.name} — ${i + 1}/${missing.size}") }
+                val latch = java.util.concurrent.CountDownLatch(1)
+                var outcome: DownloadState? = null
+                ModelDownloader.download(this, model) { state ->
+                    when (state) {
+                        is DownloadState.Downloading ->
+                            runOnUiThread {
+                                progress.setMessage("${model.name} — ${(state.progress * 100).toInt()}%")
+                            }
+                        is DownloadState.Done, is DownloadState.Error -> {
+                            outcome = state
+                            latch.countDown()
+                        }
+                        else -> Unit
+                    }
+                }
+                latch.await()
+                (outcome as? DownloadState.Error)?.let { failures += "${model.name}: ${it.message}" }
+                runOnUiThread { progress.progress = i + 1 }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.dismiss()
+                failures.forEach { LogStore.add("bench", "Model install failed: ${SecurePrefs.redact(it)}") }
+                if (failures.isNotEmpty()) toast("${failures.size} model(s) failed to install")
+                if (!benchmarkCancelled) runBenchmark(wav, rawText)
+            }
+        }.start()
     }
 
     private fun runBenchmark(
@@ -1600,6 +1730,9 @@ class MainActivity : AppCompatActivity() {
         title: String,
         subtitle: String,
         widget: View? = null,
+        // onClick stays last so a trailing lambda keeps meaning "tap", not
+        // "long-press" — Kotlin binds trailing lambdas to the final parameter.
+        onLongClick: (() -> Unit)? = null,
         onClick: (() -> Unit)? = null,
     ): LinearLayout {
         val row =
@@ -1614,6 +1747,13 @@ class MainActivity : AppCompatActivity() {
                     context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
                     setBackgroundResource(outValue.resourceId)
                     setOnClickListener { onClick() }
+                }
+                if (onLongClick != null) {
+                    isLongClickable = true
+                    setOnLongClickListener {
+                        onLongClick()
+                        true
+                    }
                 }
             }
 
