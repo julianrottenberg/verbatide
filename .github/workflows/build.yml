@@ -32,11 +32,13 @@ jobs:
           cache: gradle
 
       - name: Install Android SDK packages
+        shell: bash
         # GitHub-hosted runners ship the SDK at /usr/local/lib/android/sdk;
         # anywhere else (Forgejo, plain node images) download the
         # commandline-tools ourselves first. Works on both.
         run: |
-          set -eu
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if [ ! -d "$SDK/cmdline-tools" ]; then
             echo "No preinstalled SDK at $SDK — fetching commandline-tools"
@@ -55,15 +57,37 @@ jobs:
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK
+      - name: Runner resources
+        shell: bash
+        # The release job was OOM-killed and nothing told us what the box has.
+        # Numbers first, then a heap that fits them.
         run: |
+          {
+            echo "=== Runner resources ==="
+            free -m || true
+            nproc || true
+            df -h /tmp || true
+            cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+            cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true
+          } | tee -a /tmp/verbatide-build.log
+
+      - name: Build debug APK
+        shell: bash
+        # The runner is a small VPS. Gradle defaults plus an extra JVM is what
+        # got the daemon killed, so: one JVM, modest heap, two workers.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m"
+            -Dorg.gradle.jvmargs="-Xmx1024m -XX:MaxMetaspaceSize=384m"
 
       - name: Run unit tests
+        shell: bash
         run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew testDebugUnitTest --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m"
+            -Dorg.gradle.jvmargs="-Xmx1024m -XX:MaxMetaspaceSize=384m"
 
       - name: Rename APK to verbatide
         run: |
@@ -92,6 +116,36 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: warn
           retention-days: 30
+      - name: Record CI failure in an issue
+        # Forgejo 1.22 has no job-log API and the runner host is not reachable
+        # from the dev laptop, so a red run is otherwise invisible. On failure
+        # the captured step log is posted as a repo issue, which the API can
+        # read back.
+        if: failure()
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          REPO="$GITHUB_REPOSITORY"
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
+            API="https://api.github.com"
+          else
+            API="$GITHUB_SERVER_URL/api/v1"
+          fi
+          TAIL="$(tail -n 120 /tmp/verbatide-build.log 2>/dev/null || echo 'no step log captured')"
+          if [ "$TAIL" = 'no step log captured' ]; then
+            TAIL="No step wrote a log. The failure happened before any step in this
+          job could start, or the runner container was reused from an earlier job."
+          fi
+          ESCAPED="$(printf '%s' "$TAIL" \
+            | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s", $0 }')"
+          REF="${GITHUB_REF_NAME:-unknown}"
+          TITLE="CI failure: build job, run $GITHUB_RUN_NUMBER on $REF"
+          curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+            -d "{\"title\":\"$TITLE\",\"body\":\"$ESCAPED\"}" \
+            "$API/repos/$REPO/issues" > /dev/null \
+            && echo "Posted the failure log as an issue: $TITLE"
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
