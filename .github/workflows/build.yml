@@ -152,7 +152,7 @@ jobs:
             TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           fi
           ESCAPED="$(printf '%s' "$TAIL" \
-            | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s", $0 }')"
+            | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/[[:cntrl:]]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
           TITLE="CI failure: build job, run $GITHUB_RUN_NUMBER on $REF"
           curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
@@ -374,7 +374,7 @@ jobs:
             TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           fi
           ESCAPED="$(printf '%s' "$TAIL" \
-            | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s", $0 }')"
+            | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/[[:cntrl:]]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
           TITLE="CI failure: run $GITHUB_RUN_NUMBER on $REF"
           curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
