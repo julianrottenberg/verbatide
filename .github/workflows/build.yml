@@ -56,10 +56,14 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m"
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          ./gradlew testDebugUnitTest --stacktrace --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m"
 
       - name: Rename APK to verbatide
         run: |
@@ -173,7 +177,8 @@ jobs:
             echo "::error::ANDROID_KEYSTORE_BASE64 is not set — refusing to publish an unsigned release APK"
             exit 1
           fi
-          ./gradlew assembleRelease --stacktrace
+          ./gradlew assembleRelease --stacktrace --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m"
 
       - name: Rename APK to verbatide
         shell: bash

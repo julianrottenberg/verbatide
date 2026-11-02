@@ -17,8 +17,8 @@ android {
         applicationId = "com.julianrottenberg.verbatide"
         minSdk = 30
         targetSdk = 35
-        versionCode = 39
-        versionName = "0.10.1"
+        versionCode = 40
+        versionName = "0.10.2"
 
         ndk { abiFilters += "arm64-v8a" }
     }
