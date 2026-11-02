@@ -80,8 +80,9 @@ jobs:
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m" \
+          ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=1 \
+            -Dorg.gradle.parallel=false \
+            -Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=256m" \
             -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Run unit tests
@@ -89,8 +90,9 @@ jobs:
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew testDebugUnitTest --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m" \
+          ./gradlew testDebugUnitTest --stacktrace --no-daemon --max-workers=1 \
+            -Dorg.gradle.parallel=false \
+            -Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=256m" \
             -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Rename APK to verbatide
@@ -137,7 +139,9 @@ jobs:
           else
             API="$GITHUB_SERVER_URL/api/v1"
           fi
+          HEAD="$(head -n 40 /tmp/verbatide-build.log 2>/dev/null || true)"
           TAIL="$(tail -n 120 /tmp/verbatide-build.log 2>/dev/null || echo 'no step log captured')"
+          TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           if [ "$TAIL" = 'no step log captured' ]; then
             TAIL="No step wrote a log. The failure happened before any step in this
           job could start, or the runner container was reused from an earlier job."
@@ -235,8 +239,9 @@ jobs:
             echo "::error::ANDROID_KEYSTORE_BASE64 is not set — refusing to publish an unsigned release APK"
             exit 1
           fi
-          ./gradlew assembleRelease --stacktrace --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx1280m -XX:MaxMetaspaceSize=512m" \
+          ./gradlew assembleRelease --stacktrace --no-daemon --max-workers=1 \
+            -Dorg.gradle.parallel=false \
+            -Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=256m" \
             -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Rename APK to verbatide
@@ -355,7 +360,9 @@ jobs:
           else
             API="$GITHUB_SERVER_URL/api/v1"
           fi
+          HEAD="$(head -n 40 /tmp/verbatide-ci.log 2>/dev/null || true)"
           TAIL="$(tail -n 120 /tmp/verbatide-ci.log 2>/dev/null || echo 'no step log captured')"
+          TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           if [ "$TAIL" = 'no step log captured' ]; then
             TAIL="No step wrote a log. The failure happened before any step in this
           job could start, or the runner container was reused from an earlier job."
