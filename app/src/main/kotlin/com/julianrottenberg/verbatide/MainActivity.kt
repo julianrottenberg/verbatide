@@ -224,6 +224,7 @@ class MainActivity : AppCompatActivity() {
         sttKeyRowTitle = sttKeyRow.findViewWithTag("title")
         sttKeyRowSub = sttKeyRow.findViewWithTag("subtitle")
         providerContainer.addView(sttKeyRow)
+        providerContainer.addView(hint("Long-press a provider to set its API key."))
         root.addView(providerContainer)
 
         // Local Models
@@ -312,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         chatKeyRowTitle = chatKeyRow.findViewWithTag("title")
         chatKeyRowSub = chatKeyRow.findViewWithTag("subtitle")
         chatProviderContainer.addView(chatKeyRow)
+        chatProviderContainer.addView(hint("Long-press a provider to set its API key."))
         root.addView(chatProviderContainer)
 
         // --- Failover chains ---
@@ -503,6 +505,14 @@ class MainActivity : AppCompatActivity() {
         ProviderConfig.sttProviders.forEach { refreshProviderRow(it, true) }
         ProviderConfig.chatProviders.forEach { refreshProviderRow(it, false) }
     }
+
+    private fun hint(label: String): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(attrColor(android.R.attr.textColorSecondary))
+            setPadding(dp(24), dp(4), dp(24), dp(12))
+        }
 
     private fun providerCustomSttUrlTitle() = "STT endpoint"
 
