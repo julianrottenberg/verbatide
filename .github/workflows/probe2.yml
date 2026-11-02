@@ -1,0 +1,72 @@
+name: probe2
+
+# Manual only. Looks at the host from inside a job container: docker socket,
+# cgroup pressure, and the container's own memory accounting. Posts the result
+# as an issue so it can be read over the API.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect and report
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          REPO="$GITHUB_REPOSITORY"
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
+            API="https://api.github.com"
+          else
+            API="$GITHUB_SERVER_URL/api/v1"
+          fi
+          INFO="$(
+            echo '### docker socket'
+            ls -l /var/run/docker.sock 2>&1 || true
+            ls -l /run/podman/podman.sock 2>&1 || true
+            echo
+            echo '### docker ps'
+            docker ps --format '{{.Names}} | {{.Status}}' \
+              2>&1 | head -40 || true
+            echo
+            echo '### docker stats'
+            docker stats --no-stream \
+              --format '{{.Name}} | {{.MemUsage}} | {{.CPUPerc}}' \
+              2>&1 | head -40 || true
+            echo
+            echo '### pressure'
+            cat /proc/pressure/memory 2>&1 || true
+            echo
+            echo '### vmstat'
+            grep -E 'oom_kill|pgmajfault|pswpout' /proc/vmstat \
+              2>&1 || true
+            echo
+            echo '### own cgroup'
+            cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+            cat /sys/fs/cgroup/memory.current 2>/dev/null || true
+            cat /sys/fs/cgroup/memory.swap.current 2>/dev/null || true
+            echo
+            echo '### own processes'
+            ps -eo pid,rss,comm --sort=-rss 2>&1 | head -10 || true
+            echo
+            echo '### mounts of interest'
+            mount 2>/dev/null | grep -E 'docker|podman' | head -10 || true
+          )"
+          ESC_AWK='BEGIN { ORS = "" }
+          NR > 1 { printf "\\n" }
+          { gsub(/[[:cntrl:]]/, " ")
+            gsub(/\\/, "\\\\"); gsub(/"/, "\\\"")
+            printf "%s", $0 }'
+          ESCAPED="$(printf '%s' "$INFO" | awk "$ESC_AWK")"
+          curl -fsS -X POST \
+            -H "Authorization: token $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"title\":\"Runner probe 2\",\"body\":\"$ESCAPED\"}" \
+            "$API/repos/$REPO/issues" > /dev/null
+          echo "probe 2 posted"
