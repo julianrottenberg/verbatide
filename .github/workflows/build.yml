@@ -77,27 +77,20 @@ jobs:
 
       - name: Build debug APK
         shell: bash
-        # The runner container is capped at 2 GiB. Gradle's Kotlin compile
-        # daemon is a second JVM with its own heap, and two JVMs under a 2 GiB
-        # cgroup is what got killed ("daemon disappeared"). In-process Kotlin
-        # compilation plus one modestly sized JVM keeps it to a single process.
+        # Heap, worker count and in-process Kotlin live in gradle.properties so
+        # the Kotlin plugin actually reads them. Two JVMs under a 2 GiB cgroup
+        # is what got killed ("daemon disappeared").
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=1 \
-            -Dorg.gradle.parallel=false \
-            -Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=256m" \
-            -Dkotlin.compiler.execution.strategy=in-process
+          ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Run unit tests
         shell: bash
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew testDebugUnitTest --stacktrace --no-daemon --max-workers=1 \
-            -Dorg.gradle.parallel=false \
-            -Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=256m" \
-            -Dkotlin.compiler.execution.strategy=in-process
+          ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
       - name: Rename APK to verbatide
         run: |
@@ -244,10 +237,7 @@ jobs:
             echo "::error::ANDROID_KEYSTORE_BASE64 is not set — refusing to publish an unsigned release APK"
             exit 1
           fi
-          ./gradlew assembleRelease --stacktrace --no-daemon --max-workers=1 \
-            -Dorg.gradle.parallel=false \
-            -Dorg.gradle.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=256m" \
-            -Dkotlin.compiler.execution.strategy=in-process
+          ./gradlew assembleRelease --stacktrace --no-daemon
 
       - name: Rename APK to verbatide
         shell: bash
