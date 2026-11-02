@@ -18,6 +18,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # The failure reporter below files an issue. Without this the token is
+      # read-only and every attempt is rejected with 403, which is why four
+      # red builds produced no issue and looked like a dead container.
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
