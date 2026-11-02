@@ -69,6 +69,13 @@ android {
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
+// The test worker is its own JVM and does not inherit the Gradle daemon's heap.
+// On CI that second JVM is what pushed the 2 GiB container over the edge after
+// the daemon had already been squeezed down to 768 MB.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "512m"
+}
+
 dependencies {
     // sherpa-onnx Kotlin API wrapper is vendored under app/src/main/kotlin/com/k2fsa/sherpa/onnx/
     // but the native libsherpa-onnx-jni.so ships via this AAR (fixes UnsatisfiedLinkError
