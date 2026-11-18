@@ -133,6 +133,9 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     implementation(libs.coroutines.android)
+    // Installs the baseline profiles Compose and AndroidX ship, so even a
+    // sideloaded APK starts from ahead-of-time compiled code.
+    implementation(libs.profileinstaller)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

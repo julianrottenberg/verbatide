@@ -2,6 +2,7 @@ package com.julianrottenberg.verbatide.screenshots
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -178,6 +179,28 @@ class ScreenshotTest {
         compose.waitForIdle()
         val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
         File(outDir, "00-bubble.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Launcher icon foreground on its background, as a circle and a squircle mask would show it. */
+    @Test fun icon() {
+        compose.setContent {
+            androidx.compose.foundation.layout.Row {
+                for (shape in listOf(androidx.compose.foundation.shape.CircleShape, androidx.compose.foundation.shape.RoundedCornerShape(28))) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(com.julianrottenberg.verbatide.R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        modifier =
+                            androidx.compose.ui.Modifier
+                                .size(androidx.compose.ui.unit.Dp(144f))
+                                .clip(shape)
+                                .background(androidx.compose.ui.graphics.Color(0xFF1F6F64)),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(outDir, "00-icon.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test fun diagnosticsLight() = shoot("10-diagnostics", false) { DiagnosticsScreen(it) }
