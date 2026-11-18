@@ -1,359 +1,332 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Phone Whisper — Push-to-talk dictation for Android</title>
-  <meta name="description" content="Phone Whisper lets you speak into most apps without switching keyboards. Tap the floating button, speak, and your text is inserted when the app exposes a standard Android input field. Local or cloud transcription." />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Verbatide, push-to-talk dictation for Android</title>
+  <meta name="description" content="Verbatide is a push-to-talk dictation app for Android. Tap a floating button, speak, and your words appear in the field you were using. On-device or your own cloud provider. No account, no analytics, no backend." />
+  <meta name="color-scheme" content="light dark" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-  <nav id="nav">
-    <div class="nav-inner">
-      <a href="#" class="nav-logo" aria-label="Phone Whisper home">
-        <svg class="nav-icon" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect width="40" height="40" rx="10" fill="var(--accent)"/>
-          <rect x="16" y="9" width="8" height="14" rx="4" fill="white"/>
-          <path d="M11 21c0 4.97 4.03 9 9 9s9-4.03 9-9" stroke="white" stroke-width="2" stroke-linecap="round" fill="none"/>
-          <line x1="20" y1="30" x2="20" y2="35" stroke="white" stroke-width="2" stroke-linecap="round"/>
-          <line x1="16" y1="35" x2="24" y2="35" stroke="white" stroke-width="2" stroke-linecap="round"/>
+  <header class="site-nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html" aria-label="Verbatide home">
+        <svg viewBox="0 0 40 40" role="img" aria-hidden="true" focusable="false">
+          <rect width="40" height="40" rx="10" fill="#1F6F64" />
+          <rect x="16" y="8" width="8" height="14" rx="4" fill="#fff" />
+          <path d="M11 20c0 4.97 4.03 9 9 9s9-4.03 9-9" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" />
+          <line x1="20" y1="29" x2="20" y2="34" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+          <line x1="15" y1="34" x2="25" y2="34" stroke="#fff" stroke-width="2" stroke-linecap="round" />
         </svg>
-        <span>Phone Whisper</span>
+        <span>Verbatide</span>
       </a>
-      <div class="nav-links">
-        <a href="#termux">Termux</a>
-        <a href="#how-it-works">How it works</a>
-        <a href="#modes">Local vs cloud</a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#install">Install</a>
         <a href="#faq">FAQ</a>
-        <a href="https://github.com/kafkasl/phone-whisper" target="_blank" rel="noopener" id="nav-github">GitHub</a>
-      </div>
+        <a class="nav-cta" href="https://git.julianrottenberg.com/julianrottenberg/verbatide/releases">Releases</a>
+      </nav>
     </div>
-  </nav>
+  </header>
 
-  <section id="hero">
-    <div class="hero-content">
-      <div class="hero-text">
-        <div class="badge-row">
-          <span class="badge">Open source</span>
-          <span class="badge">Local mode available</span>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <div class="badge-row">
+            <span class="badge">Android 11+</span>
+            <span class="badge">On-device or your own key</span>
+            <span class="badge">No account</span>
+          </div>
+          <h1>Dictation that lands in the field you are already in.</h1>
+          <p class="lede">
+            Verbatide puts a small button over the app you are using. Tap it, speak, tap again.
+            The text appears where your cursor was, and your keyboard never changes.
+          </p>
+          <ul class="hero-points">
+            <li>Works across apps through Android's accessibility service, and only when you dictate</li>
+            <li>Runs on your phone with sherpa-onnx, or on a cloud provider you choose</li>
+            <li>Cleanup is optional, bounded, and off by default</li>
+          </ul>
+          <div class="hero-ctas">
+            <a class="btn btn-primary" href="https://git.julianrottenberg.com/julianrottenberg/verbatide/releases">Download the APK</a>
+            <a class="btn btn-secondary" href="https://git.julianrottenberg.com/julianrottenberg/verbatide">Source code</a>
+          </div>
+          <div class="hero-links">
+            <a href="privacy.html">Privacy policy</a>
+            <span class="dot" aria-hidden="true">·</span>
+            <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/issues">Report an issue</a>
+          </div>
         </div>
-        <h1>Push-to-talk dictation for Android that works across apps.</h1>
-        <p class="hero-sub">
-          Tap the floating button, speak, tap again, and your text is inserted into the currently focused field.<br>
-          No keyboard switching. Local or cloud transcription.
-        </p>
-        <ul class="hero-points">
-          <li>Better transcription than typical keyboard dictation</li>
-          <li>Dictate first, then keep editing in the same field</li>
-          <li>Optional cleanup for prompts, commands, and general writing</li>
-        </ul>
-        <div class="hero-ctas">
-          <a href="https://github.com/kafkasl/phone-whisper/releases" id="cta-download" class="btn btn-primary" target="_blank" rel="noopener">Download APK</a>
-          <a href="https://github.com/kafkasl/phone-whisper" id="cta-github" class="btn btn-secondary" target="_blank" rel="noopener">View on GitHub</a>
-        </div>
-        <div class="hero-links">
-          <a href="mailto:pol.avms@gmail.com" id="link-contact">Contact me</a>
-          <span class="sep">·</span>
-          <a href="https://github.com/sponsors/kafkasl" id="link-sponsor" target="_blank" rel="noopener">Sponsor the project</a>
-        </div>
-      </div>
-      <div class="hero-visual" aria-hidden="true">
-        <div class="phone-demo-card">
-          <div class="demo-caption">Reply by voice, send text</div>
-          <div class="phone-frame">
-            <div class="phone-screen">
-              <div class="phone-status-bar">
-                <span>9:41</span>
-                <span class="status-icons">
-                  <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="3" width="3" height="9" rx="1" opacity=".4"/><rect x="4" y="2" width="3" height="10" rx="1" opacity=".6"/><rect x="8" y="0" width="3" height="12" rx="1" opacity=".8"/><rect x="12" y="0" width="3" height="12" rx="1"/></svg>
-                  <svg width="14" height="12" viewBox="0 0 14 12" fill="currentColor"><path d="M7 0C4.24 0 1.76 1.08 0 2.83l1.41 1.41A7.97 7.97 0 017 2c2.21 0 4.21.9 5.66 2.35L14 2.89C12.24 1.08 9.76 0 7 0zm0 4c-1.66 0-3.16.67-4.24 1.76l1.42 1.41A3.98 3.98 0 017 6c1.1 0 2.1.45 2.83 1.17l1.41-1.41A5.96 5.96 0 007 4zm0 4c-.55 0-1.05.22-1.41.59L7 10l1.41-1.41A1.99 1.99 0 007 8z"/></svg>
-                </span>
+
+        <div class="demo">
+          <p class="demo-caption">Tap, speak, tap again</p>
+          <div class="phone" id="demo" aria-hidden="true">
+            <div class="phone-bar"><span>9:41</span><span>▮▮▮</span></div>
+            <div class="phone-head">Messages</div>
+            <div class="phone-body">
+              <div class="bubble-msg">Can you send the summary when you are done?</div>
+              <div class="bubble-msg">No rush.</div>
+            </div>
+            <div class="phone-input">
+              <div class="field">
+                <span class="field-placeholder" id="demo-placeholder">Message</span><span class="field-text" id="demo-text"></span><span class="cursor" id="demo-cursor" hidden>|</span>
               </div>
-              <div class="phone-app-header">
-                <span class="phone-app-title">Signal</span>
-              </div>
-              <div class="phone-chat">
-                <div class="chat-bubble received">Can you send me the summary when you're done?</div>
-                <div class="chat-bubble received subtle">No rush.</div>
-              </div>
-              <div class="phone-input-row">
-                <div class="phone-input-field"><span class="input-placeholder" id="chat-placeholder">Message</span><span class="typed-input" id="chat-typed-text"></span><span class="cursor" id="chat-cursor">|</span></div>
-                <div class="phone-send-btn" id="chat-send-btn">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                </div>
-              </div>
-              <div class="overlay-button" id="overlay-btn" title="Tap to dictate" aria-label="Phone Whisper overlay button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" stroke="none"/>
-                  <path d="M5 10c0 3.87 3.13 7 7 7s7-3.13 7-7"/>
-                  <line x1="12" y1="17" x2="12" y2="21"/>
-                  <line x1="9" y1="21" x2="15" y2="21"/>
+              <div class="send" id="demo-send">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
                 </svg>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="termux">
-    <div class="section-inner termux-inner">
-      <div class="termux-copy">
-        <div class="section-kicker">Dev mode. Niche, but fun</div>
-        <h2>If you type into terminals on your phone, this is going to be great for you.</h2>
-        <p class="section-sub">
-          In Dev mode, say <strong>“command mode”</strong> and then either describe the command you want or literally spell it. The spoken text and the inserted text do not have to be the same.
-        </p>
-        <div class="dev-mode-examples">
-          <div class="dev-example">
-            <span class="dev-example-label">You say</span>
-            <code>command mode show files in current dir</code>
-            <span class="dev-example-arrow">→</span>
-            <code>ls -l .</code>
-          </div>
-          <div class="dev-example">
-            <span class="dev-example-label">You say</span>
-            <code>command mode git commit minus m description</code>
-            <span class="dev-example-arrow">→</span>
-            <code>git commit -m "Clean up overlay timing"</code>
-          </div>
-        </div>
-      </div>
-      <div class="termux-demo" aria-hidden="true">
-        <div class="termux-card">
-          <div class="termux-topbar">
-            <span class="termux-dot"></span>
-            <span class="termux-dot"></span>
-            <span class="termux-dot"></span>
-            <span class="termux-title">Termux</span>
-            <span class="termux-mode-badge">Dev mode</span>
-          </div>
-          <div class="speech-bubble" id="termux-speech-bubble"><span id="termux-speech-text"></span></div>
-          <div class="termux-body">
-            <div class="termux-line muted">~/phone-whisper $</div>
-            <div class="termux-line"><span class="prompt">$</span> <span id="termux-typed-text"></span><span class="cursor" id="termux-cursor">|</span></div>
-            <div class="termux-note">The spoken text and inserted command can be different.</div>
-          </div>
-          <div class="overlay-button overlay-button-small" id="termux-overlay-btn" title="Tap to dictate">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" stroke="none"/>
-              <path d="M5 10c0 3.87 3.13 7 7 7s7-3.13 7-7"/>
-              <line x1="12" y1="17" x2="12" y2="21"/>
-              <line x1="9" y1="21" x2="15" y2="21"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="how-it-works">
-    <div class="section-inner">
-      <h2>How it works</h2>
-      <ol class="steps-list">
-        <li class="step">
-          <span class="step-num">1</span>
-          <div class="step-body">
-            <strong>Tap the overlay button</strong>
-            <p>A small floating button lives on top of your apps. Tap it once to start recording.</p>
-          </div>
-        </li>
-        <li class="step">
-          <span class="step-num">2</span>
-          <div class="step-body">
-            <strong>Speak</strong>
-            <p>Dictate naturally. The button pulses red while it's listening.</p>
-          </div>
-        </li>
-        <li class="step">
-          <span class="step-num">3</span>
-          <div class="step-body">
-            <strong>Tap again to stop</strong>
-            <p>The button turns gray while the transcription runs.</p>
-          </div>
-        </li>
-        <li class="step">
-          <span class="step-num">4</span>
-          <div class="step-body">
-            <strong>Audio is transcribed</strong>
-            <p>On-device using local models, or sent to OpenAI Whisper with your own API key.</p>
-          </div>
-        </li>
-        <li class="step">
-          <span class="step-num">5</span>
-          <div class="step-body">
-            <strong>Text is inserted</strong>
-            <p>The transcribed text goes into the currently focused field when the app exposes a standard Android input field. If insertion fails, it falls back to the clipboard.</p>
-          </div>
-        </li>
-      </ol>
-    </div>
-  </section>
-
-  <section id="modes">
-    <div class="section-inner">
-      <h2>Local or cloud — your choice</h2>
-      <p class="section-sub">Both modes use your own hardware or your own API key. I run no backend.</p>
-      <div class="modes-grid">
-        <div class="mode-card">
-          <h3>Local mode</h3>
-          <ul>
-            <li>On-device transcription</li>
-            <li>Audio never leaves your phone</li>
-            <li>No API key required</li>
-            <li>Download a model once, use it offline</li>
-          </ul>
-          <div class="models-table">
-            <div class="models-table-head">Available models</div>
-            <div class="model-row">
-              <span class="model-name">Parakeet 110M</span>
-              <span class="model-size">100 MB</span>
-              <span class="model-note default-badge">Recommended</span>
-            </div>
-            <div class="model-row">
-              <span class="model-name">Moonshine Tiny</span>
-              <span class="model-size">103 MB</span>
-              <span class="model-note">Fastest</span>
-            </div>
-            <div class="model-row">
-              <span class="model-name">Whisper Base</span>
-              <span class="model-size">199 MB</span>
-              <span class="model-note">Solid baseline</span>
-            </div>
-            <div class="model-row">
-              <span class="model-name">Parakeet 0.6B</span>
-              <span class="model-size">465 MB</span>
-              <span class="model-note">Best quality</span>
+            <div class="float-btn" id="demo-bubble">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="11" rx="3" fill="currentColor" stroke="none" />
+                <path d="M5 10c0 3.87 3.13 7 7 7s7-3.13 7-7" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+                <line x1="9" y1="21" x2="15" y2="21" />
+              </svg>
             </div>
           </div>
-        </div>
-        <div class="mode-card">
-          <h3>Cloud mode</h3>
-          <ul>
-            <li>Uses OpenAI Whisper API</li>
-            <li>Your own API key, stored on-device</li>
-            <li>No backend run by me</li>
-            <li>Optional: send transcript to OpenAI for cleanup</li>
-          </ul>
-          <div class="cloud-note">
-            Requests go straight from your phone to OpenAI. I'm not in the loop.
-          </div>
+          <button class="demo-toggle" id="demo-toggle" type="button">Play demo</button>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="accessibility">
-    <div class="section-inner">
-      <div class="info-box">
-        <h2>Why Accessibility permission is needed</h2>
-        <p>
-          Phone Whisper uses Android Accessibility Service for one narrow reason: <strong>inserting dictated text into the currently focused text field across apps.</strong>
+    <section class="section" id="how">
+      <div class="wrap">
+        <p class="kicker">The loop</p>
+        <h2>Six seconds, no keyboard switch</h2>
+        <p class="section-lede">
+          The button appears only when a text field has focus. It is not a keyboard replacement and it does not run in the background.
         </p>
-        <p>
-          It does not replace your keyboard. It does not run background automation. It only acts after you explicitly tap the overlay button.
+        <ol class="steps">
+          <li class="step">
+            <span class="step-num">1</span>
+            <div><strong>Focus a field</strong><p>The bubble docks to the screen edge. Drag it anywhere; it remembers the side and height.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">2</span>
+            <div><strong>Tap and speak</strong><p>A red stop square replaces the mic, and a ring follows your input level so you can see it hears you.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">3</span>
+            <div><strong>Tap again</strong><p>The field you were in is captured at that moment. That is the only place the text can go.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">4</span>
+            <div><strong>Transcribe</strong><p>Locally with sherpa-onnx, or by the cloud provider you picked. Cloud mode sends the WAV straight from your phone.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">5</span>
+            <div><strong>Tidy, if you asked</strong><p>Optional cleanup runs at a level you choose. If it changes more words than allowed, your original words are inserted.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">6</span>
+            <div><strong>Insert</strong><p>An empty field is filled directly when it supports set-text. A non-empty field gets a sensitive-flagged paste when the editor supports one, cleared about 0.6 s later.</p></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="features">
+      <div class="wrap">
+        <p class="kicker">What you get</p>
+        <h2>Built for keeping your words</h2>
+        <div class="grid">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3" /><line x1="10" y1="18" x2="14" y2="18" /></svg>
+            </div>
+            <h3>On-device when you want it</h3>
+            <p>Four models, 100 to 465 MB, downloaded once from the sherpa-onnx releases. Offline, no key, no request. If the model is missing, nothing is sent unless you turned the cloud fallback on.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5" /></svg>
+            </div>
+            <h3>Ten providers, two chains</h3>
+            <p>OpenAI, Groq, OpenRouter, Together, Venice, Mistral, NanoGPT, MiniMax, fal.ai and a Custom endpoint. Transcription and cleanup fail over independently when an account is dry.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 10-10-3-3L5 16z" /><path d="M14 5l3 3" /></svg>
+            </div>
+            <h3>Cleanup with a ceiling</h3>
+            <p>Exact, Light, Standard, Polished or your own prompt. "Protect my wording" measures how much changed and keeps your transcript when the model oversteps.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h10M4 19h7" /></svg>
+            </div>
+            <h3>Yours, specifically</h3>
+            <p>A dictionary for names it mishears, a tone per app, and voice commands: "new paragraph", "new line", or only "delete that" to undo the last insertion.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
+            </div>
+            <h3>Local records, encrypted keys</h3>
+            <p>History is on by default and stays on the phone. Audio is off by default. Keys sit in Keystore-backed encrypted preferences, and Android backup is disabled app-wide.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16" /><path d="M8 15l3-4 3 2 4-6" /></svg>
+            </div>
+            <h3>Evidence when it fails</h3>
+            <p>A bounded diagnostic log shows each provider attempt, status and timing, with keys redacted. A benchmark times your providers against your own recording.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="modes">
+      <div class="wrap">
+        <p class="kicker">Two engines</p>
+        <h2>On the phone, or straight to your provider</h2>
+        <p class="section-lede">
+          Both modes use hardware or accounts you control. There is no Verbatide relay, no account, and no usage data to collect.
         </p>
-        <p>
-          The app is open source. You can read exactly what it does before granting the permission.
+        <div class="modes">
+          <article class="mode">
+            <h3>On-device</h3>
+            <ul>
+              <li>Audio never leaves the phone</li>
+              <li>No API key, works offline</li>
+              <li>Fails closed: a missing model sends nothing</li>
+              <li>One download, then no request to transcribe</li>
+            </ul>
+            <div class="model-table" role="group" aria-label="On-device models">
+              <div class="model-head">Model <span>Download</span></div>
+              <div class="model-row"><span class="model-name">Parakeet 110M</span><span class="model-note">100 MB · recommended</span></div>
+              <div class="model-row"><span class="model-name">Moonshine Tiny</span><span class="model-note">103 MB · fastest</span></div>
+              <div class="model-row"><span class="model-name">Whisper Base</span><span class="model-note">199 MB</span></div>
+              <div class="model-row"><span class="model-name">Parakeet 0.6B</span><span class="model-note">465 MB · best quality</span></div>
+            </div>
+          </article>
+          <article class="mode">
+            <h3>Cloud</h3>
+            <ul>
+              <li>The WAV goes from your phone to the provider you chose</li>
+              <li>Your key stays in encrypted storage on the phone</li>
+              <li>Cleanup sends the transcript only when you enable it</li>
+              <li>fal.ai uploads to fal storage; its retention policy applies</li>
+            </ul>
+            <ul class="chips" aria-label="Supported providers">
+              <li>OpenAI</li><li>Groq</li><li>OpenRouter</li><li>Together AI</li><li>Venice AI</li><li>Mistral</li><li>NanoGPT</li><li>MiniMax</li><li>fal.ai</li><li>Custom</li>
+            </ul>
+            <p class="note">One scheduled request exists: a daily usage check sends the word <code>ok</code>, at most 8 tokens, to each provider that has a cleanup key. It carries no audio and no transcript. It is what lets the app skip an account that ran out.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="privacy">
+      <div class="wrap">
+        <p class="kicker">Privacy</p>
+        <h2>No account. No analytics. No backend.</h2>
+        <p class="section-lede">
+          The app cannot mine what it never receives. These are the boundaries that matter, and they are all checkable in the source.
         </p>
-        <a href="https://github.com/kafkasl/phone-whisper" class="info-link" target="_blank" rel="noopener">Read the source code on GitHub</a>
+        <ul class="privacy-list">
+          <li><strong>Audio is recorded only while you dictate.</strong> The microphone opens on your tap and closes on the next one.</li>
+          <li><strong>On-device means on-device.</strong> Nothing is uploaded to transcribe. A missing model is an error, not a silent cloud request.</li>
+          <li><strong>Cloud requests go direct.</strong> From your phone to the provider, authenticated with your key. There is no relay in between.</li>
+          <li><strong>Password fields are never targeted.</strong> The bubble does not appear, and nothing is pasted into the field. If you start from the tile with a password field focused, the text goes to the clipboard, not the field.</li>
+          <li><strong>The clipboard is cleaned up.</strong> A pasted transcript is flagged sensitive and cleared after about 0.6 seconds, unless you ask to keep it.</li>
+          <li><strong>Records stay in app storage.</strong> Android backup is off app-wide, and the rules also exclude keys, history, recordings and the diagnostic log.</li>
+        </ul>
+        <p class="note">Read the full detail in the <a href="privacy.html">privacy policy</a>, including every provider host and every scheduled request.</p>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="privacy">
-    <div class="section-inner">
-      <h2>Privacy and open source</h2>
-      <div class="privacy-points">
-        <div class="privacy-point">
-          <div class="pp-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-          </div>
-          <div>
-            <strong>Local mode keeps audio on-device.</strong>
-            <p>No audio leaves your phone. Transcription runs entirely on your hardware.</p>
-          </div>
-        </div>
-        <div class="privacy-point">
-          <div class="pp-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </div>
-          <div>
-            <strong>Cloud mode goes direct to OpenAI.</strong>
-            <p>Audio is sent from your device straight to the OpenAI API using your own key. I don't operate a relay server.</p>
-          </div>
-        </div>
-        <div class="privacy-point">
-          <div class="pp-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9 9s0-3 3-3 3 2 3 3c0 2-3 2.5-3 4.5M12 18h.01"/></svg>
-          </div>
-          <div>
-            <strong>Open source.</strong>
-            <p>The full source code is on GitHub. No hidden behavior.</p>
-          </div>
+    <section class="section" id="install">
+      <div class="wrap">
+        <p class="kicker">Install</p>
+        <h2>Three steps, one warning</h2>
+        <p class="section-lede">
+          The APK is published on the project's Forgejo releases page. It is built and signed by CI for 64-bit ARM phones. Android 11 or newer.
+        </p>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-num">1</span>
+            <div><strong>Download and open the APK</strong><p>Get <code>verbatide-v*.apk</code> from <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/releases">Releases</a>, then install it. Your browser may ask you to allow installs from this source.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">2</span>
+            <div><strong>Allow restricted settings if the switch is greyed out</strong><p>Android 13+ blocks accessibility for apps from a browser or file manager. App info › ⋮ › Allow restricted settings, then try again.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">3</span>
+            <div><strong>Microphone, service, engine</strong><p>The Home screen walks through the three. Download a model, or add one cloud key, and you are ready.</p></div>
+          </li>
+        </ol>
+        <div class="callout">
+          <h3>"Restricted setting" on Android 13 or newer</h3>
+          <p>This is a platform rule for sideloaded apps, not an app bug. The exact path differs slightly by manufacturer; on stock Android it is:</p>
+          <ol>
+            <li>Try to switch Verbatide on in Accessibility. You will see the block.</li>
+            <li>Open <strong>App info</strong> for Verbatide, tap <strong>⋮</strong>, choose <strong>Allow restricted settings</strong>, confirm.</li>
+            <li>Return to Accessibility and switch Verbatide on.</li>
+          </ol>
         </div>
       </div>
-      <div class="privacy-links">
-        <a href="https://github.com/kafkasl/phone-whisper" target="_blank" rel="noopener">GitHub repo</a>
-        <span class="sep">·</span>
-        <a href="privacy.html">Privacy policy</a>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="faq">
-    <div class="section-inner">
-      <h2>FAQ</h2>
-      <div class="faq-list">
-        <details class="faq-item" id="faq-keyboard">
-          <summary>Why not just make it a keyboard?</summary>
-          <p>A custom keyboard means replacing your existing keyboard entirely. That's a lot of friction. Phone Whisper leaves your keyboard alone and works on top of any app, any keyboard.</p>
-        </details>
-        <details class="faq-item" id="faq-accessibility">
-          <summary>Why does it need Accessibility permission?</summary>
-          <p>Android doesn't have a standard API for inserting text into another app's focused field. The Accessibility Service is the sanctioned way to do that cross-app. Phone Whisper uses it for exactly one thing: inserting the transcribed text.</p>
-        </details>
-        <details class="faq-item" id="faq-audio">
-          <summary>Does audio stay on-device?</summary>
-          <p>In local mode, yes. In cloud mode, audio is sent directly to OpenAI's API from your device using your own API key. I don't have a backend and never see your audio.</p>
-        </details>
-        <details class="faq-item" id="faq-compatibility">
-          <summary>Does it work in every app?</summary>
-          <p>It works in most apps with standard text fields. Some apps restrict text injection for security reasons, and others use custom text surfaces instead of normal input fields. In those cases, the transcribed text is copied to your clipboard as a fallback.</p>
-        </details>
-        <details class="faq-item" id="faq-termux">
-          <summary>How does it work in Termux?</summary>
-          <p>Termux's main terminal area is not a standard Android text field, so direct insertion may not work there. Swipe the extra keys row left or right to switch to Termux's native text input box, then dictate there.</p>
-        </details>
-        <details class="faq-item" id="faq-playstore">
-          <summary>Is it on the Play Store?</summary>
-          <p>Not yet. I'm shipping the APK directly first, tightening the experience, and deciding later whether a Play Store release makes sense.</p>
-        </details>
-        <details class="faq-item" id="faq-mvp">
-          <summary>Is this finished?</summary>
-          <p>Not really. It's an early but working MVP. The core loop already works well enough to use every day, and I'm improving it in public.</p>
-        </details>
+    <section class="section section-alt" id="faq">
+      <div class="wrap">
+        <p class="kicker">Questions</p>
+        <h2>FAQ</h2>
+        <div class="faq">
+          <details id="faq-keyboard">
+            <summary>Why not make it a keyboard?</summary>
+            <p class="answer">A keyboard replaces the one you like. Verbatide leaves it alone and works on top of whatever app you are in. The trade-off is the accessibility permission, which Android requires for cross-app text insertion.</p>
+          </details>
+          <details id="faq-accessibility">
+            <summary>Why does it need Accessibility?</summary>
+            <p class="answer">Android has no public API for typing into another app's focused field. An accessibility service is the sanctioned route. Verbatide subscribes to focus and window events only, never text-change or selection-change, and uses window content to find the field and insert text. It does not follow what you type.</p>
+          </details>
+          <details id="faq-audio">
+            <summary>Does my audio stay on the phone?</summary>
+            <p class="answer">In on-device mode, yes, always. In cloud mode the WAV goes directly to the provider you selected with your key. fal.ai also uploads the audio to fal storage and does not delete it afterwards; fal's retention policy applies.</p>
+          </details>
+          <details id="faq-apps">
+            <summary>Does it work in every app?</summary>
+            <p class="answer">No. Apps that expose a standard editable field work. Some games, remote desktops and custom-drawn surfaces do not. Password fields are deliberately excluded. If the field disappears before transcription finishes, the text waits on the clipboard instead.</p>
+          </details>
+          <details id="faq-history">
+            <summary>What is stored on the phone?</summary>
+            <p class="answer">Transcript history (on by default, 90 days or 50 MB), settings, dictionary, the diagnostic log and, only if you enable it, the WAV of each dictation. Everything is app-private; Android backup is off, and the rules also exclude history, recordings, keys and the log. Deleting all history deletes the recordings with it.</p>
+          </details>
+          <details id="faq-price">
+            <summary>What does it cost?</summary>
+            <p class="answer">The app is free to build and install from source or from the releases page. Cloud providers bill you directly at their own rates. On-device mode has no running cost.</p>
+          </details>
+          <details id="faq-license">
+            <summary>Can I reuse the code?</summary>
+            <p class="answer">The source is public, but there is no license file yet. Ask before redistributing. Verbatide is built on Phone Whisper by kafkasl.</p>
+          </details>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <footer id="footer">
-    <div class="footer-inner">
-      <p class="footer-line">Built by Pol. A small open-source Android app, shipped early and improved in public.</p>
-      <div class="footer-links">
-        <a href="https://github.com/kafkasl/phone-whisper" target="_blank" rel="noopener">GitHub</a>
-        <span class="sep">·</span>
-        <a href="mailto:pol.avms@gmail.com">pol.avms@gmail.com</a>
-        <span class="sep">·</span>
-        <a href="https://github.com/sponsors/kafkasl" target="_blank" rel="noopener">Sponsor</a>
-        <span class="sep">·</span>
-        <a href="privacy.html">Privacy policy</a>
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <p>Built on Phone Whisper by kafkasl.</p>
+        <p class="license">No license file yet; ask before redistributing.</p>
       </div>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide">Source</a>
+        <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/releases">Releases</a>
+        <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/issues">Issues</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
     </div>
   </footer>
 

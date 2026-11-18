@@ -1,11 +1,200 @@
 # Security
 
-See `HANDOFF.md` §5 + `SECURITY.md` for the full audit.
+This page is the technical companion to [SECURITY.md](../SECURITY.md): what Verbatide protects, from whom, and where the boundaries actually are. Statements about app behaviour come from the code named in the text.
 
-- Signing uses a keystore injected by CI at build time (never committed) → in-place updates. Losing it means a one-time uninstall.
-- `EncryptedSharedPreferences` for `stt_api_key` / `chat_api_key` / `api_key` (MasterKey AES256_GCM); plain `phonewhisper` prefs for the rest.
-- `allowBackup=false` + `fullBackupContent` + `dataExtractionRules` (minsdk 29+) exclude `phonewhisper.xml` / `phonewhisper_secure.xml`.
-- `network_security_config.xml` — cleartext only for loopback.
-- Accessibility: narrow flags (`typeViewFocused|typeWindowStateChanged|typeWindowsChanged`, `flagRetrieveInteractiveWindows|flagIncludeNotImportantViews`, `canRetrieveWindowContent=true`).
+## Assets
 
-Keep `SECURITY.md` alongside `HANDOFF.md` for a fresh instance.
+| Asset | Where it lives | Sensitivity |
+|---|---|---|
+| Audio of your voice | Memory; optionally `files/recordings/*.wav` | Highest: biometric-adjacent, contains everything you said |
+| Transcripts | `files/transcription_history.json`, clipboard, target app | High: same content as the audio, plus context |
+| API keys | `EncryptedSharedPreferences` (`phonewhisper_secure`) | High: billing and access to your provider accounts |
+| Settings and prompts | Plain `SharedPreferences` (`phonewhisper`), `app_tones` | Medium: endpoints, model names, custom instructions |
+| Diagnostic log | `files/verbatide.log`, 400-line memory buffer | Low to medium: provider, model, timing, redacted errors |
+| Dictionary | `files/dictionary.json` | Medium: names and jargon you use |
+
+## Threat model
+
+**In scope**
+
+- A malicious or curious app on the same phone trying to read Verbatide's storage, intercept the clipboard, or trick the accessibility service into inserting text somewhere unintended.
+- A network attacker trying to read or modify provider traffic.
+- A provider or intermediary that logs more than expected.
+- A hostile or tampered settings backup file.
+- A lost or stolen unlocked phone.
+- Supply-chain tampering of build inputs and release artifacts.
+- Accidental disclosure by the user, e.g. exporting keys to a synced folder.
+
+**Out of scope**
+
+- A rooted or fully compromised device, or a malicious OS build. App-private storage and the Keystore are trusted.
+- A compromised provider account. Verbatide cannot protect data after a legitimate request reaches the provider.
+- Screen readers, keyboards or clipboard managers that ignore the sensitive-clip flag. They are separate apps with their own permissions.
+- Physical coercion, or an attacker who can unlock the phone and open the app.
+- Denial of service against a provider.
+
+## Trust boundaries
+
+1. **App sandbox.** History, recordings, dictionary and log are ordinary app-private files. Any process with root, or an OS-level backup that ignores `allowBackup`, is outside the boundary.
+2. **Android Keystore.** Key material is generated and held by the keystore; the app stores only ciphertext. A broken or absent keystore is a downgrade, not a crash: `SecurePrefs` falls back to plain prefs and the UI says so.
+3. **Accessibility service.** This is the widest permission the app holds. It can read window content. The design limits what it does with that power (below).
+4. **Network.** TLS to system-trusted CAs. No pinning. Cleartext is blocked except loopback.
+5. **Clipboard.** A system-wide shared buffer. Verbatide marks its clips sensitive and clears them quickly, but cannot enforce how other apps treat them.
+6. **Exported files.** Once written through the Storage Access Framework, the file belongs to wherever the user saved it.
+
+## Data flows
+
+### Dictation, on-device
+
+```
+mic → AudioCapture (PCM in memory) → sherpa-onnx (local) → dictionary → voice commands
+    → optional cleanup (network, see below) → TextInjector → target field
+    → optional history entry + optional WAV
+```
+
+No network request is made to transcribe. The service logs the model name and decode time, not the text.
+
+### Dictation, cloud
+
+```
+mic → AudioCapture → WavWriter → HTTPS multipart → provider /v1/audio/transcriptions
+                                       └─ fal.ai: rest.fal.ai upload → queue.fal.run
+    → transcript → dictionary → voice commands → optional cleanup HTTPS
+    → TextInjector → target field → optional history
+```
+
+The WAV is capped at 25 MB. The request budget scales with audio length (`TranscriberClient.budgetMs`, 45 to 180 s). Cancelling a dictation cancels the in-flight call and invalidates late callbacks through the attempt token.
+
+### Cleanup
+
+`PostProcessor.process` sends a system prompt plus a user message of the form:
+
+```
+<transcript>
+…your words…
+</transcript>
+```
+
+The tags exist so the model treats dictated instructions as data, not as commands. `temperature` is 0. A language guard names the language to keep; per-app tone instructions and dictionary spellings are appended. The result is checked by `CleanupGuard` against the level's allowed word-change ratio; if it changed too much, the original transcript is inserted instead.
+
+### Daily usage check
+
+`QuotaChecker` sends one chat completion per provider that has a cleanup key in either chain:
+
+```json
+{"model":"…","messages":[{"role":"user","content":"ok"}],"max_tokens":8,"temperature":0.0}
+```
+
+It runs at most once per 24 hours, triggered by service start, by the start of a recording, and by opening the classic all-settings screen. The Diagnostics screen can run it on demand. A 402 or 401/403 blocks that provider for 24 hours; 429 and inconclusive answers do not. Transcription-only providers are not probed: the next dictation after the block expires is the probe.
+
+### Other egress
+
+- **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive is not hash-verified by the app.
+- **Benchmark:** sends kept audio to tested transcription providers and text to tested cleanup providers, after an on-screen confirmation.
+- **Re-transcribe / re-run cleanup:** sends the kept WAV or the selected transcript through the configured chain.
+
+## Accessibility: exactly what is subscribed
+
+`res/xml/accessibility_service_config.xml`:
+
+```
+android:accessibilityEventTypes=
+  typeViewFocused | typeViewAccessibilityFocused | typeViewClicked |
+  typeWindowStateChanged | typeWindowsChanged | typeWindowContentChanged
+android:accessibilityFlags=
+  flagRetrieveInteractiveWindows | flagIncludeNotImportantViews | flagRequestAccessibilityButton
+android:canRetrieveWindowContent="true"
+android:notificationTimeout="100"
+```
+
+Why each event type is needed:
+
+| Event | Why |
+|---|---|
+| `typeViewFocused` | A text field gained input focus: show the bubble. |
+| `typeViewAccessibilityFocused` | TalkBack/Switch Access focus moved: show the bubble. |
+| `typeViewClicked` | A tap can move focus inside a custom view that does not emit a focus event. |
+| `typeWindowStateChanged` | A new activity or dialog appeared; the field may exist a moment later, so the check is repeated after 300 ms and 1 s. |
+| `typeWindowsChanged` | Split screen, freeform windows and overlays change the window list without a state change. |
+| `typeWindowContentChanged` | A field appeared inside an existing window; the check is debounced by 150 ms. |
+
+**Deliberately absent:** `typeViewTextChanged` and `typeViewSelectionChanged`. The service does not follow what you type or where the caret moves. It only needs to know whether a non-password editable node has focus.
+
+The service uses `canRetrieveWindowContent` for two things: finding the focused editable node (`TextInjector.captureTarget`, `findFocusedInput`) and performing the insertion action on it. It does not copy window text into storage. Password nodes are rejected by `TextInjector.isTextInput` before they can become a target, and the bubble stays hidden.
+
+## Insertion rules
+
+1. **Capture at stop.** `pendingTarget = injector.captureTarget()` runs when the user stops recording, not when the result arrives. The target is a node plus its package and window id.
+2. **Re-check liveness.** `stillThere` requires `node.refresh()`, `isVisibleToUser`, and either the captured window still active/focused or the captured package still owning the active window. Otherwise the text goes to the clipboard instead.
+3. **Never re-target.** There is no search across other windows at insertion time and no walk over every `EditText`. This is what prevents text landing in another app or another field.
+4. **Password check again.** A node that reports `isPassword` at insertion is refused. The text is not pasted and not copied.
+5. **Empty field → `ACTION_SET_TEXT`.** Only when the field is empty or showing hint text. This avoids replacing existing content.
+6. **Otherwise paste.** Prefer a labelled custom paste action, then `ACTION_PASTE`; both go through the clipboard. If neither exists but `ACTION_SET_TEXT` does, `setTextAtCaret` replaces the selection without the clipboard.
+7. **Clipboard hygiene.** `copy` sets `ClipDescription.EXTRA_IS_SENSITIVE` and clears the primary clip 600 ms after a successful paste unless "Keep a copy on the clipboard" is enabled. If the paste fails, the text deliberately stays on the clipboard and the user is told.
+8. **Deletion.** "Delete that" removes the last inserted text only in the same package, within 15 minutes, and only when the inserted text still ends at the caret. Otherwise it refuses.
+
+## Settings import and export
+
+`SettingsBackup.export` writes a versioned JSON object. String, boolean and integer keys are an explicit allowlist; secrets are a separate optional object. A plain export therefore cannot contain a key by construction.
+
+`SettingsBackup.import` enforces, before writing anything:
+
+- Custom endpoint URLs must parse as `http(s)` with a host.
+- Cleartext `http` is allowed by the validator only for loopback (`localhost`, `127.0.0.1`, `::1`); the network policy itself permits cleartext only to `localhost` and `127.0.0.1`.
+- Provider names in `provider`, `stt_provider`, `chat_provider`, `stt_chain`, `chat_chain` and `backup_provider` must be known enum names.
+- A file that changes both a custom endpoint and the provider identity is refused, so one import cannot silently redirect an existing key to a new host.
+- Secret keys must match the provider-slot pattern and must not be an `_owner` stamp, so an import cannot move a credential to a different provider.
+
+Current UI state:
+
+- **Privacy & data › Import** decrypts a password-protected file if needed, then shows a placeholder dialog: "Import review is being rebuilt. Nothing was changed." No settings are applied.
+- **Settings › All settings (old screen) › Import** still calls `SettingsBackup.import` directly. The validations above apply, but there is no diff review. Treat imported files as code execution against your configuration.
+
+Export state:
+
+- **Privacy & data** offers a keyless plain export and a keyed export protected by `BackupCrypto` (PBKDF2-HMAC-SHA256, 310k iterations, random 16-byte salt, AES-256-GCM, 128-bit tag, AAD bound to the format name, iteration count bounded on decrypt).
+- **Settings › All settings (old screen)** can export a **plaintext** file with keys, and says so in its toast. Do not use it for backups that leave the phone.
+
+## Key storage
+
+- Two scopes per provider: `stt_api_key_<provider>` and `chat_api_key_<provider>`, plus shared `stt_api_key` / `chat_api_key` slots guarded by an `_owner` stamp.
+- The owner stamp exists because the shared slot used to belong to "whichever provider was selected". Without it, reordering a chain would send the old primary's key to the new primary.
+- A key is read only for the provider it is scoped to; a blank key means the provider is skipped.
+- Clearing a key also clears the shared slot when this provider owns it and removes the legacy global key, so a cleared credential cannot be resurrected by a fallback path.
+- Redaction happens at the boundary where errors become storage: `ProviderHealth.block` and every `LogStore.add` call that includes an error string.
+
+## Network policy
+
+```xml
+<base-config cleartextTrafficPermitted="false">
+  <trust-anchors><certificates src="system" /></trust-anchors>
+</base-config>
+<domain-config cleartextTrafficPermitted="true">
+  <domain>localhost</domain><domain>127.0.0.1</domain>
+</domain-config>
+```
+
+- No user-installed CAs are trusted, so a debugging proxy cannot transparently read provider traffic unless the app is rebuilt.
+- No certificate pinning; a compromised public CA remains a risk, as with most apps.
+- Custom endpoints are checked in settings and again on import.
+- The app never talks to a Verbatide-operated host, because none exists.
+
+## Supply chain
+
+Detailed in [build-and-ci.md](build-and-ci.md). Summary:
+
+- Actions pinned to full commit SHAs.
+- Gradle distribution pinned by SHA-256; wrapper JAR checked in both jobs.
+- Android command-line tools zip checked by SHA-256 before extraction.
+- Vendored `sherpa-onnx` AAR checked against `app/libs/SHA256SUMS`.
+- Release signing key supplied only through CI secrets, decoded to a file that is deleted in an `always()` step; publishing is refused when the secret is absent.
+- Build failure logs are scrubbed of secret values before being posted as an issue.
+
+## Residual risks
+
+- Model archives are trusted on TLS alone.
+- The clipboard is a shared surface; 600 ms is short, not zero.
+- History and recordings are plaintext inside the app sandbox, by design, because they are the same content.
+- The classic settings screen's plaintext key export and unreviewed import.
+- A user who grants accessibility to a malicious app has already lost the game; Verbatide's own scope is narrow, but the platform permission is not.
+- No `LICENSE` file, so there is no formal grant to reuse the code.
