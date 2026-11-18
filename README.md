@@ -1,220 +1,155 @@
 <p align="center">
-  <img src="docs/logo.svg" width="128" height="128" alt="Verbatide Logo">
+  <img src="docs/logo.svg" width="128" height="128" alt="Verbatide logo: a microphone on a sea-green tile">
 </p>
 
-# Verbatide — Phone Whisper evolved
+# Verbatide
 
-> **Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by [kafkasl](https://github.com/kafkasl)** — a push-to-talk dictation app for Android. Verbatide is a community fork that keeps 100% of Phone Whisper's core (floating overlay, accessibility injection, local `sherpa-onnx`, upstream bugfixes) and extends it with multi-provider cloud, new models, history, dictionary, and ongoing security hardening. If you like Verbatide, please also ⭐ and consider [sponsoring upstream](https://github.com/sponsors/kafkasl).
+Push-to-talk dictation for Android. Tap a small floating button, speak, tap again, and your words appear in the field you were already typing in. Transcription runs on the phone or on a cloud provider you choose with your own key. Nothing goes through a server run by this project.
 
-Verbatide lets you speak into most apps without switching keyboards. Tap the floating button, speak, tap again, and your text is inserted into the currently focused text field when the app exposes a standard Android input field.
+Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 
-**What's new in this fork:**
+- Source: <https://git.julianrottenberg.com/julianrottenberg/verbatide>
+- Releases: <https://git.julianrottenberg.com/julianrottenberg/verbatide/releases>
+- Issues: <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>
+- GitHub is a read-only mirror: <https://github.com/julianrottenberg/verbatide>
 
-- **Groq** — `whisper-large-v3-turbo` STT + `llama-3.3-70b-versatile` chat, via `api.groq.com/openai/v1`
-- **OpenRouter** — proxy STT + chat through OpenRouter (`openrouter.ai/api/v1`) with configurable model slugs
-- **Together**, **Venice**, **NanoGPT**, **fal.ai** (Wizper STT) — one-click OpenAI-compatible entries
-- **Mistral** — `voxtral-mini-latest` STT + `mistral-small-latest` cleanup via `api.mistral.ai`. A **Mistral Vibe subscription works here**: Mistral plans are global, so the same included monthly usage and API key cover Vibe, Studio, and the plain API (`docs.mistral.ai/admin/billing-usage/subscriptions`). Create a key on La Plateforme, pick **Mistral** in Settings, done.
-- **MiniMax** — `asr-1.0` speech-to-text (`api.minimax.io/v1/speech_to_text`) + `MiniMax-M3.1-Flash` cleanup (`/v1/chat/completions`, OpenAI-compatible). Auth is the JWT from your MiniMax platform account. Two quirks are handled for you: ASR takes the language as an HTTP header, and M3.1 always thinks — cleanup pins `reasoning_effort=low`, the fastest setting.
-- **Custom** — point STT and chat at any OpenAI-compatible base URL (self-hosted, proxy, other provider) with per-endpoint model names. **https only**, except `http://localhost` and `http://127.0.0.1` — the app's network policy refuses cleartext to anything else, so a LAN box needs TLS (or a tunnel).
-- **Provider picker in Settings** — radio group + detail rows; API key hint/label adapts to the selected provider
-- **Provider chains** — transcription and cleanup each get their own ordered list (e.g. `Mistral → MiniMax → Groq`), so one dry account rolls over to the next instead of handing you an error. Chains are independent: you can fail over for STT while cleanup stays on your favourite model.
-- **Daily usage check** — re-probes every chat-capable chain entry at most once per 24 h (one tiny chat request each) and un-blocks it as soon as a top-up went through. It runs when the overlay service starts, when a dictation begins, and when you open Settings — never on a transcription's critical path, so it cannot cost you latency. Transcription-only providers (`fal.ai`) have no chat endpoint to probe and recover on their 24 h timer instead. The **Usage check** row shows the last result and has a **Check now** button.
-- **Activity log** — a row in Settings lists the last 60 dictations with provider, fallback depth, timings and the text that was actually inserted. **Diagnostic log** is the companion for "why did that fail": one line per provider attempt with the HTTP status and the raw error, plus what the usage check saw.
-- **Keep audio & re-transcribe** — opt in and each dictation's WAV is kept (cap configurable) so **Re-transcribe** in History can re-run the exact audio through your current chain, e.g. after switching to a better model. Off by default; the files are deleted when the entry leaves the history.
-- **Benchmark** — Settings replays one of your own dictations (turn **Keep audio** on first) against every provider in your chains — the kept WAV to each transcription entry, the resulting text to each cleanup entry — and prints a ranked table with success, latency and error. Useful before deciding which entry deserves to be primary.
-- **Portable settings** — Export writes one JSON with every endpoint, prompt, tone, provider chain and retention preference (and, if you ask for it, your API keys — flagged as a plaintext file); Import restores it, and refuses a file that would both move a custom endpoint and reshuffle the provider selection.
+## What it does
 
-The underlying HTTP contract is identical across all providers (`/v1/audio/transcriptions` multipart + `/v1/chat/completions` JSON with `Bearer` auth), so switching is just a base-URL + model-name swap.
-
-Upstream features preserved as-is:
-
-- **Local on-device transcription** with sherpa-onnx
-- **Floating overlay bubble** + accessibility text injection
-- **Optional cleanup** (configurable prompt) via chat completions
-
-If this fork saves you time, consider sponsoring upstream: [github.com/sponsors/kafkasl](https://github.com/sponsors/kafkasl)
-
----
-
-## Why this fork
-
-See upstream's [Why I built this](#why-i-built-this) below. The short version: the original app only spoke to `api.openai.com`. Groq and OpenRouter are OpenAI-compatible but need different base URLs + model names — and some people want to hit a self-hosted endpoint entirely. This fork makes that a Settings toggle.
-
----
-
-## Provider setup
-
-1. In **Settings**, pick the STT and cleanup providers (**OpenAI**, **Groq**, **OpenRouter**, **Together**, **Venice**, **Mistral**, **MiniMax**, **NanoGPT**, **fal.ai**, or **Custom**).
-2. For **Custom**, tap through the four endpoint/model rows to set:
-   - STT endpoint (default: OpenAI's)
-   - STT model name
-   - Chat endpoint
-   - Chat model name
-   Leave any field blank to fall back to the OpenAI default for that slot.
-3. Set your **API key** — the row label + hint (`sk-…` / `gsk_…` / `sk-or-…` / MiniMax's `JWT from platform.minimax.io`) adapts to the selected provider. Keys are stored per provider and per half of the pipeline (transcription, cleanup), so each chain entry can live on a different account. A key saved before per-provider keys existed keeps working as the primary provider's key.
-4. Toggle **Use cloud transcription** on and pick your cleanup prompt under **Post-Processing** as usual.
-
-Groq model defaults: STT `whisper-large-v3-turbo`, chat `llama-3.3-70b-versatile`.
-OpenRouter defaults: STT `openai/whisper-large-v3`, chat `openai/gpt-4o-mini` (override with any OpenRouter slug).
-
-### Provider chains (fallback)
-
-Running out of credits mid-day should not hand you an error instead of your transcript.
-
-1. Under **Transcription** and **Cleanup**, tap the chain row to see the ordered list. The first entry is the one used for every request.
-2. **Add provider** appends to the end of that chain; the per-entry menu has **Make primary**, **Move up**, **Move down** and **Remove**. A chain always keeps at least one entry, and only providers that speak that half of the pipeline are offered (`fal.ai` does STT only).
-3. Give each entry a key (each provider row has its own key dialog) — each provider keeps a separate key for transcription and for cleanup, so a revoked STT key never takes that provider's cleanup down with it.
-
-Every dictation walks the chain in order and retries on the next entry only for failures a different account can actually fix: `402` (out of quota), `401`/`403` (key rejected), or a provider that answered with nothing at all. The empty-result case switches without pausing the provider, since a quiet room looks the same as an ASR that dropped the audio. Rate limits (`429`) and server errors do **not** switch — those are transient. You get a short "Mistral unavailable — trying MiniMax" toast when it happens, and nothing extra in your way when it doesn't.
-
-A provider that hit a wall is skipped for 24 h, so later dictations go straight to the next entry instead of paying for a request that is certain to fail. The daily usage check probes every chat-capable chain entry — on service start, when a dictation begins, or when you open Settings, never on the transcription path itself — and un-blocks it as soon as a top-up landed. **Usage check** shows when it last ran, and **Check now** runs it immediately.
-
----
-
-## How it works
-
-1. A small overlay button floats on screen
-2. Tap once to start recording
-3. Tap again to stop
-4. Audio is transcribed locally or in the cloud (selected provider's `/v1/audio/transcriptions`)
-5. Optionally, the transcript is cleaned up via the provider's `/v1/chat/completions`
-6. The text is inserted into the focused text field; clipboard fallback if injection fails
+- **A dictation button, not a keyboard.** The bubble appears only while a non-password text field has focus, and while a dictation is running. It never replaces your keyboard.
+- **Three ways to start.** Tap the bubble, add the **Dictate** Quick Settings tile, or assign Verbatide to the accessibility button or shortcut.
+- **On-device transcription.** Four sherpa-onnx models, downloaded once, then used offline. If the model is missing or still loading, nothing is sent anywhere unless you turn on "Use the cloud if the model isn't ready". That switch is off by default, and the app tells you when it is used.
+- **Cloud transcription.** OpenAI, Groq, OpenRouter, Together AI, Venice AI, Mistral, NanoGPT, MiniMax, fal.ai (transcription only) and a Custom OpenAI-compatible endpoint. Requests go from your phone straight to the provider with your key.
+- **Provider chains.** Transcription and cleanup each have their own ordered list, so a dry account rolls over to the next one instead of losing the dictation. A provider that returned 402 or 401/403 is skipped for 24 hours.
+- **Cleanup with limits.** Optional, off by default. Exact, Light (the default when enabled), Standard, Polished or your own prompt. "Protect my wording" rejects a cleanup that changed more words than the level allows and inserts your original words instead.
+- **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed on the classic App tones screen.
+- **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph", "new line", or only "delete that" to remove the last insertion.
+- **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default). Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
+- **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors, plus a benchmark that times your providers against your own audio.
 
 ## Install
 
-### Easiest: download the APK
+1. Download the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). Release APKs are built and signed by CI for `arm64-v8a` phones.
+2. Open the file on the phone and install it. Android 11 or newer is required.
+3. **If the accessibility switch is greyed out:** Android 13 and later block accessibility for apps installed from a browser or file manager. Try the switch once, then open **App info › ⋮ › Allow restricted settings**, confirm, and come back. The app's Home screen has the same instructions under "Switch greyed out?".
+4. Open Verbatide and follow the three steps on the Home screen: allow the microphone, turn on the dictation service, then download a model or add a cloud key.
 
-Grab the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). CI builds and signs the release APK on Forgejo for every `v*` tag; [GitHub](https://github.com/julianrottenberg/verbatide/releases) is a read-only mirror.
+### First run
 
-Open it on your phone, install it, then launch the app once to finish setup.
+- **On this phone:** download one model under **Transcription**. Parakeet 110M (100 MB) is the recommended starting point.
+- **Cloud:** pick a provider under **Transcription**, add its API key, and choose a spoken language if you do not want auto-detect. Some providers translate non-English speech when the language is left on auto.
+- **Cleanup:** leave it off if you want the transcript exactly as recognized. Turn it on under **Cleanup** and start with Light.
 
-### Build from source
+## How it works
 
-Requires JDK 17 and Android SDK.
+1. Focus a text field. The bubble appears next to the edge of the screen; drag it anywhere.
+2. Tap once to record. The bubble shows the elapsed time and warns when 30 seconds remain before the 25 MB upload limit (about 13.6 minutes).
+3. Tap again to stop. The field you dictated into is captured at that moment.
+4. Audio is transcribed on the phone or uploaded to your transcription provider.
+5. Dictionary replacements and voice commands run locally. If cleanup is on, the transcript is sent to your cleanup provider inside `<transcript>` tags and checked against your cleanup level.
+6. The text goes into the captured field and only while that field's app is still in front.
 
-```bash
-git clone https://git.julianrottenberg.com/julianrottenberg/verbatide.git && cd verbatide
-make build
-```
+### How text is inserted
 
-APK output:
+The rules come from `TextInjector.kt`:
 
-```bash
-app/build/outputs/apk/debug/app-debug.apk
-```
+- **Empty field:** filled directly with `ACTION_SET_TEXT`. The clipboard is not touched.
+- **Non-empty field:** pasted through the clipboard, or inserted at the caret when the editor only supports set-text. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard".
+- **Field is gone or refuses the text:** the transcript stays on the clipboard and the app tells you to paste it yourself.
+- **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, there is no target, so the text goes to the clipboard like any other missing field.
+- Some editors expose neither a paste action nor `ACTION_SET_TEXT`; those cannot receive dictation.
 
-If you use ADB:
+## Providers
 
-```bash
-make adb-install
-```
+Everything except fal.ai speaks the same OpenAI-compatible contract: multipart `/v1/audio/transcriptions` and JSON `/v1/chat/completions` with `Bearer` auth. Defaults are the ones in `ProviderConfig.defaultsFor`.
 
-## Setup
+| Provider | Transcription default | Cleanup default | Notes |
+|---|---|---|---|
+| OpenAI | `whisper-1` | `gpt-4o-mini` | |
+| Groq | `whisper-large-v3-turbo` | `llama-3.3-70b-versatile` | |
+| OpenRouter | `openai/whisper-large-v3` | `openai/gpt-4o-mini` | Any OpenRouter slug can be typed in |
+| Together AI | `openai/whisper-large-v3` | `Qwen/Qwen3.5-9B` | Language is always sent, because leaving it out drifts to English |
+| Venice AI | `whisper-large-v3` | `venice-uncensored` | |
+| Mistral | `voxtral-mini-latest` | `mistral-small-latest` | Dictionary terms use `context_bias` |
+| NanoGPT | `Whisper-Large-V3` | `openai/gpt-4o-mini` | |
+| MiniMax | `asr-1.0` | `MiniMax-M3.1-Flash` | ASR takes the language as a header; cleanup pins `reasoning_effort=low` |
+| fal.ai | `wizper` | none | Transcription only, queue API, audio uploaded to fal storage |
+| Custom | your model | your model | `https` only, except `http://localhost` and `http://127.0.0.1` |
 
-### First-time setup
+Model names can be overridden per provider. Keys are stored per provider and per half of the pipeline, so transcription and cleanup can live on different accounts.
 
-1. Open **Verbatide**
-2. Grant the **audio recording** permission
-3. Enable the **Accessibility Service**
-4. Choose your transcription mode:
-   - **Local**: download a model in the app
-   - **Cloud**: pick a provider and paste your API key
+**Fallback:** a request moves to the next chain entry on 402 (out of quota), 401/403 (key rejected), or an empty transcript. Rate limits (429) and server errors do not switch, because they are transient. Empty results switch without parking the provider.
 
-Once setup is done, the floating button is ready.
+**Daily usage check:** at most once every 24 hours, the app sends one tiny chat request (the message is literally `ok`, at most 8 tokens) to every provider that has a cleanup key in either chain. It runs when the service starts, when a dictation starts, and when the classic all-settings screen opens; **Diagnostics › Check usage now** runs it on demand. It carries no audio or transcript, and the probe runs on its own thread, so it never blocks recording or transcription.
 
-## Why does it need Accessibility?
+## On-device models
 
-Verbatide uses Android Accessibility Service for one narrow reason: to insert dictated text into the currently focused text field across apps.
+Models live in app-private storage under `files/models/` and are downloaded from the [k2-fsa/sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases) on GitHub.
 
-It does **not** replace your keyboard. It does **not** run background automation. It only acts after you explicitly tap the overlay button.
-
-## Privacy
-
-This fork does not run a backend. In cloud mode, requests go straight from your phone to your selected provider using your own API key.
-
-- **Local mode**: audio stays on-device
-- **Cloud mode**: audio is sent directly from your device to the configured provider's transcription API
-- **Optional cleanup**: transcript text is sent directly from your device to the configured provider's chat API
-- Your API key and custom endpoints are stored locally on-device in app storage
-- **Optional audio retention** (off by default): when enabled, each dictation's WAV stays in app storage so it can be re-transcribed. Files are capped, pruned with the history, and deleted when the entry is removed — but they are not encrypted.
-
-Full upstream policy: [PRIVACY.md](PRIVACY.md)
-
-## Local models
-
-Models are stored in app storage under:
-
-```bash
-/data/data/com.julianrottenberg.verbatide/files/models/
-```
-
-Current catalog:
-
-| Model | Size | Notes |
+| Model | Download | Notes |
 |---|---:|---|
-| Parakeet 110M | 100 MB | Best default |
+| Parakeet 110M | 100 MB | Recommended |
 | Whisper Base | 199 MB | Solid baseline |
 | Parakeet 0.6B | 465 MB | Best quality |
 | Moonshine Tiny | 103 MB | Fastest |
 
-The app downloads and extracts models directly from the sherpa-onnx release archives.
+## Privacy
 
-## Development
+The short version: there is no account, no analytics, no ads and no backend.
+
+- On-device mode keeps audio on the phone.
+- Cloud mode sends the WAV to the transcription provider you selected; cleanup sends the transcript to the cleanup provider, only when cleanup is on.
+- History, kept recordings, the diagnostic log and your settings stay in app-private storage.
+- API keys are held in Android Keystore-backed encrypted preferences. If this phone's keystore is unavailable, the app falls back to plain app-private storage and says so under **Privacy & data › API keys**.
+- Android backup is disabled app-wide, and the backup rules also exclude the plain settings file, the encrypted key file, history, recordings and the diagnostic log.
+
+Full policy: [PRIVACY.md](PRIVACY.md). Threat model and data flows: [docs/security.md](docs/security.md).
+
+## Build from source
+
+Requirements: JDK 17 or newer, an Android SDK with platform 37 and build-tools 36, and a shell. `ANDROID_HOME` must point at the SDK.
 
 ```bash
-make build       # build debug APK
-make test        # run unit tests
-make adb-install # build + install via ADB
-make clean       # clean build artifacts
+git clone https://git.julianrottenberg.com/julianrottenberg/verbatide.git
+cd verbatide
+./gradlew assembleDebug
 ```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+```bash
+./gradlew testDebugUnitTest     # unit tests
+./gradlew assembleRelease       # release build; unsigned without the CI key
+```
+
+The `Makefile` still assumes macOS Homebrew paths for `JAVA_HOME` and the SDK, so use `./gradlew` directly on Linux unless you adjust those variables. Release APKs are arm64-only; for an emulator build add `-Pverbatide.extraAbis=x86_64`.
+
+Toolchain: AGP 9.5.1, Kotlin 2.4.21, Gradle 9.9.1, compileSdk 37, targetSdk 36, minSdk 30 (Android 11).
+
+CI lives in `.github/workflows/build.yml` and runs on Forgejo; tags matching `v*` publish a signed APK as a Forgejo release. GitHub is a mirror. See [docs/build-and-ci.md](docs/build-and-ci.md) for the pipeline itself.
+
+## Current state
+
+The UI is moving from View-based screens to Compose. Dictate, Settings and its subscreens (Transcription, Cleanup, Personalize, Privacy & data, Diagnostics, About) are Compose screens. The **History** tab, **Dictionary** and **App tones** screens are placeholders in the new UI; the working versions are still reachable from **Settings › All settings (old screen)**. Import from **Privacy & data** is a placeholder too: it currently changes nothing.
+
+## Docs
+
+- [docs/overview.md](docs/overview.md): what Verbatide is and where it is going
+- [docs/architecture.md](docs/architecture.md): service, pipeline, storage, screens
+- [docs/providers.md](docs/providers.md): provider matrix, chains, quirks
+- [docs/security.md](docs/security.md): threat model, accessibility scope, data flows
+- [docs/troubleshooting.md](docs/troubleshooting.md): restricted settings, missing bubble, cleanup guards, cloud errors
+- [docs/contributing.md](docs/contributing.md): working on the repo
+- [docs/build-and-ci.md](docs/build-and-ci.md): build, signing, releases
+- [docs/README.md](docs/README.md): docs index
 
 ## App compatibility
 
-Verbatide works best in apps that use standard Android text fields.
-Some apps use custom text surfaces or terminal-style views, which may not support direct accessibility paste.
-When insertion is not possible, Verbatide falls back to copying the transcript to the clipboard.
+Verbatide works in apps that expose a standard editable node. Some apps use custom text surfaces, block paste, or do not report a focused input node; those may not receive text. When the field is gone by the time transcription finishes, the text waits on the clipboard instead.
 
-### Termux
+## Credits
 
-Termux's main terminal area is not a standard Android text field, so direct insertion may not work there.
-
-To use Verbatide in Termux:
-
-1. Focus Termux
-2. Swipe the extra keys row (`ESC`, `CTRL`, `ALT`, arrows, etc.) left or right
-3. Switch to Termux's native text input box
-4. Dictate there
-
-Once text is inserted into the native input box, Termux sends it to the terminal normally.
-
-## Current limitations
-
-- Accessibility permission is required for cross-app insertion
-- Some apps may block paste or text injection
-- Some apps use custom input surfaces instead of standard Android text fields
-- Local models are large
-- Cloud mode requires your own API key
-
----
-
-# Upstream
-
-The sections below are from upstream's README.
-
-## Why I built this (upstream)
-
-- I like SwiftKey and want to keep it as keyboard but...
-- Most keyboard dictation felt too inaccurate
-- Gemini's voice input auto submits your transcription (which is pretty bad) so you can't edit it before sending
-- Post processing yields much better results, specially adding a list of keywords and technical terms you often use
-- Inserting text into the field you're already using lets you keep editing it like any other draft.
-
-## Support the project
-
-If Verbatide saves you time, you can sponsor the upstream project on GitHub:
-
-- https://github.com/sponsors/kafkasl
+Built on Phone Whisper by kafkasl. On-device recognition uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and ONNX Runtime (MIT). The app also uses AndroidX, Jetpack Compose, Material icons, OkHttp, Apache Commons Compress and Tink, all Apache 2.0.
 
 ## License
 
-Personal project. Do whatever you want with it. See upstream [LICENSE](LICENSE) if present.
+No license file yet; ask before redistributing.
