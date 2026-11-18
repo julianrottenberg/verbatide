@@ -1,0 +1,117 @@
+package com.julianrottenberg.verbatide.ui.screens
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.julianrottenberg.verbatide.DownloadState
+import com.julianrottenberg.verbatide.LogStore
+import com.julianrottenberg.verbatide.MODEL_CATALOG
+import com.julianrottenberg.verbatide.Model
+import com.julianrottenberg.verbatide.ModelDownloader
+import com.julianrottenberg.verbatide.SecurePrefs
+import com.julianrottenberg.verbatide.WhisperAccessibilityService
+import com.julianrottenberg.verbatide.ui.mainPrefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Progress of one model download, keyed by the model's archive name. */
+sealed interface ModelProgress {
+    data class Downloading(
+        val fraction: Float,
+    ) : ModelProgress
+
+    data object Extracting : ModelProgress
+
+    data class Failed(
+        val message: String,
+    ) : ModelProgress
+}
+
+/**
+ * Owns on-device model state for the Transcription screen so downloads survive
+ * recomposition and rotation. Downloads run on [ModelDownloader]'s own thread;
+ * its callbacks only update a StateFlow. Disk checks run on Dispatchers.IO.
+ */
+class TranscriptionViewModel(
+    app: Application,
+) : AndroidViewModel(app) {
+    private val prefs = app.mainPrefs()
+
+    private val _installed = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Archive names of models that are on disk. */
+    val installed: StateFlow<Set<String>> = _installed.asStateFlow()
+
+    private val _progress = MutableStateFlow<Map<String, ModelProgress>>(emptyMap())
+    val progress: StateFlow<Map<String, ModelProgress>> = _progress.asStateFlow()
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+
+    /** One-shot messages for a Snackbar. */
+    val messages = _messages.receiveAsFlow()
+
+    init {
+        refreshInstalled()
+    }
+
+    fun refreshInstalled() {
+        viewModelScope.launch {
+            val found =
+                withContext(Dispatchers.IO) {
+                    MODEL_CATALOG.filter { ModelDownloader.isInstalled(getApplication(), it) }.map { it.archive }.toSet()
+                }
+            _installed.value = found
+        }
+    }
+
+    /** True while any model is downloading or extracting. Only one at a time. */
+    fun isBusy(): Boolean = _progress.value.values.any { it !is ModelProgress.Failed }
+
+    fun select(model: Model) {
+        prefs.edit().putString("model_name", model.archive).apply()
+        WhisperAccessibilityService.instance?.reloadModel()
+    }
+
+    fun download(model: Model) {
+        // Guard against a second tap, and against two big downloads at once.
+        if (isBusy()) return
+        _progress.update { it + (model.archive to ModelProgress.Downloading(0f)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            ModelDownloader.download(getApplication(), model) { state ->
+                when (state) {
+                    is DownloadState.Downloading ->
+                        _progress.update { it + (model.archive to ModelProgress.Downloading(state.progress)) }
+                    DownloadState.Extracting -> _progress.update { it + (model.archive to ModelProgress.Extracting) }
+                    DownloadState.Done -> {
+                        _progress.update { it - model.archive }
+                        _installed.update { it + model.archive }
+                        select(model)
+                        _messages.trySend("${model.name} is ready and selected")
+                    }
+                    is DownloadState.Error -> {
+                        val reason = SecurePrefs.redact(state.message)
+                        LogStore.add("model", "Download of ${model.name} failed: $reason")
+                        _progress.update { it + (model.archive to ModelProgress.Failed(reason)) }
+                        _messages.trySend("Could not download ${model.name}: $reason")
+                    }
+                }
+            }
+        }
+    }
+
+    fun delete(model: Model) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { ModelDownloader.delete(getApplication(), model) }
+            _progress.update { it - model.archive }
+            refreshInstalled()
+            _messages.trySend(if (ok) "Deleted ${model.name}" else "Could not delete ${model.name}")
+        }
+    }
+}
