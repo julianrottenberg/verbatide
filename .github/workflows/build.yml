@@ -152,7 +152,7 @@ jobs:
         # from the dev laptop, so a red run is otherwise invisible. On failure
         # the captured step log is posted as a repo issue, which the API can
         # read back.
-        if: failure()
+        if: failure() && !cancelled()
         shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -407,7 +407,7 @@ jobs:
         # from the dev laptop, so a red run is otherwise invisible. On failure
         # the captured step log is posted as a repo issue, which the API can
         # read back.
-        if: failure()
+        if: failure() && !cancelled()
         shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
