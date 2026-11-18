@@ -14,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,9 +64,13 @@ fun CleanupScreen(nav: AppNav) {
     val level = CleanupLevel.fromKey(levelKey)
     var editingPrompt by remember { mutableStateOf(false) }
     var choosingReasoning by remember { mutableStateOf(false) }
-    val providerSummary = remember(tick) { ProviderConfig.chatSummary(prefs) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val providers =
+        rememberProviderSettingsState(ProviderConfig.Purpose.CHAT) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    ProviderSettingsDialogs(providers)
 
-    ScreenScaffold(title = "Cleanup", onBack = nav::back) {
+    ScreenScaffold(title = "Cleanup", onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(
             title = null,
             key = "switch",
@@ -132,14 +137,10 @@ fun CleanupScreen(nav: AppNav) {
                     ),
             )
             settingsGroup(
-                title = "Provider",
-                key = "provider",
-                footer = "Choose the cleanup provider, its key and fallbacks in the provider settings.",
+                title = "Model behaviour",
+                key = "reasoning",
                 rows =
                     listOf(
-                        {
-                            CleanupProviderRows(nav, providerSummary)
-                        },
                         {
                             SettingsRow(
                                 "Reasoning effort",
@@ -149,6 +150,7 @@ fun CleanupScreen(nav: AppNav) {
                         },
                     ),
             )
+            providerSettings(providers)
             item(key = "try") { TryCleanupCard(level) }
         }
     }
@@ -176,22 +178,6 @@ fun CleanupScreen(nav: AppNav) {
             onSelect = { reasoningKey = it.key },
             onDismiss = { choosingReasoning = false },
         )
-    }
-}
-
-/**
- * Provider rows for cleanup. The shared provider picker is reused here once it
- * exists; until then this links to it via the summary.
- */
-@Composable
-private fun CleanupProviderRows(
-    nav: AppNav,
-    summary: String,
-) {
-    // Temporary until the shared provider picker (ProviderSettings.kt) lands.
-    val context = LocalContext.current
-    SettingsRow("Cleanup provider", summary, AppIcons.Cloud, showChevron = true) {
-        context.startActivity(android.content.Intent(context, com.julianrottenberg.verbatide.LegacySettingsActivity::class.java))
     }
 }
 
