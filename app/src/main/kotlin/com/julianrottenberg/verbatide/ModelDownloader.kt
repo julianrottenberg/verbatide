@@ -99,14 +99,22 @@ object ModelDownloader {
     }
 
     /**
-     * What [LocalTranscriber] needs to build a recognizer: the token table and
-     * at least one ONNX graph. The specific names differ per model family, so
-     * this checks the requirement instead of a fixed file list.
+     * What [LocalTranscriber.detectModelConfig] needs to build a recognizer:
+     * the token table plus one complete set of graphs. The exact names differ
+     * per model family, so this checks the same families instead of accepting
+     * any stray `.onnx` file — a killed extraction often stops after the first
+     * one and must not be adopted as working.
      */
     internal fun looksComplete(dir: File): Boolean {
         if (!dir.isDirectory) return false
-        if (!File(dir, "tokens.txt").isFile) return false
-        return dir.walkTopDown().any { it.isFile && (it.name.endsWith(".onnx") || it.name.endsWith(".ort")) }
+        val names = dir.listFiles()?.filter { it.isFile }?.map { it.name } ?: return false
+        if ("tokens.txt" !in names) return false
+        fun has(prefix: String) =
+            names.any { it.startsWith(prefix) && (it.endsWith(".onnx") || it.endsWith(".ort")) }
+        val moonshine = has("preprocess") && has("encode") && has("decode")
+        val whisperOrTransducer = has("encoder") && has("decoder")
+        val nemoCtc = has("model")
+        return moonshine || whisperOrTransducer || nemoCtc
     }
 
     /**
@@ -191,7 +199,12 @@ object ModelDownloader {
         model: Model,
         expectedSha256: String? = model.sha256,
     ): Result<Unit> {
-        val staging = File(modelsDir, ".staging-${model.archive}-${System.nanoTime()}")
+        // Sibling of models/, not a child: LocalTranscriber.availableModels()
+        // treats every directory under models/ as a model, and a staging
+        // directory left by a crash must never be offered as one.
+        cleanupStaging(modelsDir, model)
+        val stagingParent = modelsDir.absoluteFile.parentFile ?: modelsDir
+        val staging = File(stagingParent, ".model-staging-${model.archive}-${System.nanoTime()}")
         try {
             if (expectedSha256 != null) {
                 val actual = sha256(archive)
@@ -223,6 +236,18 @@ object ModelDownloader {
         } finally {
             staging.deleteRecursively()
         }
+    }
+
+    private fun cleanupStaging(
+        modelsDir: File,
+        model: Model,
+    ) {
+        val parent = modelsDir.absoluteFile.parentFile ?: return
+        val prefix = ".model-staging-${model.archive}-"
+        parent
+            .listFiles()
+            ?.filter { it.isDirectory && it.name.startsWith(prefix) }
+            ?.forEach { runCatching { it.deleteRecursively() } }
     }
 
     /** Hex SHA-256 of a file, for catalog verification. */

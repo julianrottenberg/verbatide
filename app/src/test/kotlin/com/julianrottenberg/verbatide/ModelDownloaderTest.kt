@@ -58,6 +58,10 @@ class ModelDownloaderTest {
 
             File(dir, "tokens.txt").writeText("a\nb")
             File(dir, "encoder.onnx").writeText("fake")
+            // One graph is not a model: a killed extraction could stop here.
+            assertFalse(ModelDownloader.isInstalled(tmp, model))
+
+            File(dir, "decoder.onnx").writeText("fake")
             assertTrue("complete legacy install should count", ModelDownloader.isInstalled(tmp, model))
             assertEquals(model.archive, File(dir, ModelDownloader.MARKER).readText().trim())
         }
@@ -75,7 +79,7 @@ class ModelDownloaderTest {
             assertTrue(result.exceptionOrNull()?.message ?: "", result.isSuccess)
             assertTrue(File(modelsDir, "${model.archive}/tokens.txt").isFile)
             assertEquals(model.archive, File(modelsDir, "${model.archive}/${ModelDownloader.MARKER}").readText().trim())
-            assertFalse(modelsDir.listFiles()!!.any { it.name.startsWith(".staging") })
+            assertFalse("staging directory left behind", tmp.listFiles()!!.any { it.name.startsWith(".model-staging-") })
             assertTrue(ModelDownloader.isInstalled(modelsDir, model))
         }
     }
@@ -183,6 +187,7 @@ class ModelDownloaderTest {
         mapOf(
             "${model.archive}/tokens.txt" to "a\nb",
             "${model.archive}/encoder.onnx" to "fake-onnx",
+            "${model.archive}/decoder.onnx" to "fake-onnx",
         )
 
     // -- helpers --
