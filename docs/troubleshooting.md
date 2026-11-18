@@ -1,41 +1,132 @@
-
 # Troubleshooting
 
-## Fixed issues (context)
+## The accessibility switch is greyed out or says "Restricted setting"
 
-(for context)
+Android 13 and later block accessibility services for apps installed from a browser, a file manager or ADB. This is the most common first-run problem.
 
-- **Overlays / bubble**: `showOverlay` on wrong density path (`isCloud` swap), `onAccessibilityEvent` empty crash — fixed by bundling `Libs`.
-- **CodeQL `DESC`** — added to toggle `sort` on `$defs`.
-- **gpton / reasoning leak**: `analysisWe need to clean up...` preamble from `gpt-oss-20b` when `Reasoning=Off` — `applyReasoning` previously sent `reasoning` only for OpenRouter (`if (isOpenRouter)`). Fixed in `v0.9.5` to send `{"reasoning":{"enabled":false}}` for all providers when `Off`, and defaults `off` (was `default` → on-by-default for hybrids per Together's `Qwen3.5-9B`/`Qwen3.6 Plus`/`Gemma 4`/`Cogito`/`DeepSeek V4 Pro`/`MiniMax M3` docs).
-- **Cleanup fails while transcription works (HTTP 422 `extra_forbidden`)**: `applyReasoning` (added in `v0.9.5`) sent `reasoning`/`reasoning_effort` to *every* chat endpoint, but strict providers REJECT unknown fields — Mistral returns `422 {"message":{"detail":[{"type":"extra_forbidden","loc":["body","reasoning"]}]}}`, OpenAI/Groq similarly error. The whole cleanup request died and the app silently fell back to the raw transcript. Fixed in `v0.9.20`: reasoning fields are only emitted where documented (OpenRouter `reasoning` object; Together `reasoning`/`reasoning_effort`; OpenAI/Groq `reasoning_effort`), all other endpoints get nothing. Also: HTTP error bodies are now logged (`PostProcessor` logcat tag) and surfaced in the toast (`Cleanup failed: HTTP 422: body.reasoning: Extra inputs are not permitted…`) instead of a generic message.
-- **Translation drift (German→English):** Together omitted `language` for `auto` → defaults to `en`, so even long German clips returned English with cleanup off (STT-level). Fixed to send `language="auto"` explicitly to Together (other providers keep omit). Also added verbose logging line + cleanup `languageHint` to `PostProcessor`, re-select preset note.
-- **Transcription via overlay tap `cancelTranscription()`**: tap while `TRANSCRIBING` now cancels all calls + 75s `handler` timeout. `currentCall` tracking for `TranscriberClient`/`PostProcessor` so `cancel()` actually aborts.
-- **Backup section**: old single `API key` row removed (keys inside provider sections since `v0.6.0`).
-- **History**: `HistoryManager.remove()` didn't exist → `removeByTs(ts)` + private `save`.
-- **Theme**: `Theme.Material3.DayNight` already had `values-night` — new History/Dictionary screens were hardcoding `0xFFF7F7FA` — converted to `attrColor`.
-- **Bottom bar**: removed `HistoryActivity`/`DictionaryActivity` + manifest entries, embedded history/dictionary pages with `BottomNavigationView` (Material) + `historySearchRef`/`dictListRef` top-level lates. Initial impl blanked the settings page due to embedded `buildHistorySection()` still inside root scroll (`LP_MATCH` conflict) — removed the embedded copy. Final state: 3 tabs `Settings` (scroll)/`History`/`Dictionary` using separate pages in the current `MainActivity` code; the bottom-bar code is still evolving (see §6 open).
-- **Rebrand Verbatide**: package move `com.kafkasl.phonewhisper` → `com.julianrottenberg.verbatide`, APK rename, `strings.xml` Verbatide, fork attribution row kept.
-- **Renamed repo** `phone-whisper-fork` → `verbatide` (old URL 301s), `main` ruleset added.
+1. Open **Settings › Accessibility › Verbatide** and try to switch it on once. Android shows "Restricted setting".
+2. Open **App info** for Verbatide (long-press the icon, or the app's page in system settings).
+3. Tap **⋮** in the top-right corner and choose **Allow restricted settings**, then confirm.
+4. Go back and switch Verbatide on.
 
-## Common missteps (don't repeat)
+The app's Home screen shows the same steps under **Switch greyed out?**, with an **Open app info** button.
 
-(don't repeat)
+If the menu entry is missing, the app was probably installed by a managed profile or device policy that forbids it. In that case the accessibility service cannot be enabled at all.
 
-1. **Don't build locally** — no SDK. Push + tag, watch `gh run list --repo julianrottenberg/verbatide`.
-2. **Don't use `/tmp/pwf`** — it was wiped on reboot. Use `~/projects/verbatide`.
-3. **Version must bump monotonically** — `versionCode` and `versionName` in `app/build.gradle.kts`. The `v0.9.3` rollback proved it.
-4. **Don't re-add `androidComponents` APK rename with `${'$'}` escapes** without testing — use the `cp` rename in the workflow (works) until you have a tested `androidComponents` form with `variant.versionName.get()` correctly scoped.
-5. **Don't make `findViewWithTag` calls on the activity** — it's a `View` method. Use `findViewById<View>(android.R.id.content)?.findViewWithTag<...>(` or store row refs.
-6. **Don't put helpers as `private fun MainActivity.xxx` outside the class** — they can't see `private fun dp/attrColor`. Keep them inside `MainActivity` or top-level non-private.
-7. **Translation fix is two-layer** — STT `language` param + cleanup `languageHint`. Removing either re-introduces drift.
-8. **Reasoning `Off` must send for Together** — not just OpenRouter. The `PostProcessor.Reasoning.OFF` label previously said `OpenRouter only; others ignore` — now it's `Disable reasoning`.
-9. **History file is JSON array on disk** — `load()` sorts by `ts` desc; `removeByTs` rewrites the whole file. No DB migration.
-10. **Keep the fork attribution** — `About Verbatide — Fork of Phone Whisper by kafkasl — tap to view on GitHub` under `Clear history`, plus `Built on Phone Whisper` subtitle.
+## The microphone permission cannot be granted
 
-## Open / TODO
+If you denied the permission twice, Android stops showing the dialog. On the Home screen the **Allow** button changes to **Open app info** and the text says Android won't ask again.
 
-- APK rename is workflow-copied, not gradle-native — clean up when AGP API stabilizes (or pin to workflow rename).
-- Bottom-bar wiring is in `MainActivity.kt` but the bottom bar currently renders at the top on some devices (reported). Might need `FrameLayout` + `BottomNavigationView` anchored with `CoordinatorLayout` or constraint, not a bare `LinearLayout` vertical.
-- v0.9.12 is latest green; v0.9.6–v0.9.7 double-`v` APK already fixed.
-- Check `gh pr list --repo julianrottenberg/verbatide` — Dependabot groups `gradle`/`github-actions` (11 PRs typical). Don't bulk-merge gradle majors.
+Go to **App info › Permissions › Microphone** and choose **Allow**, then return to Verbatide. Without this permission, tapping the bubble shows "Microphone access is off. Open Verbatide to allow it."
+
+## The bubble does not appear
+
+The bubble is shown only when it has something to do. Check these in order:
+
+1. **Is a text field focused?** The bubble appears when the focused node is editable and not a password field. A screen with no input, or a label that only looks like one, shows nothing.
+2. **Is it a password field?** By design, password fields never show the bubble and nothing is pasted into them. If you start from the tile or accessibility button while one has focus, there is no target, so the result goes to the clipboard instead. Paste it somewhere else, or focus a normal field and dictate again.
+3. **Does the app expose a focused input node?** Some games, canvases, remote-desktop clients and custom-drawn editors do not. Nothing can be inserted there.
+4. **Is the dictation service on?** Check **Settings › Accessibility** or the Home screen checklist. If the service is off, there is no bubble.
+5. **Is the bubble off-screen?** It docks to the left or right edge at the height you dragged it to. Rotating or folding the phone re-places it inside the new bounds. If it is still lost, restart the accessibility service; its position is stored per side and per mille of screen height.
+
+**Alternatives that do not need the bubble:**
+
+- Add the **Dictate** Quick Settings tile. Tap it to start, tap again to stop. It closes the shade first and waits 350 ms so focus returns to the app before the target is captured.
+- Assign Verbatide to the **accessibility button** or the accessibility shortcut (volume keys) in system accessibility settings. The same toggle is used.
+- Both paths work while the bubble is hidden and are the intended route for Switch Access and one-handed use.
+
+## "On-device model isn't ready"
+
+The message is literal: `use_local` is on, but no model is loaded, and the cloud fallback is off. Nothing was sent.
+
+- Open **Transcription**, download a model, and wait for "Installed, in use".
+- If a model is installed but the service was started before it finished extracting, tap the model row again; that calls `reloadModel()`.
+- If you want a cloud provider to handle this case, turn on **Use the cloud if the model isn't ready**. The app will say "On-device not ready. Using <provider>…" and log the fallback.
+
+The fail-closed behaviour is deliberate: an on-device setup should not quietly upload audio because a file was missing.
+
+## "Kept your words: cleanup changed too much"
+
+Cleanup ran, but the answer changed more of your words than the selected level allows, so the guard threw it away and inserted your original transcript.
+
+- This is the guard doing its job. **Cleanup › Protect my wording** is on by default.
+- If the level is too strict for what you want, move up one step: Exact → Light → Standard → Polished.
+- If a per-app tone is assigned, the allowance rises to at most 60% for that app, because an email tone adds a greeting and sign-off.
+- The history entry records the rejection and the percentage.
+- **Cleanup › Try it** lets you run a sentence through the current level and see the percentage before you dictate.
+
+Turning **Protect my wording** off inserts whatever the model returns. That is the only way to get an unconstrained rewrite.
+
+## The text went to the clipboard instead of the field
+
+This happens when the captured field is no longer usable at insertion time:
+
+- you switched apps, or the field's window closed;
+- the field disappeared (a dialog dismissed, a screen navigated);
+- the app refused both paste and set-text.
+
+The app says "You left the field, so it's on the clipboard. Paste it where you want it." or "No text field was selected. It's on the clipboard." Paste it manually; nothing else is lost.
+
+For normal insertion the clipboard is also used, but briefly: the clip is flagged sensitive and cleared about 0.6 seconds after the paste. If you want it kept, turn on **Privacy & data › Keep a copy on the clipboard**.
+
+## The transcript inserted into the wrong place
+
+It should not. The target is captured when you stop recording and text is inserted only into that node, only while its window is active or its package is in front. If you see otherwise, note the app pair and report it with the diagnostic log attached.
+
+The one expected case is that you moved to another app while transcription was running. Then the text goes to the clipboard rather than to the new app.
+
+## Cloud transcription fails
+
+The bubble shows a short error and the diagnostic log has the full attempt:
+
+| Message | Meaning | Fix |
+|---|---|---|
+| `Add an API key in Verbatide › Transcription.` | No provider in the STT chain has a key | Add a key, or add a provider |
+| `HTTP 401` / `HTTP 403`, "Key rejected" | Key wrong, revoked, or lacks access | Replace the key for that provider |
+| `HTTP 402`, "Out of credit" | Account empty | Top up, or let the chain use the next provider |
+| `HTTP 429`, "Rate limited" | Too many requests | Wait; the app does not switch providers for this |
+| `HTTP 5xx`, "Provider error" | Provider-side failure | Retry; no 24-hour block is set |
+| `timeout after Ns` | The whole-call budget expired (45 to 180 s, scaled to audio length) | Retry, or try a faster provider |
+| `No speech detected` | The provider returned an empty transcript | Check the mic, speak closer, or try another provider |
+| `Audio too large` | Over 25 MB | Record a shorter clip |
+
+**Fallback order:** the chain is tried top to bottom. It switches on 402, 401/403, or an empty transcript. It does **not** switch on 429 or 5xx. A provider that returned 402 or 401/403 is skipped for 24 hours; the daily usage check clears the chat side earlier if a top-up landed.
+
+`Diagnostics › Check usage now` shows what the probe saw. `Diagnostics › Diagnostic log` shows each attempt with status and timing.
+
+## Cleanup fails while transcription works
+
+- "Cleanup has no API key. Inserted as spoken.": the cleanup chain has no usable key. Add one under **Cleanup**, or turn cleanup off.
+- "Cleanup failed (HTTP 422…). Inserted as spoken.": the provider rejected a field. This is usually a strict endpoint rejecting an unsupported option; the log names it. Switching that chain entry, or setting **Reasoning effort** to Provider default, is the quickest workaround.
+- "Too long to clean up. Inserted as spoken.": transcripts over 12,000 characters skip cleanup rather than being truncated. The guard would reject a cut-off answer anyway.
+
+In every failure case the raw transcript is inserted. Cleanup never costs you the dictation.
+
+## A model download fails
+
+- Check free space: models are 100 to 465 MB before extraction.
+- A failed download deletes its partial directory, so retry from the model row.
+- The app fetches from `github.com/k2-fsa/sherpa-onnx/releases`. A blocked GitHub or a captive portal will fail here even when your provider works.
+- On a metered connection the app warns before starting.
+- If extraction fails, the same retry applies; the extractor rejects paths that escape the model directory.
+
+## "Voice commands" ate words I dictated
+
+Whole-utterance commands are conservative: only "delete that" (and close variants), "new paragraph" and "new line" are recognised. Inline breaks count only when the phrase starts at the beginning of the text or right after punctuation, so "we'll add a new line item" stays prose.
+
+If you dictate those exact phrases literally, turn **Personalize › Voice commands** off. That restores literal transcription.
+
+"Delete that" only removes text Verbatide inserted in the same app within the last 15 minutes, and only if the text still ends at the caret. Otherwise it says "Nothing to delete here".
+
+## History is empty, or a recording cannot be re-transcribed
+
+- **History off:** **Privacy & data › Save dictations** must be on. Turning it off stops new entries; it does not delete old ones.
+- **No audio:** a recording exists only if **Keep recordings** was on *and* history was on when you dictated. Without a WAV, History's re-transcribe action cannot run.
+- **Retention:** history drops the oldest entries at the size or age limit, and their WAVs go with them.
+- **Wrong screen:** the new **History** tab is a placeholder in this build. Use **Settings › All settings (old screen) › Browse history**.
+
+## Where to report a problem
+
+Open an issue: <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>.
+
+Include the app version (**Settings › About**), the phone and Android version, what you expected, and, if it is a provider problem, the relevant lines from **Diagnostics › Diagnostic log**. The log contains provider names, models, timings and redacted errors, never your transcript.
