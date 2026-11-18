@@ -1,31 +1,48 @@
 import java.util.Base64
 
 private val BASE64_DECODER = Base64.getDecoder()
+
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
+
+// Extra ABIs for local emulator builds only, e.g.
+//   ./gradlew assembleDebug -Pverbatide.extraAbis=x86_64
+// Release APKs stay arm64-only: every supported phone is arm64, and each extra
+// ABI adds ~35 MB of onnxruntime.
+val extraAbis: List<String> =
+    (findProperty("verbatide.extraAbis") as String?)
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
 
 android {
     namespace = "com.julianrottenberg.verbatide"
 
     // APK file name: verbatide-vX.Y.Z.apk
 
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.julianrottenberg.verbatide"
         minSdk = 30
-        targetSdk = 35
-        versionCode = 40
-        versionName = "0.10.2"
+        targetSdk = 36
+        versionCode = 41
+        versionName = "0.11.0"
 
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += listOf("arm64-v8a") + extraAbis }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
     }
 
     signingConfigs {
@@ -42,6 +59,11 @@ android {
                     .asFile
             ksFile.parentFile.mkdirs()
             ksFile.writeBytes(BASE64_DECODER.decode(ksB64))
+            // Owner-only, and gone when the build JVM exits; the CI workflow
+            // also deletes it in an always() step in case the JVM is killed.
+            ksFile.setReadable(false, false)
+            ksFile.setReadable(true, true)
+            ksFile.deleteOnExit()
             create("ci") {
                 storeFile = ksFile
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
@@ -53,41 +75,58 @@ android {
     }
     buildTypes {
         release {
-            // R8 needs proguard rules for the vendored sherpa-onnx JNI bindings
-            // and org.json reflection before minification is safe; ship readable
-            // until those are proven on a device.
-            isMinifyEnabled = false
+            // R8 shrinks Compose and the app to a fraction of the debug size and
+            // removes the interpreter overhead of unused code. sherpa-onnx's JNI
+            // layer looks classes and fields up by name, so proguard-rules.pro
+            // keeps that package verbatim.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // Production key only when CI provides it — local release builds
             // stay unsigned rather than falling back to the debug key.
             signingConfigs.findByName("ci")?.let { signingConfig = it }
         }
     }
 
-    @Suppress("DEPRECATION")
-    kotlinOptions { jvmTarget = "17" }
-
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 // The test worker is its own JVM and does not inherit the Gradle daemon's heap.
 // On CI that second JVM is what pushed the 2 GiB container over the edge after
-// the daemon had already been squeezed down to 768 MB.
+// the daemon had already been squeezed down.
 tasks.withType<Test>().configureEach {
     maxHeapSize = "512m"
 }
 
 dependencies {
-    // sherpa-onnx Kotlin API wrapper is vendored under app/src/main/kotlin/com/k2fsa/sherpa/onnx/
-    // but the native libsherpa-onnx-jni.so ships via this AAR (fixes UnsatisfiedLinkError
-    // that crashed the accessibility service on startup).
+    // sherpa-onnx: the Kotlin API (classes.jar) and the native libraries ship in
+    // this vendored AAR. Its SHA-256 is pinned in app/libs/SHA256SUMS and CI
+    // checks it before building.
     implementation(files("libs/sherpa-onnx-1.13.5.aar"))
-    implementation("androidx.security:security-crypto:1.1.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation(libs.security.crypto)
+    implementation(libs.okhttp)
+    implementation(libs.core.ktx)
+    implementation(libs.commons.compress)
+    // View-based screens still being ported to Compose.
+    implementation(libs.appcompat)
+    implementation(libs.material)
 
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.navigation.compose)
+    implementation(libs.coroutines.android)
+    debugImplementation(libs.compose.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+    testImplementation(libs.coroutines.test)
 }
