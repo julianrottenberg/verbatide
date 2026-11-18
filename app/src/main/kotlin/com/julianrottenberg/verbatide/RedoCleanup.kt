@@ -38,7 +38,7 @@ object RedoCleanup {
             onDone(Outcome(null, "No cleanup provider with a key"))
             return
         }
-        val prompt = prefs.getString("post_processing_prompt", PostProcessor.DEFAULT_PROMPT) ?: PostProcessor.DEFAULT_PROMPT
+        val prompt = CleanupLevel.promptFor(prefs)
         val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))
         val language = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
         attempt(ctx, chain, 0, text, prompt, reasoning, language, onDone)

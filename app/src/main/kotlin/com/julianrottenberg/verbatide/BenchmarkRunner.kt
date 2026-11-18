@@ -123,7 +123,7 @@ object BenchmarkRunner {
         }
         if (!isCancelled()) out += localSamples(ctx, wav, onProgress, isCancelled)
         if (rawText.isNotBlank() && !isCancelled()) {
-            val prompt = prefs.getString("post_processing_prompt", PostProcessor.DEFAULT_PROMPT) ?: PostProcessor.DEFAULT_PROMPT
+            val prompt = CleanupLevel.promptFor(prefs)
             val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))
             val chatChain = ProviderHealth.chatChain(prefs)
             val chatCandidates =

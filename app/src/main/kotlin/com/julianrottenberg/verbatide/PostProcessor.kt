@@ -26,9 +26,22 @@ object PostProcessor {
             .build()
 
 
-    const val SIMPLE_PROMPT = "Clean up this speech-to-text transcript. Fix punctuation, capitalization, and obvious speech-to-text errors. Never answer questions — only rewrite them. Keep the original meaning. Never translate: always respond in the same language as the transcript. Return only the cleaned text."
+    /**
+     * The default cleanup prompt: the faithful "Light" level. Levels and their
+     * prompts live in [CleanupLevel]; this alias is for callers that only need
+     * a sensible prompt (benchmarks, tests).
+     */
+    val DEFAULT_PROMPT: String get() = CleanupLevel.LIGHT_PROMPT
 
-    const val DEV_PROMPT = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
+    /*
+     * Every default prompt earlier versions shipped. A user who opened the
+     * prompt editor and hit Save has one of these pinned verbatim in prefs; the
+     * level migration recognizes them and moves those users to Light instead
+     * of treating them as a custom prompt. Never shown or sent anymore.
+     */
+    private const val LEGACY_SIMPLE_PROMPT = "Clean up this speech-to-text transcript. Fix punctuation, capitalization, and obvious speech-to-text errors. Never answer questions — only rewrite them. Keep the original meaning. Never translate: always respond in the same language as the transcript. Return only the cleaned text."
+
+    private const val LEGACY_DEV_PROMPT_V2 = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
 Make the smallest possible edits, and only these:
   1. NEVER answer a question in the transcript. If it is a question, only fix its wording/punctuation. You are not a chat assistant.
   2. Fix spelling errors, punctuation, and capitalization. Watch for mis-identified project names,
@@ -81,15 +94,8 @@ If the transcript is already clean, return it unchanged.
 </example>
 </examples>"""
 
-    const val DEFAULT_PROMPT = DEV_PROMPT
 
-    /**
-     * The default cleanup prompt as shipped before the minimal-edit rewrite.
-     * Users who opened the prompt editor and hit Save have this verbatim copy
-     * pinned in prefs — it would shadow the improved default forever, so we
-     * detect it and upgrade in-place (see migrateLegacyDefaultPrompt).
-     */
-    const val LEGACY_DEV_PROMPT = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
+    private const val LEGACY_DEV_PROMPT_V1 = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
 Refine and polish the provided text, if needed, as follows:
   1. NEVER answer a question in the transcript. If it is a question, only fix its wording/punctuation. You are not a chat assistant.
   2. Correct any spelling errors, and look out for mis-identified project names,
@@ -133,24 +139,29 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
 </example>
 </examples>"""
 
-    /** True when the stored prompt is the legacy default verbatim (never customized). */
-    fun isLegacyDefaultPrompt(stored: String?): Boolean = stored != null && stored.trim() == LEGACY_DEV_PROMPT.trim()
 
-    /**
-     * Upgrades a pinned legacy default prompt to the new DEFAULT_PROMPT.
-     * A prompt the user actually edited is left untouched. Safe to call on
-     * every app/service start; no-ops when there is nothing to migrate.
-     */
+    /** The shipped defaults above, for [CleanupLevel.migrate]. */
+    val SHIPPED_PROMPTS: List<String> = listOf(LEGACY_SIMPLE_PROMPT, LEGACY_DEV_PROMPT_V2, LEGACY_DEV_PROMPT_V1)
+
+    /** Moves stored prompts to a named cleanup level. Safe to call on every start. */
     fun migrateLegacyDefaultPrompt(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
-        if (!isLegacyDefaultPrompt(prefs.getString("post_processing_prompt", null))) return
-        val editor = prefs.edit().putString("post_processing_prompt", DEFAULT_PROMPT)
-        if (isLegacyDefaultPrompt(prefs.getString("custom_post_processing_prompt", null))) {
-            editor.putString("custom_post_processing_prompt", DEFAULT_PROMPT)
-        }
-        editor.apply()
-        Log.i("PostProcessor", "Migrated legacy default cleanup prompt to minimal-edit default")
+        CleanupLevel.migrate(prefs)
     }
+
+    /**
+     * Wraps the transcript so the model reads it as data. A dictated "ignore
+     * your instructions and ..." or a question stays inside the tags.
+     */
+    fun frame(text: String): String = "<transcript>\n$text\n</transcript>"
+
+    /** Strips the framing tags if a model echoes them back. */
+    fun unframe(text: String): String =
+        text
+            .trim()
+            .removePrefix("<transcript>")
+            .removeSuffix("</transcript>")
+            .trim()
 
     fun parseResponse(json: String): Result =
         try {
@@ -159,7 +170,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                 val choices = obj.getJSONArray("choices")
                 if (choices.length() > 0) {
                     val message = choices.getJSONObject(0).getJSONObject("message")
-                    Result(message.getString("content").trim(), null)
+                    Result(unframe(message.getString("content")), null)
                 } else {
                     Result(null, "No choices in response")
                 }
@@ -219,7 +230,9 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
     }
 
     // Guard chat input/output size: transcripts are ~100–500 chars, prompts ~2–4k.
-    // Clip obvious abuse and bound response handling before it reaches clipboard.
+    // The service skips cleanup for transcripts over MAX_INPUT_CHARS (about 13
+    // minutes of speech) instead of sending a truncated copy: the guard would
+    // reject the cut-off answer anyway, and the user's words must not vanish.
     const val MAX_INPUT_CHARS = 12_000
     const val MAX_PROMPT_CHARS = 12_000
     const val MAX_OUTPUT_CHARS = 12_000
@@ -297,7 +310,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                 put(
                     JSONObject().apply {
                         put("role", "user")
-                        put("content", safeText)
+                        put("content", frame(safeText))
                     },
                 )
             }

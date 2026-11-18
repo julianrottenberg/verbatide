@@ -1,0 +1,157 @@
+package com.julianrottenberg.verbatide
+
+import android.annotation.SuppressLint
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import java.io.ByteArrayOutputStream
+import kotlin.math.sqrt
+
+/**
+ * One microphone capture: 16 kHz mono 16-bit PCM into memory, with a live
+ * input level and a hard size cap enforced while recording.
+ *
+ * The old loop grew without bound and the 25 MB limit was only checked after
+ * the user stopped, so a long dictation was thrown away whole. Here the loop
+ * stops itself at [maxBytes] and reports it through [onLimit]; the caller
+ * transcribes what was captured.
+ *
+ * [stop] joins the capture thread before reading the buffer, so the last
+ * chunk read by the thread is never lost to a race with the reader.
+ */
+class AudioCapture(
+    private val maxBytes: Int,
+    private val onLevel: (Float) -> Unit,
+    private val onLimit: () -> Unit,
+) {
+    sealed interface StartResult {
+        data object Started : StartResult
+
+        data class Failed(
+            val reason: String,
+        ) : StartResult
+    }
+
+    @Volatile private var running = false
+    private var record: AudioRecord? = null
+    private var worker: Thread? = null
+    private val pcm = ByteArrayOutputStream(SAMPLE_RATE * 2 * 30)
+
+    /** Seconds of audio captured so far. Safe to read from any thread. */
+    @Volatile var capturedBytes: Int = 0
+        private set
+
+    val capturedMs: Long get() = capturedBytes * 1000L / BYTES_PER_SECOND
+
+    @SuppressLint("MissingPermission") // Checked by the caller before start().
+    fun start(): StartResult {
+        val bufSize =
+            AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (bufSize <= 0) return StartResult.Failed("Audio capture isn't available on this device")
+        val r =
+            try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize * 2,
+                )
+            } catch (_: SecurityException) {
+                return StartResult.Failed("Microphone permission is off")
+            } catch (_: IllegalArgumentException) {
+                return StartResult.Failed("Couldn't open the microphone")
+            }
+        if (r.state != AudioRecord.STATE_INITIALIZED) {
+            r.release()
+            return StartResult.Failed("Couldn't open the microphone")
+        }
+        try {
+            r.startRecording()
+        } catch (_: IllegalStateException) {
+            r.release()
+            return StartResult.Failed("Microphone is busy (call or another app)")
+        }
+        record = r
+        running = true
+        worker =
+            Thread({ loop(r, bufSize) }, "verbatide-capture").apply {
+                priority = Thread.MAX_PRIORITY
+                start()
+            }
+        return StartResult.Started
+    }
+
+    private fun loop(
+        r: AudioRecord,
+        bufSize: Int,
+    ) {
+        val buf = ByteArray(bufSize)
+        var lastLevelAt = 0L
+        while (running) {
+            val n = r.read(buf, 0, buf.size)
+            if (n <= 0) {
+                if (n < 0) break
+                continue
+            }
+            val room = maxBytes - pcm.size()
+            val take = minOf(n, room).coerceAtLeast(0)
+            synchronized(pcm) { pcm.write(buf, 0, take) }
+            capturedBytes = pcm.size()
+            val now = System.nanoTime()
+            if (now - lastLevelAt > 50_000_000L) {
+                lastLevelAt = now
+                onLevel(level(buf, n))
+            }
+            if (take < n || pcm.size() >= maxBytes) {
+                running = false
+                onLimit()
+                break
+            }
+        }
+    }
+
+    /** Stops capture and returns everything recorded. Idempotent. */
+    fun stop(): ByteArray {
+        running = false
+        record?.let { r ->
+            runCatching { r.stop() }
+            // read() returns once the record is stopped; wait for the loop to
+            // flush its last chunk before taking the buffer.
+            runCatching { worker?.join(1_000) }
+            runCatching { r.release() }
+        }
+        record = null
+        worker = null
+        return synchronized(pcm) { pcm.toByteArray().also { pcm.reset() } }
+    }
+
+    /** Discards the recording without returning it. */
+    fun discard() {
+        stop()
+    }
+
+    companion object {
+        const val SAMPLE_RATE = 16_000
+        const val BYTES_PER_SECOND = SAMPLE_RATE * 2
+
+        /** RMS of a 16-bit little-endian buffer mapped to 0..1 on a rough dB curve. */
+        internal fun level(
+            buf: ByteArray,
+            n: Int,
+        ): Float {
+            val samples = n / 2
+            if (samples == 0) return 0f
+            var sum = 0.0
+            for (i in 0 until samples) {
+                val s = ((buf[i * 2 + 1].toInt() shl 8) or (buf[i * 2].toInt() and 0xFF)).toShort().toDouble()
+                sum += s * s
+            }
+            val rms = sqrt(sum / samples) / 32768.0
+            if (rms <= 0.0) return 0f
+            // -50 dBFS (quiet room) .. -10 dBFS (loud speech) -> 0..1
+            val db = 20 * kotlin.math.log10(rms)
+            return ((db + 50) / 40).toFloat().coerceIn(0f, 1f)
+        }
+    }
+}

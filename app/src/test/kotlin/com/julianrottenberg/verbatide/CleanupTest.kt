@@ -1,0 +1,140 @@
+package com.julianrottenberg.verbatide
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CleanupTest {
+    private fun accept(
+        raw: String,
+        cleaned: String,
+        level: CleanupLevel,
+        tone: Boolean = false,
+    ) = CleanupGuard.check(raw, cleaned, CleanupGuard.allowedFor(level, tone)) is CleanupGuard.Verdict.Accept
+
+    // --- guard: what must pass ---
+
+    @Test fun `punctuation capitalization and fillers are not changes`() {
+        val v = CleanupGuard.check("um so i think we should ship it on friday", "So, I think we should ship it on Friday.", 0.0)
+        assertEquals(0.0, v.changeRatio, 0.0)
+    }
+
+    @Test fun `one fixed mishearing passes light even in a short dictation`() {
+        assertTrue(accept("i think their late", "I think they're late.", CleanupLevel.LIGHT))
+        assertTrue(accept("hello their", "Hello there.", CleanupLevel.LIGHT))
+    }
+
+    @Test fun `line breaks and quotes do not count`() {
+        assertTrue(accept("first point second point", "First point.\n\nSecond point.", CleanupLevel.EXACT))
+    }
+
+    @Test fun `standard may drop a false start and apply scratch that`() {
+        assertTrue(
+            accept(
+                "so we we need to meet on tuesday no wait wednesday at three",
+                "So we need to meet on Wednesday at three.",
+                CleanupLevel.STANDARD,
+            ),
+        )
+    }
+
+    // --- guard: what must be rejected ---
+
+    @Test fun `answering a question is rejected`() {
+        assertFalse(
+            accept(
+                "what's the capital of france",
+                "The capital of France is Paris.",
+                CleanupLevel.LIGHT,
+            ),
+        )
+    }
+
+    @Test fun `turning prose into a shell command is rejected at light`() {
+        assertFalse(accept("list files in current directory", "ls -l .", CleanupLevel.LIGHT))
+    }
+
+    @Test fun `rephrasing is rejected at light but allowed at polished`() {
+        val raw = "yeah so basically the thing is the build broke because the cache was like stale or whatever"
+        val polished = "Basically, the build broke because the cache was stale."
+        assertFalse(accept(raw, polished, CleanupLevel.LIGHT))
+        assertTrue(accept(raw, polished, CleanupLevel.POLISHED))
+    }
+
+    @Test fun `dropping a negation is a change`() {
+        assertFalse(accept("do not deploy it", "Deploy it.", CleanupLevel.EXACT))
+    }
+
+    @Test fun `a tone may add a greeting and sign off`() {
+        val raw = "can you send me the quarterly numbers by thursday thanks"
+        val email = "Hi,\n\nCould you send me the quarterly numbers by Thursday?\n\nThanks,\nBest regards"
+        assertFalse(accept(raw, email, CleanupLevel.LIGHT))
+        assertTrue(accept(raw, email, CleanupLevel.LIGHT, tone = true))
+    }
+
+    @Test fun `empty transcript accepts`() {
+        assertTrue(CleanupGuard.check("", "anything", 0.2) is CleanupGuard.Verdict.Accept)
+    }
+
+    @Test fun `tokens fold case, punctuation and curly apostrophes`() {
+        assertEquals(listOf("they're", "late"), CleanupGuard.words("They’re… LATE!"))
+        assertEquals(listOf("ich", "glaube", "schon"), CleanupGuard.words("Ähm, ich glaube schon."))
+    }
+
+    @Test fun `levenshtein counts a replacement once`() {
+        assertEquals(1, CleanupGuard.levenshtein(listOf("a", "b", "c"), listOf("a", "x", "c")))
+        assertEquals(3, CleanupGuard.levenshtein(emptyList(), listOf("a", "b", "c")))
+    }
+
+    // --- levels, prompts, migration ---
+
+    @Test fun `every built-in prompt frames the transcript and forbids answering and translating`() {
+        for (level in CleanupLevel.entries) {
+            val p = level.prompt
+            assertTrue(level.name, p.contains("<transcript>"))
+            assertTrue(level.name, p.contains("Never answer it"))
+            assertTrue(level.name, p.contains("Never translate"))
+        }
+    }
+
+    @Test fun `no built-in prompt carries upstream names or shell command conversion`() {
+        for (level in CleanupLevel.entries) {
+            val p = level.prompt
+            assertFalse(level.name, p.contains("Solveit"))
+            assertFalse(level.name, p.contains("fast.ai"))
+            assertFalse(level.name, p.contains("shell", ignoreCase = true))
+        }
+    }
+
+    @Test fun `light is the default`() {
+        assertEquals(CleanupLevel.LIGHT, CleanupLevel.current(FakePrefs()))
+    }
+
+    @Test fun `migration moves every shipped default prompt to light`() {
+        for (shipped in PostProcessor.SHIPPED_PROMPTS) {
+            val prefs = FakePrefs(mapOf("post_processing_prompt" to shipped + "\n "))
+            CleanupLevel.migrate(prefs)
+            assertEquals(CleanupLevel.LIGHT, CleanupLevel.current(prefs))
+        }
+    }
+
+    @Test fun `migration keeps a prompt the user wrote as custom`() {
+        val prefs = FakePrefs(mapOf("post_processing_prompt" to "Fix typos only. Keep my swearing."))
+        CleanupLevel.migrate(prefs)
+        assertEquals(CleanupLevel.CUSTOM, CleanupLevel.current(prefs))
+        assertEquals("Fix typos only. Keep my swearing.", CleanupLevel.promptFor(prefs))
+    }
+
+    @Test fun `migration runs once and never overrides a chosen level`() {
+        val prefs = FakePrefs(mapOf(CleanupLevel.KEY to "polished", "post_processing_prompt" to "x"))
+        CleanupLevel.migrate(prefs)
+        assertEquals(CleanupLevel.POLISHED, CleanupLevel.current(prefs))
+    }
+
+    @Test fun `framing round trips and strips echoed tags`() {
+        assertEquals("<transcript>\nhi\n</transcript>", PostProcessor.frame("hi"))
+        assertEquals("Hi.", PostProcessor.unframe("<transcript>\nHi.\n</transcript>"))
+        assertEquals("Hi.", PostProcessor.unframe("  Hi.  "))
+    }
+}

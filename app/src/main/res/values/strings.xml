@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Verbatide</string>
-    <string name="accessibility_description">Verbatide shows a small dictation button when you type. Tap it, speak, and the transcript is typed into the field you were in. It reads which text field is focused (never its contents, and never password fields) so it can insert your words there.</string>
+    <string name="accessibility_summary">Dictate into any text field</string>
+    <string name="accessibility_description">Verbatide shows a small dictation button when a text field is focused. Tap it, speak, tap again, and your words are typed into that field.\n\nTo do this it needs to see which field is focused and, when inserting, the text around the cursor. It does not follow what you type, never works in password fields, and only sends audio when you dictate (to the provider you chose, or nowhere in on-device mode).\n\nYou can also start dictation with the accessibility button or shortcut.</string>
     <string name="qs_tile_label">Dictate</string>
 </resources>

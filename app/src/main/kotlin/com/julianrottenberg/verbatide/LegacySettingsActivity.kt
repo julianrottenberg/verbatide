@@ -764,7 +764,7 @@ class LegacySettingsActivity : AppCompatActivity() {
         val current = currentPrompt()
         val active =
             when (preset.key) {
-                "custom" -> current != PostProcessor.DEV_PROMPT && current != PostProcessor.SIMPLE_PROMPT
+                "custom" -> current != CleanupLevel.LIGHT_PROMPT && current != CleanupLevel.EXACT_PROMPT
                 else -> current == preset.prompt
             }
         views.radio.isChecked = active
@@ -1845,13 +1845,13 @@ class LegacySettingsActivity : AppCompatActivity() {
                 key = "dev",
                 title = "Dev cleanup",
                 subtitle = "Best for coding, CLI, and project names",
-                prompt = PostProcessor.DEV_PROMPT,
+                prompt = CleanupLevel.LIGHT_PROMPT,
             ),
             PromptPreset(
                 key = "simple",
                 title = "Simple cleanup",
                 subtitle = "Grammar, punctuation, and light cleanup",
-                prompt = PostProcessor.SIMPLE_PROMPT,
+                prompt = CleanupLevel.EXACT_PROMPT,
             ),
             PromptPreset(
                 key = "custom",

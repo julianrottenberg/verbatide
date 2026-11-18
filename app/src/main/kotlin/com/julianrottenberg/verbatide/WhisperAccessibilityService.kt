@@ -1,52 +1,57 @@
 package com.julianrottenberg.verbatide
 
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.res.ColorStateList
+import android.annotation.SuppressLint
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
-import java.io.ByteArrayOutputStream
 import okhttp3.Call
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
+/**
+ * Dictation service: the floating bubble, recording, transcription, cleanup
+ * and insertion into the focused field of whatever app is in front.
+ *
+ * Collaborators: [BubbleView] draws the button, [AudioCapture] records,
+ * [TextInjector] captures the target field at stop and inserts into it.
+ * This class is the state machine and the provider pipeline.
+ */
 class WhisperAccessibilityService : AccessibilityService() {
     companion object {
-        var instance: WhisperAccessibilityService? = null
-        private const val TAG = "PhoneWhisper"
-        private const val SAMPLE_RATE = 16000
-        private const val BTN_DP = 44
-        private const val PAD_DP = 10
+        @Volatile var instance: WhisperAccessibilityService? = null
+            private set
+        private const val TAG = "Verbatide"
+        private const val SAMPLE_RATE = AudioCapture.SAMPLE_RATE
         private const val MARGIN_DP = 8
-        private const val TAP_THRESHOLD_DP = 10
-        private const val RING_DP = 56
-        private const val FEEDBACK_OFFSET_DP = 64
+        private const val FEEDBACK_GAP_DP = 4
 
-        private const val COLOR_IDLE = 0xDD1C1C1E.toInt()
-        private const val COLOR_RECORDING = 0xDDEF4444.toInt()
-        private const val COLOR_BUSY = 0xDD6B6B6B.toInt()
-        private const val COLOR_FEEDBACK_BG = 0xEE1C1C1E.toInt()
-        private const val COLOR_RING = 0xFFE8EAED.toInt()
+        // Settings keys owned by the service.
+        const val KEY_LOCAL_CLOUD_FALLBACK = "local_cloud_fallback"
+        const val KEY_KEEP_CLIPBOARD = "keep_clipboard_copy"
+        const val KEY_HAPTICS = "bubble_haptics"
+        private const val KEY_BUBBLE_SIDE = "bubble_side_end"
+        private const val KEY_BUBBLE_Y = "bubble_y_permille"
+
+        /** Longest recording: what fits the 25 MB upload cap (~13.6 minutes). */
+        const val MAX_PCM_BYTES = TranscriberClient.MAX_WAV_BYTES - 44
+        private const val WARN_BEFORE_LIMIT_MS = 30_000L
 
         /** ISO-639-1 → display name, for the cleanup language guard. */
         private val LANG_NAMES =
@@ -67,6 +72,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             )
 
         fun langName(code: String): String = LANG_NAMES[code.lowercase()] ?: code
+
+        /** True while an on-device model is loaded and ready. */
+        val localModelReady: Boolean get() = instance?.localTranscriber != null
     }
 
     private enum class State { IDLE, RECORDING, TRANSCRIBING }
@@ -75,89 +83,109 @@ class WhisperAccessibilityService : AccessibilityService() {
     private var state = State.IDLE
         set(value) {
             field = value
-            // Keep the bubble visible while working; re-evaluate focus when idle.
-            handler.post { updateBubbleVisibility() }
+            handler.post {
+                bubble?.mode =
+                    when (value) {
+                        State.IDLE -> BubbleView.Mode.IDLE
+                        State.RECORDING -> BubbleView.Mode.RECORDING
+                        State.TRANSCRIBING -> BubbleView.Mode.WORKING
+                    }
+                updateBubbleVisibility()
+            }
         }
-    private var overlayView: FrameLayout? = null
-    private var button: ImageView? = null
-    private var spinner: ProgressBar? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var injector: TextInjector
+
+    private var bubble: BubbleView? = null
     private var feedbackView: TextView? = null
-    private var layoutParams: WindowManager.LayoutParams? = null
-    private var feedbackLayoutParams: WindowManager.LayoutParams? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var feedbackParams: WindowManager.LayoutParams? = null
 
-    @Volatile
-    private var audioRecord: AudioRecord? = null
-
-    @Volatile
-    private var pcmStream: ByteArrayOutputStream? = null
+    @Volatile private var capture: AudioCapture? = null
+    private var recordingStartedAt = 0L
 
     /**
-     * Bumped by every new dictation and by cancellation. Callbacks capture the
-     * value they started with and drop themselves when it no longer matches —
-     * otherwise a late HTTP response from a cancelled attempt injects text into
-     * whatever field the user is typing in by then.
+     * Bumped by every new dictation and by cancellation. Each pipeline stage
+     * receives the token it started with and drops itself when it no longer
+     * matches, so a late response from a cancelled attempt never inserts text.
+     * The token is passed down explicitly: re-reading it at each fallback hop
+     * would let a hop that starts after a cancel adopt the new value.
      */
-    @Volatile
-    private var attemptToken = 0L
+    @Volatile private var attemptToken = 0L
 
-    // Audio retained for this dictation, if the user opted in. Cleared once an
-    // entry records it, so a later dictation never claims the same file. Written
-    // from the saveAudio worker thread and read from OkHttp callbacks, so the
-    // pair must be visible across threads.
+    // Audio kept for this dictation, if the user opted in. Cleared once an
+    // entry records it. Written from a worker thread and read from callbacks.
     @Volatile private var pendingRecordingId: String? = null
 
     @Volatile private var pendingRecordingDurMs: Int = 0
 
-    // The service's own in-flight transports. The old global cancel slots were
-    // removed because a benchmark or redo run would clobber them; each caller
-    // now holds its own Call. FAL manages its own (FalTranscriber.cancel).
     @Volatile private var sttCall: Call? = null
 
     @Volatile private var cleanupCall: Call? = null
-    private val handler = Handler(Looper.getMainLooper())
 
-    // Last text this service injected, so "delete that" knows what to remove.
-    // Scoped to the app it went into and to a time window, because the field may
-    // have been edited or the user may have moved to another app since.
-    private var lastInsertedText: String = ""
-    private var lastInsertedPackage: String = ""
-    private var lastInsertedAt: Long = 0L
-    private val deleteWindowMs = 15 * 60 * 1000L
+    /** The field captured when recording stopped; the only place text may go. */
+    @Volatile private var pendingTarget: TextInjector.Target? = null
+
+    // Local transcription engine (loaded lazily). Decoding and swapping hold
+    // [localLock], so a model switch never frees native memory mid-decode.
+    @Volatile private var localTranscriber: LocalTranscriber? = null
+    private val localLock = Any()
+
+    /** Serializes model loads so a dictation waits for a load already running. */
+    private val initLock = Any()
+
+    private val dp get() = resources.displayMetrics.density
+    private val screenW get() = resources.displayMetrics.widthPixels
+    private val screenH get() = resources.displayMetrics.heightPixels
+
     private val hideFeedback =
         Runnable {
             feedbackView
                 ?.animate()
                 ?.alpha(0f)
                 ?.setDuration(180)
-                ?.withEndAction {
-                    feedbackView?.visibility = View.GONE
-                }?.start()
+                ?.withEndAction { feedbackView?.visibility = View.GONE }
+                ?.start()
         }
 
-    // Local transcription engine (loaded lazily)
-    @Volatile
-    private var localTranscriber: LocalTranscriber? = null
+    private val recordingTicker =
+        object : Runnable {
+            override fun run() {
+                if (state != State.RECORDING) return
+                val ms = capture?.capturedMs ?: 0L
+                val left = MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND - ms
+                val text =
+                    if (left <= WARN_BEFORE_LIMIT_MS) {
+                        "${clock(ms)} · ${left / 1000} s left"
+                    } else {
+                        "${clock(ms)} · tap to send, hold to discard"
+                    }
+                showFeedback(text, durationMs = 0, announce = false)
+                handler.postDelayed(this, 500)
+            }
+        }
 
-    /** Package of the app that was in front when recording stopped — drives per-app tone selection. */
-    @Volatile
-    private var pendingTargetPackage: String? = null
-
-    private val dp get() = resources.displayMetrics.density
-    private val screenW get() = resources.displayMetrics.widthPixels
-    private val screenH get() = resources.displayMetrics.heightPixels
+    private val buttonCallback =
+        object : AccessibilityButtonController.AccessibilityButtonCallback() {
+            override fun onClicked(controller: AccessibilityButtonController) {
+                toggleFromShortcut()
+            }
+        }
 
     override fun onServiceConnected() {
         instance = this
+        injector = TextInjector(this)
         PostProcessor.migrateLegacyDefaultPrompt(this)
+        LogStore.attach(this)
         showOverlay()
         updateBubbleVisibility()
-        // Try to load local model in background
-        // Wire the on-disk diagnostic mirror: dictation happens in other apps,
-        // so the log has to survive without adb attached.
-        LogStore.attach(this)
-        thread { initLocalModel() }
-        // The overlay service, not the settings screen, is what actually runs
-        // day to day — so the daily usage probe hangs off it.
+        // The accessibility button / shortcut toggles dictation without the
+        // bubble: an entry point for TalkBack, Switch Access and one-handed use.
+        runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
+        thread(name = "verbatide-model") { initLocalModel() }
+        // The overlay service, not the settings screen, is what runs day to
+        // day, so the daily usage probe hangs off it.
         QuotaChecker.maybeCheckDaily(this)
     }
 
@@ -167,51 +195,20 @@ class WhisperAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
-            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
-            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED,
             -> {
-                // Fast path: the event source itself may be the input (many
-                // custom editors — Flutter, Compose, WebView — never surface
-                // FOCUS_INPUT at the root, so check the source first).
-                // NOTE: event.source must be recycled by the caller.
-                val src =
-                    try {
-                        event.source
-                    } catch (_: Exception) {
-                        null
-                    }
-                if (src != null) {
-                    try {
-                        if (isTextInputNode(src) &&
-                            (src.isFocused || src.isAccessibilityFocused)
-                        ) {
-                            updateBubbleVisibility()
-                            return
-                        }
-                    } finally {
-                        try {
-                            src.recycle()
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
                 updateBubbleVisibility()
                 // The hierarchy is often not populated yet when
-                // WINDOW_STATE_CHANGED fires (e.g. Kimi's first chat screen):
-                // re-check shortly after so the bubble appears once the
-                // input node exists.
+                // WINDOW_STATE_CHANGED fires: re-check shortly after so the
+                // bubble appears once the input node exists.
                 if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                     handler.postDelayed(visibilityCheck, 300)
                     handler.postDelayed(visibilityCheck, 1000)
                 }
             }
 
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                // Noisy event — debounce so tree walks don't thrash.
-                scheduleVisibilityCheck(150)
-            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> scheduleVisibilityCheck(150)
         }
     }
 
@@ -223,144 +220,34 @@ class WhisperAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Show the bubble only when an editable text field has focus (like Wispr
-     * Flow) — or while recording/transcribing, when it must stay visible no
-     * matter where focus moved. Otherwise hide it so it doesn't float over
-     * unrelated apps.
+     * The bubble shows only while a non-password text field has focus, or
+     * while recording/transcribing (when it must stay reachable wherever focus
+     * moved). Otherwise it is hidden so it never floats over unrelated apps.
      */
     private fun updateBubbleVisibility() {
-        val overlay = overlayView ?: return
-        val editable = if (state == State.IDLE) hasFocusedEditableField() else true
-        val visible = state != State.IDLE || editable
+        val view = bubble ?: return
+        val visible = state != State.IDLE || hasFocusedTextField()
         val newVis = if (visible) View.VISIBLE else View.GONE
-        if (overlay.visibility != newVis) {
-            overlay.visibility = newVis
+        if (view.visibility != newVis) {
+            view.visibility = newVis
             if (!visible) feedbackView?.visibility = View.GONE
         }
     }
 
-    private fun hasFocusedEditableField(): Boolean {
-        // 1. Fast path: the input-focused node. Accept anything that can
-        //    take text, not just isEditable — WebView/Compose/Flutter nodes
-        //    often expose ACTION_SET_TEXT while isEditable is false.
-        // NOTE: rootInActiveWindow returns a new instance each call that
-        // must be recycled.
-        val activeRoot =
+    private fun hasFocusedTextField(): Boolean {
+        val roots =
+            buildList {
+                runCatching { rootInActiveWindow }.getOrNull()?.let { add(it) }
+                runCatching { windows.filter { it.isActive || it.isFocused }.mapNotNull { it.root } }
+                    .getOrNull()
+                    ?.let { addAll(it) }
+            }
+        for (root in roots) {
             try {
-                rootInActiveWindow
+                root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (TextInjector.isTextInput(it)) return true }
+                if (TextInjector.findFocusedInput(root) != null) return true
             } catch (_: Exception) {
-                null
-            }
-        if (activeRoot != null) {
-            try {
-                try {
-                    activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { node ->
-                        try {
-                            if (isTextInputNode(node)) return true
-                        } finally {
-                            try {
-                                node.recycle()
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                } catch (_: Exception) {
-                    // fall through to traversal
-                }
-                try {
-                    activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)?.let { node ->
-                        try {
-                            if (node.isFocused && isTextInputNode(node)) return true
-                        } finally {
-                            try {
-                                node.recycle()
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                } catch (_: Exception) {
-                    // fall through to traversal
-                }
-                // Quick win before the expensive multi-window walk: the
-                // active root itself may already contain a focused input.
-                try {
-                    if (hasFocusedInputInTree(activeRoot)) return true
-                } catch (_: Exception) {
-                }
-            } finally {
-                try {
-                    activeRoot.recycle()
-                } catch (_: Exception) {
-                }
-            }
-        }
-
-        // 2. Fallback: walk the other active/focused windows. The active
-        //    window was already checked above; some editors only appear in
-        //    the windows list. Each window.root returns a new instance that
-        //    must be recycled.
-        val roots = mutableListOf<AccessibilityNodeInfo>()
-        try {
-            try {
-                windows?.filter { it.isActive || it.isFocused }?.forEach { window ->
-                    try {
-                        window.root?.let { roots += it }
-                    } catch (_: Exception) {
-                    }
-                }
-            } catch (_: Exception) {
-            }
-            for (root in roots) {
-                try {
-                    if (hasFocusedInputInTree(root)) return true
-                } catch (_: Exception) {
-                }
-            }
-        } finally {
-            roots.forEach {
-                try {
-                    it.recycle()
-                } catch (_: Exception) {
-                }
-            }
-        }
-        return false
-    }
-
-    /**
-     * Same definition of "can take text" as the injection path, plus the
-     * ACTION_SET_TEXT capability flag. Keep these two in sync: if injection
-     * can paste there, the bubble should have been visible there.
-     */
-    private fun isTextInputNode(node: AccessibilityNodeInfo): Boolean {
-        val className = node.className?.toString().orEmpty()
-        if (node.isEditable) return true
-        if (className.contains("EditText")) return true
-        if (className.contains("TerminalView")) return true
-        if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) return true
-        if (findCustomPasteAction(node) != null) return true
-        return false
-    }
-
-    /** DFS for a focused text-capable node. Caller owns [root]. */
-    private fun hasFocusedInputInTree(root: AccessibilityNodeInfo): Boolean {
-        if (root.isFocused && isTextInputNode(root)) return true
-        // Some toolkits move accessibility focus without input focus.
-        if (root.isAccessibilityFocused && isTextInputNode(root)) return true
-        for (i in 0 until root.childCount) {
-            val child =
-                try {
-                    root.getChild(i)
-                } catch (_: Exception) {
-                    null
-                } ?: continue
-            try {
-                if (hasFocusedInputInTree(child)) return true
-            } finally {
-                try {
-                    child.recycle()
-                } catch (_: Exception) {
-                }
+                // A window that vanished mid-walk; try the next.
             }
         }
         return false
@@ -368,168 +255,164 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Rotation or a fold changes the screen size: put the bubble back on
+        // its side at the same relative height, inside the new bounds.
+        handler.post { placeBubbleFromPrefs() }
+    }
+
     override fun onDestroy() {
         instance = null
-        // Nothing else stops capture: a destroyed service would otherwise keep
-        // the mic open and still inject a late response into another app.
+        // A destroyed service must not keep the mic open or insert a late
+        // response into another app.
         attemptToken++
-        state = State.IDLE
         handler.removeCallbacksAndMessages(null)
-        runCatching { audioRecord?.stop() }
-        runCatching { audioRecord?.release() }
-        audioRecord = null
-        pcmStream = null
+        capture?.discard()
+        capture = null
         pendingRecordingId = null
         pendingRecordingDurMs = 0
+        pendingTarget = null
         sttCall?.cancel()
-        sttCall = null
         FalTranscriber.cancel()
         cleanupCall?.cancel()
-        cleanupCall = null
+        runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         removeOverlay()
+        synchronized(localLock) {
+            localTranscriber?.release()
+            localTranscriber = null
+        }
         super.onDestroy()
     }
 
-    @Synchronized
-    private fun initLocalModel() {
+    private fun initLocalModel() = synchronized(initLock) { loadLocalModel() }
+
+    private fun loadLocalModel() {
         val modelName = prefs().getString("model_name", "") ?: ""
         val created =
             if (modelName.isBlank()) {
-                // Auto-detect first available model
-                val models = LocalTranscriber.availableModels(this)
-                if (models.isNotEmpty()) {
-                    Log.i(TAG, "Auto-detected model: ${models.first()}")
-                    LocalTranscriber.create(this, models.first())
-                } else {
-                    null
+                LocalTranscriber.availableModels(this).firstOrNull()?.let {
+                    Log.i(TAG, "Auto-detected model: $it")
+                    LocalTranscriber.create(this, it)
                 }
             } else {
                 LocalTranscriber.create(this, modelName)
             }
-        // Swap first, then release the old recognizer so native buffers don't
-        // pile up across repeated reloadModel() calls.
-        val old = localTranscriber
-        localTranscriber = created
-        old?.release()
-        if (created != null) {
-            Log.i(TAG, "Local transcription ready")
-        } else {
-            Log.i(TAG, "No local model found, will use API")
+        synchronized(localLock) {
+            val old = localTranscriber
+            localTranscriber = created
+            old?.release()
         }
+        Log.i(TAG, if (created != null) "Local transcription ready" else "No local model loaded")
     }
 
-    /** Reload local model (called from MainActivity when settings change) */
+    /** Reload the local model (called from settings when the model changes). */
     fun reloadModel() {
-        thread { initLocalModel() }
+        thread(name = "verbatide-model") { initLocalModel() }
     }
 
     // --- Overlay ---
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun showOverlay() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val buttonSize = (BTN_DP * dp).toInt()
-        val ringSize = (RING_DP * dp).toInt()
-        val pad = (PAD_DP * dp).toInt()
-        val margin = (MARGIN_DP * dp).toInt()
-
-        val ring =
-            ProgressBar(this).apply {
-                isIndeterminate = true
-                indeterminateTintList = ColorStateList.valueOf(COLOR_RING)
-                visibility = View.GONE
+        val size = (BubbleView.VIEW_DP * dp).toInt()
+        val view =
+            BubbleView(this).apply {
+                setOnClickListener { onTap() }
+                onDiscard = { discardRecording() }
             }
-
-        val img =
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_mic)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(pad, pad, pad, pad)
-                background = circle(COLOR_IDLE)
-            }
-
-        val overlay =
-            FrameLayout(this).apply {
-                addView(ring, FrameLayout.LayoutParams(ringSize, ringSize, Gravity.CENTER))
-                addView(img, FrameLayout.LayoutParams(buttonSize, buttonSize, Gravity.CENTER))
-            }
-
         val params =
             WindowManager
                 .LayoutParams(
-                    ringSize,
-                    ringSize,
+                    size,
+                    size,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT,
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.START
-                    x = screenW - ringSize - margin
-                    y = screenH / 2 - ringSize / 2
-                }
+                ).apply { gravity = Gravity.TOP or Gravity.START }
 
         var startX = 0
         var startY = 0
         var touchX = 0f
         var touchY = 0f
+        var dragging = false
+        var longPressed = false
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        val longPress =
+            Runnable {
+                if (state == State.RECORDING && !dragging) {
+                    longPressed = true
+                    discardRecording()
+                }
+            }
 
-        overlay.setOnTouchListener { v, ev ->
-            when (ev.action) {
+        view.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = params.x
                     startY = params.y
                     touchX = ev.rawX
                     touchY = ev.rawY
+                    dragging = false
+                    longPressed = false
+                    handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (ev.rawX - touchX).toInt()
-                    params.y = startY + (ev.rawY - touchY).toInt()
-                    wm.updateViewLayout(v, params)
-                    feedbackLayoutParams?.let {
-                        positionFeedback(it, params)
-                        wm.updateViewLayout(feedbackView, it)
+                    val dx = ev.rawX - touchX
+                    val dy = ev.rawY - touchY
+                    if (!dragging && abs(dx) + abs(dy) > slop) {
+                        dragging = true
+                        handler.removeCallbacks(longPress)
+                    }
+                    if (dragging) {
+                        params.x = (startX + dx).toInt()
+                        params.y = clampY((startY + dy).toInt())
+                        wm.updateViewLayout(v, params)
+                        positionFeedback()
                     }
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    val moved = abs(ev.rawX - touchX) + abs(ev.rawY - touchY)
-                    if (moved < TAP_THRESHOLD_DP * dp) {
-                        onTap()
-                    } else {
-                        params.x =
-                            if (params.x + ringSize / 2 > screenW / 2) {
-                                screenW - ringSize - margin
-                            } else {
-                                margin
-                            }
-                        wm.updateViewLayout(v, params)
-                        feedbackLayoutParams?.let {
-                            positionFeedback(it, params)
-                            wm.updateViewLayout(feedbackView, it)
-                        }
+                    handler.removeCallbacks(longPress)
+                    when {
+                        longPressed -> Unit
+                        dragging -> snapToSide()
+                        // Route taps through performClick so the click and the
+                        // accessibility click share one code path.
+                        else -> v.performClick()
                     }
                     true
                 }
 
-                else -> {
-                    false
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
+                    if (dragging) snapToSide()
+                    true
                 }
+
+                else -> false
             }
         }
 
         val feedback =
             TextView(this).apply {
-                textSize = 13f
+                textSize = 14f
                 setTextColor(0xFFFFFFFF.toInt())
-                setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
-                background = pill(COLOR_FEEDBACK_BG)
+                maxWidth = (screenW * 0.7f).toInt()
+                setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+                background =
+                    GradientDrawable().apply {
+                        cornerRadius = 18 * dp
+                        setColor(0xF21B2430.toInt())
+                    }
                 alpha = 0f
                 visibility = View.GONE
             }
-
-        val feedbackParams =
+        val fParams =
             WindowManager
                 .LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -537,118 +420,107 @@ class WhisperAccessibilityService : AccessibilityService() {
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSLUCENT,
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.START
-                }
-        positionFeedback(feedbackParams, params)
+                ).apply { gravity = Gravity.TOP or Gravity.START }
 
-        wm.addView(overlay, params)
-        wm.addView(feedback, feedbackParams)
-        overlayView = overlay
-        button = img
-        spinner = ring
+        bubble = view
+        bubbleParams = params
         feedbackView = feedback
-        layoutParams = params
-        feedbackLayoutParams = feedbackParams
+        feedbackParams = fParams
+        placeBubbleFromPrefs(apply = false)
+        wm.addView(view, params)
+        wm.addView(feedback, fParams)
+        positionFeedback()
+    }
+
+    private fun bubbleSize() = (BubbleView.VIEW_DP * dp).toInt()
+
+    private fun clampY(y: Int): Int {
+        val margin = (MARGIN_DP * dp).toInt()
+        return y.coerceIn(margin, (screenH - bubbleSize() - margin).coerceAtLeast(margin))
+    }
+
+    private fun placeBubbleFromPrefs(apply: Boolean = true) {
+        val params = bubbleParams ?: return
+        val endSide = prefs().getBoolean(KEY_BUBBLE_SIDE, true)
+        val permille = prefs().getInt(KEY_BUBBLE_Y, 500)
+        val margin = (MARGIN_DP * dp).toInt()
+        params.x = if (endSide) screenW - bubbleSize() - margin else margin
+        params.y = clampY((screenH * permille / 1000) - bubbleSize() / 2)
+        if (apply) {
+            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(bubble, params) }
+            positionFeedback()
+        }
+    }
+
+    private fun snapToSide() {
+        val params = bubbleParams ?: return
+        val endSide = params.x + bubbleSize() / 2 > screenW / 2
+        val permille = ((params.y + bubbleSize() / 2) * 1000 / screenH.coerceAtLeast(1)).coerceIn(0, 1000)
+        prefs().edit().putBoolean(KEY_BUBBLE_SIDE, endSide).putInt(KEY_BUBBLE_Y, permille).apply()
+        placeBubbleFromPrefs()
     }
 
     private fun removeOverlay() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        overlayView?.let {
-            wm.removeView(it)
-            overlayView = null
-        }
-        feedbackView?.let {
-            wm.removeView(it)
-            feedbackView = null
-        }
-        button = null
-        spinner = null
-        layoutParams = null
-        feedbackLayoutParams = null
+        bubble?.let { runCatching { wm.removeView(it) } }
+        feedbackView?.let { runCatching { wm.removeView(it) } }
+        bubble = null
+        feedbackView = null
+        bubbleParams = null
+        feedbackParams = null
     }
 
-    private fun circle(color: Int) =
-        GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color)
-        }
-
-    private fun pill(color: Int) =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 16 * dp
-            setColor(color)
-        }
-
-    private fun setAppearance(color: Int) {
-        handler.post { button?.background = circle(color) }
-    }
-
-    private fun setBusy(visible: Boolean) {
-        handler.post {
-            spinner?.visibility = if (visible) View.VISIBLE else View.GONE
+    /** Places the feedback pill beside the bubble, on the screen-center side. */
+    private fun positionFeedback() {
+        val view = feedbackView ?: return
+        val b = bubbleParams ?: return
+        val f = feedbackParams ?: return
+        val gap = (FEEDBACK_GAP_DP * dp).toInt()
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec((screenW * 0.7f).toInt(), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val w = view.measuredWidth
+        val h = view.measuredHeight
+        val onEnd = b.x + bubbleSize() / 2 > screenW / 2
+        f.x = if (onEnd) (b.x - w - gap).coerceAtLeast(gap) else (b.x + bubbleSize() + gap).coerceAtMost(screenW - w - gap)
+        f.y = (b.y + bubbleSize() / 2 - h / 2).coerceIn(gap, (screenH - h - gap).coerceAtLeast(gap))
+        if (view.isAttachedToWindow) {
+            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(view, f) }
         }
     }
 
-    private fun positionFeedback(
-        feedbackParams: WindowManager.LayoutParams,
-        bubbleParams: WindowManager.LayoutParams,
-    ) {
-        val margin = (MARGIN_DP * dp).toInt()
-        val offset = (FEEDBACK_OFFSET_DP * dp).toInt()
-        feedbackParams.x = maxOf(margin, bubbleParams.x - offset)
-        feedbackParams.y = maxOf(margin, bubbleParams.y - margin)
-    }
-
+    /**
+     * Shows a message beside the bubble. [durationMs] 0 keeps it until the next
+     * message. [announce] makes TalkBack read it (results and errors); the
+     * per-second recording timer is not announced.
+     */
     private fun showFeedback(
         text: String,
-        durationMs: Long = 2000,
+        durationMs: Long = 2500,
+        announce: Boolean = true,
     ) {
         handler.post {
             val view = feedbackView ?: return@post
-            val bubbleParams = layoutParams ?: return@post
-            val feedbackParams = feedbackLayoutParams ?: return@post
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-
+            view.accessibilityLiveRegion =
+                if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
+            val wasVisible = view.visibility == View.VISIBLE && view.alpha > 0.9f
             view.text = text
-            positionFeedback(feedbackParams, bubbleParams)
-            wm.updateViewLayout(view, feedbackParams)
-
+            positionFeedback()
             handler.removeCallbacks(hideFeedback)
-            view.animate().cancel()
-            view.visibility = View.VISIBLE
-            view.alpha = 0f
-            view
-                .animate()
-                .alpha(1f)
-                .setDuration(120)
-                .start()
-            handler.postDelayed(hideFeedback, durationMs)
+            if (!wasVisible) {
+                view.animate().cancel()
+                view.visibility = View.VISIBLE
+                view.alpha = 0f
+                view.animate().alpha(1f).setDuration(120).start()
+            }
+            if (durationMs > 0) handler.postDelayed(hideFeedback, durationMs)
         }
     }
 
-    private fun startPulse() {
-        button?.let {
-            it
-                .animate()
-                .alpha(0.4f)
-                .setDuration(500)
-                .withEndAction {
-                    it
-                        .animate()
-                        .alpha(1f)
-                        .setDuration(500)
-                        .withEndAction {
-                            if (state == State.RECORDING) startPulse()
-                        }.start()
-                }.start()
-        }
-    }
-
-    private fun stopPulse() {
-        button?.animate()?.cancel()
-        button?.alpha = 1f
+    private fun haptic(confirm: Boolean) {
+        if (!prefs().getBoolean(KEY_HAPTICS, true)) return
+        bubble?.performHapticFeedback(if (confirm) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
     }
 
     // --- State machine ---
@@ -661,219 +533,221 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun startRecording() {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            toast("Grant audio permission in Verbatide")
-            return
+    /** Accessibility button, shortcut and Quick Settings tile. */
+    fun toggleFromShortcut(fromQuickSettings: Boolean = false) {
+        handler.post {
+            if (fromQuickSettings) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            // Give the shade time to close so focus is back in the app before
+            // the target field is captured.
+            handler.postDelayed({ onTap() }, if (fromQuickSettings) 350L else 0L)
         }
+    }
 
-        val bufSize =
-            AudioRecord.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            )
-        if (bufSize <= 0) {
-            toast("Audio capture not available on this device")
+    private fun startRecording() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            showFeedback("Microphone access is off. Open Verbatide to allow it.", 4000)
             return
         }
-        audioRecord =
-            try {
-                AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    bufSize,
-                )
-            } catch (
-                _: SecurityException,
-            ) {
-                toast("Audio permission denied")
-                return
-            } catch (_: IllegalArgumentException) {
-                toast("Audio init failed")
+        val c =
+            AudioCapture(
+                maxBytes = MAX_PCM_BYTES,
+                onLevel = { lvl -> handler.post { if (state == State.RECORDING) bubble?.level = lvl } },
+                onLimit = {
+                    handler.post {
+                        if (state == State.RECORDING) {
+                            showFeedback("Reached the ${clock(MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND)} limit. Transcribing.", 3000)
+                            stopAndTranscribe()
+                        }
+                    }
+                },
+            )
+        when (val r = c.start()) {
+            is AudioCapture.StartResult.Failed -> {
+                showFeedback(r.reason, 3500)
                 return
             }
-
-        pcmStream = ByteArrayOutputStream()
-        try {
-            audioRecord!!.startRecording()
-        } catch (_: IllegalStateException) {
-            // Mic held by another app or a call — fail soft, don't crash.
-            audioRecord?.release()
-            audioRecord = null
-            pcmStream = null
-            toast("Microphone is busy")
-            return
+            AudioCapture.StartResult.Started -> Unit
         }
-        state = State.RECORDING
+        capture = c
         // New dictation → new identity for its callbacks.
         attemptToken++
-        setBusy(false)
-        setAppearance(COLOR_RECORDING)
-        startPulse()
-        // Cheap prefs guard on purpose: a long-lived service may never restart,
-        // so the day boundary gets noticed here. The probe itself runs on its
-        // own thread and is skipped while one is already in flight.
+        recordingStartedAt = SystemClock.elapsedRealtime()
+        state = State.RECORDING
+        haptic(true)
+        handler.post(recordingTicker)
+        // A long-lived service may never restart, so the day boundary for the
+        // usage probe gets noticed here (cheap; skipped while one runs).
         QuotaChecker.maybeCheckDaily(this)
+    }
 
-        thread {
-            val buf = ByteArray(bufSize)
-            while (state == State.RECORDING) {
-                val n = audioRecord?.read(buf, 0, buf.size) ?: break
-                if (n > 0) pcmStream?.write(buf, 0, n)
-            }
-        }
+    private fun discardRecording() {
+        if (state != State.RECORDING) return
+        handler.removeCallbacks(recordingTicker)
+        attemptToken++
+        capture?.discard()
+        capture = null
+        state = State.IDLE
+        haptic(false)
+        showFeedback("Recording discarded", 1500)
     }
 
     private fun cancelTranscription() {
         Log.i(TAG, "Cancel requested")
-        // Invalidate every in-flight callback, then abort the transports. The
-        // service owns its calls — a benchmark or redo run holds its own.
+        // Invalidate every in-flight callback, then abort this service's own
+        // transports (a benchmark or redo run holds its own).
         attemptToken++
         sttCall?.cancel()
         sttCall = null
+        FalTranscriber.cancel()
         cleanupCall?.cancel()
         cleanupCall = null
-        FalTranscriber.cancel()
+        pendingTarget = null
         state = State.IDLE
-        setBusy(false)
-        setAppearance(COLOR_IDLE)
         showFeedback("Cancelled", 1500)
     }
 
     private fun stopAndTranscribe() {
+        handler.removeCallbacks(recordingTicker)
+        val c = capture ?: return
+        capture = null
         state = State.TRANSCRIBING
-        stopPulse()
-        setAppearance(COLOR_BUSY)
-        setBusy(true)
-
-        audioRecord?.stop()
-        audioRecord?.release()
-        audioRecord = null
-
-        // Capture which app is in front — drives per-app tone selection.
-        // Same recycle-after-use pattern as the other rootInActiveWindow callers.
-        pendingTargetPackage =
-            try {
-                rootInActiveWindow?.let { w ->
-                    val p = w.packageName?.toString()
-                    w.recycle()
-                    p
-                }
-            } catch (_: Exception) {
-                null
-            }
-        val pcm = pcmStream?.toByteArray() ?: ByteArray(0)
-        pcmStream = null
-        // A local dictation never touches transcribeApi, so the previous API
-        // dictation's audio handle would otherwise be inherited by this entry.
+        haptic(true)
+        showFeedback("Transcribing…", durationMs = 0, announce = true)
+        // The field the user dictated into, captured now: the result goes
+        // there and nowhere else, even if they switch apps while waiting.
+        pendingTarget = injector.captureTarget()
+        val token = attemptToken
+        // A dictation that never reaches the cloud must not inherit the
+        // previous dictation's audio handle.
         pendingRecordingId = null
         pendingRecordingDurMs = 0
-
-        if (pcm.isEmpty()) {
-            reset("No audio captured")
-            return
-        }
-
-        val useLocal = prefs().getBoolean("use_local", true)
-        val local = localTranscriber
-
-        if (useLocal && local != null) {
-            transcribeLocal(pcm, local)
-        } else {
-            transcribeApi(pcm)
+        thread(name = "verbatide-stop") {
+            val pcm = c.stop()
+            if (token != attemptToken) return@thread
+            if (pcm.size < SAMPLE_RATE / 5) { // under 0.1 s
+                finish(token, "Nothing was recorded")
+                return@thread
+            }
+            val useLocal = prefs().getBoolean("use_local", true)
+            if (useLocal) transcribeLocal(pcm, token) else transcribeApi(pcm, token, fromLocalFallback = false)
         }
     }
 
+    /** Returns to idle with a message, if [token] is still the live dictation. */
+    private fun finish(
+        token: Long,
+        message: String?,
+        durationMs: Long = 3500,
+    ) {
+        handler.post {
+            if (token != attemptToken) return@post
+            pendingTarget = null
+            state = State.IDLE
+            if (message != null) showFeedback(message, durationMs) else hideFeedback.run()
+        }
+    }
+
+    /**
+     * On-device transcription. Fails closed: when the model is missing or still
+     * loading, audio is NOT sent to the cloud unless the user explicitly turned
+     * on the cloud fallback, and then the result says so.
+     */
     private fun transcribeLocal(
         pcm: ByteArray,
-        transcriber: LocalTranscriber,
+        token: Long,
     ) {
-        // Same guard as the API path: a cancel or a newer dictation must not
-        // receive this run's text.
-        val token = attemptToken
-        thread {
-            try {
-                // Convert 16-bit PCM bytes to float samples
-                val samples = FloatArray(pcm.size / 2)
-                for (i in samples.indices) {
-                    val lo = pcm[i * 2].toInt() and 0xFF
-                    val hi = pcm[i * 2 + 1].toInt()
-                    samples[i] = ((hi shl 8) or lo).toShort().toFloat() / 32768f
-                }
-
-                val t0 = System.currentTimeMillis()
-                val text = transcriber.transcribe(samples, SAMPLE_RATE)
-                val ms = System.currentTimeMillis() - t0
-                Log.i(TAG, "Local transcription: ${ms}ms, ${samples.size / SAMPLE_RATE}s audio")
-                if (token != attemptToken) return@thread
-
-                handleTranscriptionResult(text)
-            } catch (e: Exception) {
-                if (token != attemptToken) return@thread
-                Log.e(TAG, "Local transcription failed", e)
-                handler.post {
-                    if (token != attemptToken) return@post
-                    toast("Local error: ${e.message}")
-                    state = State.IDLE
-                    setBusy(false)
-                    setAppearance(COLOR_IDLE)
+        // Wait for a load that is still running at service start.
+        val local =
+            localTranscriber ?: synchronized(initLock) {
+                // Blocks while the startup load runs; loads only if that
+                // produced nothing but a model is on disk now.
+                localTranscriber ?: if (LocalTranscriber.availableModels(this).isNotEmpty()) {
+                    loadLocalModel()
+                    localTranscriber
+                } else {
+                    null
                 }
             }
+        if (local == null) {
+            if (prefs().getBoolean(KEY_LOCAL_CLOUD_FALLBACK, false)) {
+                LogStore.add(TAG, "On-device model not ready; cloud fallback is on")
+                transcribeApi(pcm, token, fromLocalFallback = true)
+            } else {
+                LogStore.add(TAG, "On-device model not ready; nothing sent")
+                finish(token, "On-device model isn't ready. Download one in Verbatide › Transcription. Nothing was sent.", 6000)
+            }
+            return
+        }
+        // Keep audio for local dictations too, when the user opted in.
+        saveAudio(WavWriter.encode(pcm))
+        try {
+            val samples = FloatArray(pcm.size / 2)
+            for (i in samples.indices) {
+                val lo = pcm[i * 2].toInt() and 0xFF
+                val hi = pcm[i * 2 + 1].toInt()
+                samples[i] = ((hi shl 8) or lo).toShort().toFloat() / 32768f
+            }
+            val t0 = SystemClock.elapsedRealtime()
+            val text =
+                synchronized(localLock) {
+                    // The model may have been swapped while we waited.
+                    (localTranscriber ?: local).transcribe(samples, SAMPLE_RATE)
+                }
+            val ms = SystemClock.elapsedRealtime() - t0
+            Log.i(TAG, "Local transcription: ${ms}ms, ${samples.size / SAMPLE_RATE}s audio")
+            if (token != attemptToken) return
+            handleTranscriptionResult(
+                rawText = text,
+                provider = "on-device",
+                model = prefs().getString("model_name", "") ?: "",
+                sttMs = ms,
+                token = token,
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Local transcription failed", e)
+            LogStore.add(TAG, "On-device transcription failed: ${e.javaClass.simpleName}")
+            finish(token, "On-device transcription failed: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
-    private fun transcribeApi(pcm: ByteArray) {
+    private fun transcribeApi(
+        pcm: ByteArray,
+        token: Long,
+        fromLocalFallback: Boolean,
+    ) {
         val wav = WavWriter.encode(pcm)
-        // Cap recording length: 16kHz mono 16-bit = 32kB/s → 5 min ≈ 9.6 MB WAV
-        if (wav.size > TranscriberClient.MAX_WAV_BYTES) {
-            reset("Recording too long — try a shorter dictation")
-            return
-        }
-
         val p = prefs()
         val sttLanguage = p.getString("stt_language", "auto")
-
-        // Drop the previous dictation's audio handle immediately; the file for this
-        // one is written on the first STT attempt, off the main thread, and only
-        // once we know a provider can actually take the audio.
-        pendingRecordingId = null
-        pendingRecordingDurMs = 0
-        // Chain order, minus providers the usage check already knows are dry.
+        // Chain order, minus providers the usage check already knows are dry,
+        // minus anything without a key or (Custom) without a URL.
         val usable =
             ProviderHealth
                 .sttChain(p)
                 .filter { SecurePrefs.getSttApiKey(this, it).isNotBlank() }
-                // Custom without a URL is not callable — skipping it here is what
-                // keeps a half-configured entry from shipping audio elsewhere.
                 .filter { ProviderConfig.isReady(p, ProviderConfig.Purpose.STT, it) }
         if (usable.isEmpty()) {
             val chain = ProviderConfig.chain(p, ProviderConfig.Purpose.STT)
-            reset(
+            finish(
+                token,
                 if (chain.size > 1) {
-                    "No key for any transcription provider — set one in Verbatide"
+                    "No transcription provider has a key. Add one in Verbatide › Transcription."
                 } else {
-                    "Set STT API key in Verbatide"
+                    "Add an API key in Verbatide › Transcription."
                 },
+                5000,
             )
             return
         }
-
-        attemptStt(wav, usable, 0, sttLanguage)
+        if (fromLocalFallback) showFeedback("On-device not ready. Using ${usable.first().displayName}…", 0)
+        // Keep the audio once, before the first request, so a failed dictation
+        // can be retried from history. Already on a worker thread here.
+        saveAudio(wav)
+        handler.post { attemptStt(wav, usable, 0, sttLanguage, token, fromLocalFallback) }
     }
 
     /**
      * Writes this dictation's WAV when the user opted into keeping audio.
-     *
-     * Called from the first STT attempt on a worker thread: a 25 MB
-     * encode-and-write on the UI thread would drop frames right when the user
-     * expects the text to appear. The file is written before the request so
-     * a failed dictation is still retryable, and the id is only published once
-     * the write actually succeeded.
+     * Runs on a worker thread; the id is only published once the write worked.
      */
     private fun saveAudio(wav: ByteArray) {
         val p = prefs()
@@ -886,126 +760,109 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     /**
      * Tries [usable] in order, moving to the next provider when this one is out
-     * of quota or its key is rejected — that is the whole backup-provider rule.
+     * of quota or its key is rejected — the whole backup-provider rule.
      */
     private fun attemptStt(
         wav: ByteArray,
         usable: List<Provider>,
         index: Int,
         sttLanguage: String?,
+        token: Long,
+        fromLocalFallback: Boolean,
     ) {
-        // First attempt only: keep the audio once. transcribeApi enters here on
-        // the main thread, so the encode-and-write goes to a worker thread — a
-        // 25 MB write must never sit between the tap and the transcript.
-        if (index == 0) thread { saveAudio(wav) }
+        if (token != attemptToken) return
         val provider =
             usable.getOrNull(index) ?: run {
-                finishTranscriptionError("No transcription provider available")
+                finish(token, "No transcription provider available")
                 return
             }
         val apiKey = SecurePrefs.getSttApiKey(this, provider)
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        LogStore.add(
-            TAG,
-            "STT ${provider.displayName} attempt ${index + 1}/${usable.size} (${ProviderConfig.sttModelFor(prefs(), provider)})",
-        )
-        // A timeout instance per attempt: removing a shared Runnable from a late
-        // callback used to strip the *next* attempt's timer. The budget scales
-        // with the audio length (TranscriberClient.budgetMs).
-        val token = attemptToken
+        val startedAt = SystemClock.elapsedRealtime()
+        val model = ProviderConfig.sttModelFor(prefs(), provider)
+        LogStore.add(TAG, "STT ${provider.displayName} attempt ${index + 1}/${usable.size} ($model)")
+        // A timeout instance per attempt; the budget scales with audio length.
         val budget = TranscriberClient.budgetMs(wav)
         val timeout =
             Runnable {
-                if (token != attemptToken) return@Runnable
-                if (state == State.TRANSCRIBING) {
-                    Log.w(TAG, "Transcription timed out")
-                    LogStore.add(TAG, "STT ${provider.displayName} timed out after ${budget / 1000}s")
-                    cancelTranscription()
-                    toast("Request timed out")
-                }
+                if (token != attemptToken || state != State.TRANSCRIBING) return@Runnable
+                Log.w(TAG, "Transcription timed out")
+                LogStore.add(TAG, "STT ${provider.displayName} timed out after ${budget / 1000}s")
+                cancelTranscription()
+                showFeedback("${provider.displayName} didn't answer in ${budget / 1000} s. Try again.", 4000)
             }
         handler.postDelayed(timeout, budget + 5_000L)
-        val onResult: (String?, String?, String?) -> Unit = cb@{ text, language, error ->
-            val ms = android.os.SystemClock.elapsedRealtime() - startedAt
-            handler.removeCallbacks(timeout)
-            // A response that belongs to a cancelled or superseded attempt must
-            // not inject text into whatever field is focused now.
-            if (token != attemptToken) return@cb
-            val blank = text.isNullOrBlank()
-            if (!blank && error == null) {
-                ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.STT)
-                ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.STT)
-                LogStore.add(
-                    TAG,
-                    "STT ${provider.displayName} OK in ${ms}ms, ${text.orEmpty().length} chars${language?.let { ", lang=$it" } ?: ""}",
-                )
-                // Prefer the user-pinned language; fall back to the provider's
-                // detected language so cleanup knows what NOT to translate.
-                val pinned = prefs().getString("stt_language", "auto") ?: "auto"
-                val hint = if (pinned != "auto") langName(pinned) else language
-                handleTranscriptionResult(
-                    rawText = text,
-                    languageHint = hint,
-                    provider = provider.name.lowercase(),
-                    model = ProviderConfig.sttModelFor(prefs(), provider),
-                    fallbackDepth = index,
-                    sttMs = ms,
-                    token = token,
-                )
-            } else if (blank && error == null && retryNextOnEmpty(provider, usable, index)) {
-                LogStore.add(TAG, "STT ${provider.displayName} returned nothing in ${ms}ms — trying ${usable[index + 1].displayName}")
-                attemptStt(wav, usable, index + 1, sttLanguage)
-            } else if (switchToBackup(provider, ProviderConfig.Purpose.STT, error, usable, index)) {
-                LogStore.add(TAG, "STT ${provider.displayName} gave up in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
-                attemptStt(wav, usable, index + 1, sttLanguage)
-            } else {
-                LogStore.add(TAG, "STT ${provider.displayName} failed in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
-                // Failed dictations still get an entry when the audio was kept:
-                // otherwise the file would be pruned by the next append and the
-                // user could not retry the recording that failed.
-                if (pendingRecordingId != null) {
-                    record(
-                        entry(
-                            "",
-                            provider.name.lowercase(),
-                            ProviderConfig.sttModelFor(prefs(), provider),
-                            null,
-                            index,
-                            ms,
-                        ).copy(failure = SecurePrefs.redact(error ?: "empty transcript").take(200)),
+        val onResult: (String?, String?, String?) -> Unit = { text, language, error ->
+            handler.post cb@{
+                val ms = SystemClock.elapsedRealtime() - startedAt
+                handler.removeCallbacks(timeout)
+                if (token != attemptToken) return@cb
+                val blank = text.isNullOrBlank()
+                if (!blank && error == null) {
+                    ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.STT)
+                    ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.STT)
+                    LogStore.add(
+                        TAG,
+                        "STT ${provider.displayName} OK in ${ms}ms, ${text.orEmpty().length} chars${language?.let { ", lang=$it" } ?: ""}",
                     )
+                    // Prefer the pinned language; else the detected one, so
+                    // cleanup knows what NOT to translate.
+                    val pinned = prefs().getString("stt_language", "auto") ?: "auto"
+                    val hint = if (pinned != "auto") langName(pinned) else language
+                    thread(name = "verbatide-result") {
+                        handleTranscriptionResult(
+                            rawText = text,
+                            languageHint = hint,
+                            provider = provider.name.lowercase(),
+                            model = model,
+                            fallbackDepth = index,
+                            sttMs = ms,
+                            token = token,
+                            note = if (fromLocalFallback) "On-device not ready: used ${provider.displayName}" else null,
+                        )
+                    }
+                } else if (blank && error == null && retryNextOnEmpty(provider, usable, index)) {
+                    LogStore.add(TAG, "STT ${provider.displayName} returned nothing in ${ms}ms — trying ${usable[index + 1].displayName}")
+                    attemptStt(wav, usable, index + 1, sttLanguage, token, fromLocalFallback)
+                } else if (switchToBackup(provider, ProviderConfig.Purpose.STT, error, usable, index)) {
+                    LogStore.add(TAG, "STT ${provider.displayName} gave up in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
+                    attemptStt(wav, usable, index + 1, sttLanguage, token, fromLocalFallback)
+                } else {
+                    LogStore.add(TAG, "STT ${provider.displayName} failed in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
+                    // Failed dictations still get an entry when the audio was
+                    // kept, so the user can retry the recording from history.
+                    if (pendingRecordingId != null) {
+                        record(
+                            entry("", provider.name.lowercase(), model, null, index, ms)
+                                .copy(failure = SecurePrefs.redact(error ?: "empty transcript").take(200)),
+                        )
+                    }
+                    finish(token, if (blank && error == null) "No speech detected" else "Transcription failed: ${SecurePrefs.redact(error).take(120)}", 5000)
                 }
-                finishTranscriptionError("Error: ${error ?: "empty transcript"}")
             }
         }
 
         when (provider) {
             Provider.FAL -> {
-                FalTranscriber.transcribe(wav, apiKey, sttLanguage) { r ->
-                    onResult(r.text, r.language, r.error)
-                }
+                FalTranscriber.transcribe(wav, apiKey, sttLanguage) { r -> onResult(r.text, r.language, r.error) }
             }
-
             else -> {
                 sttCall =
                     TranscriberClient.transcribe(
                         wavData = wav,
                         apiKey = apiKey,
                         sttUrl = ProviderConfig.sttUrlFor(prefs(), provider),
-                        sttModel = ProviderConfig.sttModelFor(prefs(), provider),
+                        sttModel = model,
                         language = sttLanguage,
                         vocabulary = DictionaryManager.outputTerms(this),
-                    ) { result ->
-                        onResult(result.text, result.language, result.error)
-                    }
+                    ) { result -> onResult(result.text, result.language, result.error) }
             }
         }
     }
 
     /**
      * Marks [provider] unusable and announces the switch when the failure is one
-     * a backup can actually fix (quota or key). Returns true when the caller
-     * should retry with the next provider instead of surfacing the error.
+     * a backup can actually fix (quota or key). True when the caller should
+     * retry with the next provider instead of surfacing the error.
      */
     private fun switchToBackup(
         provider: Provider,
@@ -1019,23 +876,17 @@ class WhisperAccessibilityService : AccessibilityService() {
         // Block on quota/auth even at the end of the chain: a dry account with
         // nothing to fall back to would otherwise burn a doomed request per
         // dictation and keep showing as usable.
-        val next = candidates.getOrNull(index + 1)
-        if (next == null && failure == ProviderHealth.Failure.OTHER) return false
         ProviderHealth.block(prefs(), provider, purpose, error ?: failure.name.lowercase())
-        // Last provider in the chain: the caller reports the failure, so there is
-        // nobody to hand over to — stop here.
-        if (next == null) return false
+        val next = candidates.getOrNull(index + 1) ?: return false
         Log.w(TAG, "${provider.displayName} unusable (${SecurePrefs.redact(error)}) — switching to ${next.displayName}")
         LogStore.add(TAG, "Switch: ${provider.displayName} → ${next.displayName} (${failure.name.lowercase()})")
-        handler.post { toast("${provider.displayName} unavailable — trying ${next.displayName}") }
+        showFeedback("${provider.displayName} unavailable. Trying ${next.displayName}…", 0)
         return true
     }
 
     /**
-     * Retries the next chain entry when a provider answered 200 with nothing in
-     * it. Unlike [switchToBackup] this never parks the provider: a recording of
-     * silence looks exactly like an ASR that dropped the audio, so a 24 h block
-     * would penalise a healthy provider for the user's quiet room.
+     * Retries the next chain entry when a provider answered with nothing.
+     * Never parks the provider: silence looks the same as a dropped request.
      */
     private fun retryNextOnEmpty(
         provider: Provider,
@@ -1043,126 +894,76 @@ class WhisperAccessibilityService : AccessibilityService() {
         index: Int,
     ): Boolean {
         val next = candidates.getOrNull(index + 1) ?: return false
-        Log.w(TAG, "${provider.displayName} returned an empty transcript — trying ${next.displayName}")
         LogStore.add(TAG, "Switch: ${provider.displayName} → ${next.displayName} (empty result)")
-        handler.post { toast("${provider.displayName} returned nothing — trying ${next.displayName}") }
+        showFeedback("${provider.displayName} returned nothing. Trying ${next.displayName}…", 0)
         return true
     }
 
-    private fun finishTranscriptionError(message: String) {
-        handler.post {
-            toast(message)
-            state = State.IDLE
-            setBusy(false)
-            setAppearance(COLOR_IDLE)
-        }
-    }
-
+    /** Runs on a worker thread. Applies dictionary, voice commands, then cleanup. */
     private fun handleTranscriptionResult(
         rawText: String?,
         languageHint: String? = null,
-        provider: String = "on-device",
-        model: String = "",
+        provider: String,
+        model: String,
         fallbackDepth: Int = 0,
         sttMs: Long = 0,
-        // Identity of the STT attempt that produced this result. Every main-thread
-        // block re-checks it: the check on the network thread alone leaves a window
-        // where a cancelled dictation still injects its text.
-        token: Long = attemptToken,
+        token: Long,
+        note: String? = null,
     ) {
         if (rawText.isNullOrBlank()) {
-            handler.post {
-                if (token != attemptToken) return@post
-                toast("No speech detected")
-                state = State.IDLE
-                setBusy(false)
-                setAppearance(COLOR_IDLE)
-            }
+            finish(token, "No speech detected")
             return
         }
-
-        // Dictionary replacements run on every transcript (cloud or local), so they
-        // hold even when the provider ignored the vocabulary hint.
+        // Dictionary replacements run on every transcript (cloud or local), so
+        // they hold even when the provider ignored the vocabulary hint.
         val dictText = DictionaryManager.applyReplacements(this, rawText)
 
-        // Voice commands are handled here, not in the cleanup prompt, so they
-        // behave the same whatever prompt the user has stored.
+        // Voice commands are handled here, not in the prompt, so they behave
+        // the same whatever cleanup level is chosen.
         val commandsOn = prefs().getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
         when (val cmd = if (commandsOn) VoiceCommands.parse(dictText) else null) {
             VoiceCommands.Command.DeleteLast -> {
                 handler.post {
                     if (token != attemptToken) return@post
-                    val ok = deleteLastInsertion()
-                    toast(if (ok) "Deleted last dictation" else "Nothing to delete")
-                    state = State.IDLE
-                    setBusy(false)
-                    setAppearance(COLOR_IDLE)
+                    val ok = injector.deleteLast()
+                    finish(token, if (ok) "Deleted the last dictation" else "Nothing to delete here", 2500)
                 }
                 return
             }
-
             is VoiceCommands.Command.Break -> {
-                // A bare "new paragraph" / "new line" inserts that break; it is
-                // not dictation, so it gets no history entry.
-                handler.post {
-                    if (token != attemptToken) return@post
-                    injectText(cmd.text, feedback = null)
-                    state = State.IDLE
-                    setBusy(false)
-                    setAppearance(COLOR_IDLE)
-                }
+                // A bare "new paragraph" / "new line" is not dictation: insert
+                // the break, no history entry.
+                deliver(token, cmd.text, entry = null, message = null)
                 return
             }
-
-            null -> {
-                Unit
-            }
+            null -> Unit
         }
 
         val text = VoiceCommands.inlineIfEnabled(commandsOn, dictText)
+        val stt = entry(text, provider, model, languageHint, fallbackDepth, sttMs)
+        val p = prefs()
 
-        val usePostProcessing = prefs().getBoolean("use_post_processing", false)
-
-        if (usePostProcessing) {
-            // Same rule as STT: primary cleanup provider first, then the backup.
-            val usable =
-                ProviderHealth
-                    .chatChain(prefs())
-                    .filter { SecurePrefs.getChatApiKey(this, it).isNotBlank() }
-                    .filter { ProviderConfig.isReady(prefs(), ProviderConfig.Purpose.CHAT, it) }
-            if (usable.isEmpty()) {
-                handler.post {
-                    if (token != attemptToken) return@post
-                    toast("Post-processing needs API key. Using raw text.")
-                    injectText(text)
-                    record(
-                        entry(text, provider, model, languageHint, fallbackDepth, sttMs)
-                            .copy(failure = "post-processing key missing"),
-                    )
-                    state = State.IDLE
-                    setBusy(false)
-                    setAppearance(COLOR_IDLE)
-                }
-                return
-            }
-
-            val prompt = prefs().getString("post_processing_prompt", PostProcessor.DEFAULT_PROMPT) ?: PostProcessor.DEFAULT_PROMPT
-            attemptCleanup(
-                text = text,
-                prompt = prompt,
-                usable = usable,
-                index = 0,
-                stt = entry(text, provider, model, languageHint, fallbackDepth, sttMs),
-            )
-        } else {
-            handler.post {
-                if (token != attemptToken) return@post
-                injectText(text)
-                record(entry(text, provider, model, languageHint, fallbackDepth, sttMs))
-                state = State.IDLE
-                setBusy(false)
-                setAppearance(COLOR_IDLE)
-            }
+        if (!p.getBoolean("use_post_processing", false)) {
+            deliver(token, text, stt, note)
+            return
+        }
+        if (text.length > PostProcessor.MAX_INPUT_CHARS) {
+            deliver(token, text, stt.copy(failure = "too long to clean up"), "Too long to clean up. Inserted as spoken.")
+            return
+        }
+        val usable =
+            ProviderHealth
+                .chatChain(p)
+                .filter { SecurePrefs.getChatApiKey(this, it).isNotBlank() }
+                .filter { ProviderConfig.isReady(p, ProviderConfig.Purpose.CHAT, it) }
+        if (usable.isEmpty()) {
+            deliver(token, text, stt.copy(failure = "cleanup key missing"), "Cleanup has no API key. Inserted as spoken.")
+            return
+        }
+        handler.post {
+            if (token != attemptToken) return@post
+            showFeedback("Cleaning up…", 0)
+            attemptCleanup(text, CleanupLevel.promptFor(p), usable, 0, stt, token)
         }
     }
 
@@ -1173,108 +974,116 @@ class WhisperAccessibilityService : AccessibilityService() {
         usable: List<Provider>,
         index: Int,
         stt: HistoryEntry,
+        token: Long,
     ) {
-        // Cleanup runs after STT, so a cancel between the two stages must not let
-        // this callback inject text into whatever field is focused by then.
-        val token = attemptToken
+        if (token != attemptToken) return
         val provider =
             usable.getOrNull(index) ?: run {
-                handler.post {
-                    injectText(text, feedback = "Cleanup failed — raw text used", feedbackDurationMs = 4000)
-                    record(
-                        stt.copy(
-                            ts = System.currentTimeMillis(),
-                            failure = "cleanup failed on every provider",
-                        ),
-                    )
-                    state = State.IDLE
-                    setBusy(false)
-                    setAppearance(COLOR_IDLE)
-                }
+                deliver(token, text, stt.copy(failure = "cleanup failed on every provider"), "Cleanup failed. Inserted as spoken.")
                 return
             }
-
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        val model = ProviderConfig.chatModelFor(prefs(), provider)
-        val reasoning = PostProcessor.Reasoning.fromKey(prefs().getString("reasoning_effort", "off"))
-        LogStore.add(TAG, "Cleanup ${provider.displayName} attempt ${index + 1}/${usable.size} ($model, ${reasoning.label})")
+        val startedAt = SystemClock.elapsedRealtime()
+        val p = prefs()
+        val model = ProviderConfig.chatModelFor(p, provider)
+        val reasoning = PostProcessor.Reasoning.fromKey(p.getString("reasoning_effort", "off"))
+        val level = CleanupLevel.current(p)
+        val tone = ToneManager.instructionFor(this, pendingTarget?.packageName)
+        LogStore.add(TAG, "Cleanup ${provider.displayName} attempt ${index + 1}/${usable.size} ($model, ${level.key}, ${reasoning.label})")
 
         cleanupCall =
             PostProcessor.process(
                 text = text,
                 prompt = prompt,
                 apiKey = SecurePrefs.getChatApiKey(this, provider),
-                chatUrl = ProviderConfig.chatUrlFor(prefs(), provider),
+                chatUrl = ProviderConfig.chatUrlFor(p, provider),
                 chatModel = model,
                 reasoning = reasoning,
                 languageHint = stt.lang,
                 keepTerms = DictionaryManager.outputTerms(this),
-                toneInstruction = ToneManager.instructionFor(this@WhisperAccessibilityService, pendingTargetPackage),
+                toneInstruction = tone,
             ) { result ->
-                handler.post {
-                    if (token != attemptToken) return@post
+                handler.post cb@{
+                    if (token != attemptToken) return@cb
                     val cleaned = result.text
+                    val ms = SystemClock.elapsedRealtime() - startedAt
                     if (!cleaned.isNullOrBlank()) {
                         ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.CHAT)
                         ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.CHAT)
-                        LogStore.add(
-                            TAG,
-                            "Cleanup ${provider.displayName} OK in ${android.os.SystemClock.elapsedRealtime() - startedAt}ms, ${cleaned.length} chars",
-                        )
-                        injectText(cleaned)
-                        record(
+                        val cleanedEntry =
                             stt.copy(
-                                ts = System.currentTimeMillis(),
                                 text = cleaned,
-                                // Keep the pre-cleanup text so "try another cleanup"
-                                // has something to send without another STT round-trip.
+                                // Keep the pre-cleanup text so history can show
+                                // the difference and re-run cleanup without STT.
                                 rawText = stt.text,
                                 cleaned = true,
                                 cleanupProvider = provider.name.lowercase(),
                                 cleanupModel = model,
                                 reasoning =
-                                    if (reasoning == PostProcessor.Reasoning.DEFAULT ||
-                                        reasoning == PostProcessor.Reasoning.AUTO
-                                    ) {
-                                        ""
-                                    } else {
-                                        reasoning.key
-                                    },
-                                cleanupMs = android.os.SystemClock.elapsedRealtime() - startedAt,
-                            ),
-                        )
+                                    if (reasoning == PostProcessor.Reasoning.DEFAULT || reasoning == PostProcessor.Reasoning.AUTO) "" else reasoning.key,
+                                cleanupMs = ms,
+                            )
+                        val guardOn = prefs().getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
+                        val verdict = CleanupGuard.check(text, cleaned, CleanupGuard.allowedFor(level, tone.isNotBlank()))
+                        if (guardOn && verdict is CleanupGuard.Verdict.Reject) {
+                            LogStore.add(TAG, "Cleanup ${provider.displayName} rejected: changed ${verdict.percent}% of words (allowed ${(verdict.allowed * 100).toInt()}%)")
+                            deliver(
+                                token,
+                                text,
+                                cleanedEntry.copy(
+                                    text = text,
+                                    cleaned = false,
+                                    failure = "cleanup changed ${verdict.percent}% of words; kept your words",
+                                ),
+                                "Kept your words: cleanup changed too much",
+                            )
+                        } else {
+                            LogStore.add(TAG, "Cleanup ${provider.displayName} OK in ${ms}ms, ${cleaned.length} chars, ${(verdict.changeRatio * 100).toInt()}% changed")
+                            deliver(token, cleaned, cleanedEntry, null)
+                        }
                     } else if (switchToBackup(provider, ProviderConfig.Purpose.CHAT, result.error, usable, index)) {
-                        attemptCleanup(text, prompt, usable, index + 1, stt)
-                        return@post
+                        attemptCleanup(text, prompt, usable, index + 1, stt, token)
                     } else {
-                        // Surface the actual cause (HTTP code, provider message) so
-                        // "cleanup doesn't work" is debuggable from the toast alone.
                         val reason = SecurePrefs.redact(result.error).take(90).ifBlank { null }
-                        Log.w(TAG, "Cleanup failed, falling back to raw text: $reason")
                         LogStore.add(TAG, "Cleanup ${provider.displayName} failed: ${SecurePrefs.redact(result.error)}")
-                        injectText(
+                        deliver(
+                            token,
                             text,
-                            feedback = if (reason != null) "Cleanup failed: $reason" else "Cleanup failed — raw copied to clipboard",
-                            feedbackDurationMs = 4000,
-                        )
-                        record(
-                            stt.copy(
-                                ts = System.currentTimeMillis(),
-                                failure = SecurePrefs.redact(result.error ?: "cleanup failed").take(200),
-                            ),
+                            stt.copy(failure = SecurePrefs.redact(result.error ?: "cleanup failed").take(200)),
+                            if (reason != null) "Cleanup failed ($reason). Inserted as spoken." else "Cleanup failed. Inserted as spoken.",
                         )
                     }
-                    state = State.IDLE
-                    setBusy(false)
-                    setAppearance(COLOR_IDLE)
                 }
             }
     }
 
     /**
-     * A history record for one dictation. The timestamp is replaced at the end
-     * of the pipeline so cleanup time shows up in the age of the entry.
+     * Final step: insert [text] into the captured field, record [entry], tell
+     * the user what happened, return to idle. [message] adds context (e.g. the
+     * guard kept the raw words); the insertion outcome is always reported.
      */
+    private fun deliver(
+        token: Long,
+        text: String,
+        entry: HistoryEntry?,
+        message: String?,
+    ) {
+        handler.post {
+            if (token != attemptToken) return@post
+            val keep = prefs().getBoolean(KEY_KEEP_CLIPBOARD, false)
+            val outcome = injector.insert(pendingTarget, text, keep)
+            entry?.let { record(it.copy(ts = System.currentTimeMillis())) }
+            val outcomeText =
+                when (outcome) {
+                    TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
+                    TextInjector.Outcome.COPIED -> "You left the field, so it's on the clipboard. Paste it where you want it."
+                    TextInjector.Outcome.NO_FIELD -> "No text field was selected. It's on the clipboard."
+                }
+            val full = listOfNotNull(message, outcomeText).joinToString("\n")
+            finish(token, full.ifBlank { "Inserted" }, if (full.isBlank()) 1200 else 5000)
+        }
+    }
+
+    /** A history record for one dictation; the timestamp is set on delivery. */
     private fun entry(
         text: String,
         provider: String,
@@ -1282,8 +1091,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         languageHint: String?,
         fallbackDepth: Int,
         sttMs: Long,
-    ): HistoryEntry =
-        HistoryEntry(
+    ): HistoryEntry {
+        val id = pendingRecordingId?.takeIf { RecordingStore.fileFor(this, it).isFile }
+        return HistoryEntry(
             ts = System.currentTimeMillis(),
             text = text,
             provider = provider,
@@ -1291,260 +1101,32 @@ class WhisperAccessibilityService : AccessibilityService() {
             model = model,
             fallbackDepth = fallbackDepth,
             sttMs = sttMs,
-            // Only claim the file if it is actually there (a failed write or a
-            // pruned file must not leave a dangling reference in the history).
-            recording = pendingRecordingId?.takeIf { RecordingStore.fileFor(this, it).isFile } ?: "",
-            durMs = if (pendingRecordingId?.let { RecordingStore.fileFor(this, it).isFile } == true) pendingRecordingDurMs else 0,
+            recording = id ?: "",
+            durMs = if (id != null) pendingRecordingDurMs else 0,
         )
+    }
 
     private fun record(e: HistoryEntry) {
-        // Hand the file reference over before the write: the entry owns it even if
-        // the append happens on another thread.
+        // Hand the file reference over before the write: the entry owns it even
+        // if the append happens on another thread.
         val id = pendingRecordingId
         if (id != null) {
             RecordingStore.registerInFlight(id)
             pendingRecordingId = null
             pendingRecordingDurMs = 0
         }
-        // History is a full read + rewrite of the JSON file plus a recordings-dir
-        // scan. Doing that on the main thread inside someone else's app is how you
-        // get a dropped frame at the exact moment the text lands.
-        thread {
+        // A full read + rewrite of the history file; never on the main thread
+        // inside someone else's app.
+        thread(name = "verbatide-history") {
             HistoryManager.append(this, e)
             if (id != null) RecordingStore.releaseInFlight(id)
         }
     }
 
-    private fun reset(msg: String) {
-        toast(msg)
-        state = State.IDLE
-        setBusy(false)
-        setAppearance(COLOR_IDLE)
+    private fun clock(ms: Long): String {
+        val s = ms / 1000
+        return "%d:%02d".format(s / 60, s % 60)
     }
 
-    // --- Text injection ---
-
-    private fun injectText(
-        text: String,
-        feedback: String? = "Copied to clipboard",
-        feedbackDurationMs: Long = 2000,
-    ) {
-        val clip = ClipData.newPlainText("phonewhisper", text)
-        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-        feedback?.let { showFeedback(it, feedbackDurationMs) }
-
-        val candidates = findInjectionCandidates()
-        Log.i(TAG, "Injecting text into ${candidates.size} candidate node(s)")
-
-        var injected = false
-        var injectedPackage = ""
-        try {
-            for (candidate in candidates) {
-                if (tryInjectIntoNode(candidate, text)) {
-                    injected = true
-                    injectedPackage = candidate.packageName?.toString().orEmpty()
-                    break
-                }
-            }
-        } finally {
-            candidates.forEach { it.recycle() }
-        }
-
-        if (injected) {
-            lastInsertedText = text
-            lastInsertedPackage = injectedPackage
-            lastInsertedAt = System.currentTimeMillis()
-        }
-        Log.i(TAG, if (injected) "Text injection action reported success" else "No injection action succeeded; clipboard fallback only")
-    }
-
-    /**
-     * Removes the last injected text from the focused field. Returns false when
-     * there is nothing safe to remove: no previous injection, a different app, a
-     * stale window, or the text is gone because the user edited it.
-     */
-    private fun deleteLastInsertion(): Boolean {
-        val needle = lastInsertedText
-        if (needle.isBlank()) return false
-        if (System.currentTimeMillis() - lastInsertedAt > deleteWindowMs) return false
-
-        val candidates = findInjectionCandidates()
-        try {
-            for (node in candidates) {
-                if (lastInsertedPackage.isNotEmpty() &&
-                    node.packageName?.toString() != lastInsertedPackage
-                ) {
-                    continue
-                }
-                val current = node.text?.toString().orEmpty()
-                val idx = current.lastIndexOf(needle)
-                if (idx < 0) continue
-
-                val updated = current.removeRange(idx, idx + needle.length)
-                val args =
-                    Bundle().apply {
-                        putCharSequence(
-                            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                            updated,
-                        )
-                    }
-                val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                Log.i(TAG, "Delete last dictation => $ok")
-                if (ok) {
-                    val caret = idx.coerceIn(0, updated.length)
-                    val selection =
-                        Bundle().apply {
-                            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret)
-                            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret)
-                        }
-                    node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)
-                    lastInsertedText = ""
-                    lastInsertedPackage = ""
-                    lastInsertedAt = 0L
-                    return true
-                }
-            }
-        } finally {
-            candidates.forEach { it.recycle() }
-        }
-        return false
-    }
-
-    private fun findInjectionCandidates(): List<AccessibilityNodeInfo> {
-        val candidates = mutableListOf<AccessibilityNodeInfo>()
-
-        rootInActiveWindow?.let { root ->
-            Log.i(TAG, "Active root: package=${root.packageName} class=${root.className}")
-            collectInjectionCandidates(root, candidates)
-            root.recycle()
-        }
-
-        windows
-            ?.filter { it.isActive || it.isFocused }
-            ?.forEach { window ->
-                val root = window.root ?: return@forEach
-                Log.i(
-                    TAG,
-                    "Window root: type=${window.type} active=${window.isActive} focused=${window.isFocused} package=${root.packageName} class=${root.className}",
-                )
-                collectInjectionCandidates(root, candidates)
-                root.recycle()
-            }
-
-        return candidates.sortedByDescending(::candidateScore)
-    }
-
-    private fun collectInjectionCandidates(
-        root: AccessibilityNodeInfo,
-        out: MutableList<AccessibilityNodeInfo>,
-    ) {
-        root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { out += it }
-        root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)?.let { out += it }
-        collectPotentialTargets(root, out)
-    }
-
-    private fun collectPotentialTargets(
-        node: AccessibilityNodeInfo,
-        out: MutableList<AccessibilityNodeInfo>,
-    ) {
-        if (isPotentialInjectionTarget(node)) {
-            out += AccessibilityNodeInfo.obtain(node)
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            try {
-                collectPotentialTargets(child, out)
-            } finally {
-                child.recycle()
-            }
-        }
-    }
-
-    private fun isPotentialInjectionTarget(node: AccessibilityNodeInfo): Boolean {
-        val className = node.className?.toString().orEmpty()
-        return node.isFocused ||
-            node.isEditable ||
-            className.contains("EditText") ||
-            className.contains("TerminalView") ||
-            findCustomPasteAction(node) != null
-    }
-
-    private fun candidateScore(node: AccessibilityNodeInfo): Int {
-        val className = node.className?.toString().orEmpty()
-        var score = 0
-        if (findCustomPasteAction(node) != null) score += 100
-        if (className.contains("TerminalView")) score += 80
-        if (node.isEditable) score += 60
-        if (node.isFocused) score += 40
-        if (className.contains("EditText")) score += 20
-        return score
-    }
-
-    private fun tryInjectIntoNode(
-        node: AccessibilityNodeInfo,
-        text: String,
-    ): Boolean {
-        logNode("Trying node", node)
-
-        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-
-        findCustomPasteAction(node)?.let { action ->
-            val ok = node.performAction(action.id)
-            Log.i(TAG, "Custom action '${action.label}' (${action.id}) => $ok")
-            if (ok) return true
-        }
-
-        val pasteOk = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        Log.i(TAG, "ACTION_PASTE => $pasteOk")
-        if (pasteOk) return true
-
-        if (node.isEditable || node.className?.toString()?.contains("EditText") == true) {
-            val current = node.text?.toString().orEmpty()
-            val start = if (node.textSelectionStart >= 0) node.textSelectionStart else current.length
-            val end = if (node.textSelectionEnd >= 0) node.textSelectionEnd else start
-            val replacementStart = minOf(start, end)
-            val replacementEnd = maxOf(start, end)
-            val updated = current.replaceRange(replacementStart, replacementEnd, text)
-            val args =
-                Bundle().apply {
-                    putCharSequence(
-                        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                        updated,
-                    )
-                }
-            val setTextOk = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            Log.i(TAG, "ACTION_SET_TEXT => $setTextOk")
-            if (setTextOk) return true
-        }
-
-        return false
-    }
-
-    private fun findCustomPasteAction(node: AccessibilityNodeInfo): AccessibilityNodeInfo.AccessibilityAction? =
-        node.actionList.firstOrNull { action ->
-            action.label?.toString()?.contains("paste", ignoreCase = true) == true
-        }
-
-    private fun logNode(
-        prefix: String,
-        node: AccessibilityNodeInfo,
-    ) {
-        val actions =
-            node.actionList.joinToString { action ->
-                action.label?.toString() ?: action.id.toString()
-            }
-        // Never log node.text — it holds whatever the user typed into other
-        // apps (chats, mails, forms). Length is enough for debugging.
-        Log.i(
-            TAG,
-            "$prefix package=${node.packageName} class=${node.className} focused=${node.isFocused} editable=${node.isEditable} textChars=${node.text?.length ?: 0} desc=${node.contentDescription} actions=[$actions]",
-        )
-    }
-
-    private fun prefs() = getSharedPreferences("phonewhisper", MODE_PRIVATE)
-
-    private fun toast(msg: String) {
-        handler.post { Toast.makeText(this@WhisperAccessibilityService, msg, Toast.LENGTH_SHORT).show() }
-    }
+    private fun prefs(): SharedPreferences = getSharedPreferences("phonewhisper", MODE_PRIVATE)
 }
