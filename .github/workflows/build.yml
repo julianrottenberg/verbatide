@@ -59,7 +59,7 @@ jobs:
           # `yes` SIGPIPEs when sdkmanager exits; forgejo-runner/act runs bash with
           # -o pipefail (GitHub does not), so a bare `yes |` fails the step with 141.
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Runner resources
         shell: bash
@@ -214,7 +214,7 @@ jobs:
           CMDLINE="$SDK/cmdline-tools"
           SDKMANAGER="$(find "$CMDLINE" -name sdkmanager -print -quit)"
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Build release APK
         # Release build type: not debuggable, signed with the production key.
