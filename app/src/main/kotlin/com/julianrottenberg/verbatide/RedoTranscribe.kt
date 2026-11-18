@@ -1,6 +1,8 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Re-runs transcription on the audio kept by [RecordingStore].
@@ -42,6 +44,17 @@ object RedoTranscribe {
         val vocabulary = DictionaryManager.outputTerms(ctx)
         attempt(ctx, chain, 0, wav, pinned, vocabulary, onDone)
     }
+
+    /** Coroutine adapter for non-View callers, such as the Compose history screen. */
+    suspend fun runAsync(
+        ctx: Context,
+        wav: ByteArray,
+    ): Outcome =
+        suspendCancellableCoroutine { continuation ->
+            run(ctx, wav) { outcome ->
+                if (continuation.isActive) continuation.resume(outcome)
+            }
+        }
 
     private fun attempt(
         ctx: Context,

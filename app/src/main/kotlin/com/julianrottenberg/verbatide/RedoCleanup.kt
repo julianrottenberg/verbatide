@@ -1,6 +1,8 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Re-runs only the cleanup stage on text that is already transcribed.
@@ -43,6 +45,17 @@ object RedoCleanup {
         val language = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
         attempt(ctx, chain, 0, text, prompt, reasoning, language, onDone)
     }
+
+    /** Coroutine adapter for non-View callers, such as the Compose history screen. */
+    suspend fun runAsync(
+        ctx: Context,
+        text: String,
+    ): Outcome =
+        suspendCancellableCoroutine { continuation ->
+            run(ctx, text) { outcome ->
+                if (continuation.isActive) continuation.resume(outcome)
+            }
+        }
 
     private fun attempt(
         ctx: Context,
