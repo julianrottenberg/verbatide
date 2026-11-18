@@ -57,6 +57,9 @@ class ScreenshotTest {
             }
         }
         compose.waitForIdle()
+        // Screens load on Dispatchers.IO; give them a moment, then settle.
+        Thread.sleep(600)
+        compose.waitForIdle()
         val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
         File(outDir, "$name-${if (dark) "dark" else "light"}.png").outputStream().use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -94,9 +97,56 @@ class ScreenshotTest {
 
     @Test fun personalizeLight() = shoot("05-personalize", false) { PersonalizeScreen(it) }
 
-    @Test fun historyLight() = shoot("06-history", false) { HistoryScreen(it) }
+    private val ctx get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test fun dictionaryLight() = shoot("07-dictionary", false) { DictionaryScreen(it) }
+    private fun seedHistory() {
+        val now = System.currentTimeMillis()
+        val h = com.julianrottenberg.verbatide.HistoryManager
+        h.append(
+            ctx,
+            com.julianrottenberg.verbatide.HistoryEntry(
+                ts = now - 26 * 3600_000L,
+                text = "Can you send me the quarterly numbers by Thursday? I think they're still waiting on it.",
+                provider = "groq",
+                model = "whisper-large-v3-turbo",
+                rawText = "um can you send me the quarterly numbers by thursday i think their still waiting on it",
+                cleaned = true,
+                cleanupProvider = "groq",
+            ),
+        )
+        h.append(
+            ctx,
+            com.julianrottenberg.verbatide.HistoryEntry(
+                ts = now - 600_000L,
+                text = "Remind me to call the dentist tomorrow morning.",
+                provider = "on-device",
+                model = "Parakeet 110M",
+            ),
+        )
+    }
+
+    @Test fun historyLight() {
+        seedHistory()
+        shoot("06-history", false) { HistoryScreen(it) }
+    }
+
+    @Test fun historyDark() {
+        seedHistory()
+        shoot("06-history", true) { HistoryScreen(it) }
+    }
+
+    @Test fun dictionaryLight() {
+        com.julianrottenberg.verbatide.DictionaryManager.save(
+            ctx,
+            listOf(
+                com.julianrottenberg.verbatide.DictEntry(1, "verba tide", "Verbatide"),
+                com.julianrottenberg.verbatide.DictEntry(2, "kotlin", "Kotlin"),
+                com.julianrottenberg.verbatide.DictEntry(3, "forge jo", "Forgejo", enabled = false),
+            ),
+        )
+        org.junit.Assert.assertEquals(3, com.julianrottenberg.verbatide.DictionaryManager.load(ctx).size)
+        shoot("07-dictionary", false) { DictionaryScreen(it) }
+    }
 
     @Test fun tonesLight() = shoot("08-tones", false) { TonesScreen(it) }
 
