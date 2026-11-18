@@ -61,6 +61,14 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
             }
         }
 
+        /**
+         * Decoder threads: the big cores of a modern phone, but never all of
+         * them, so the app the user is typing into stays responsive. Two
+         * threads (the old fixed value) left most of an 8-core SoC idle and
+         * made on-device dictation noticeably slower than it needs to be.
+         */
+        private val threads: Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+
         /** Auto-detect model type from files present in the directory. */
         private fun detectModelConfig(dir: File): OfflineRecognizerConfig? {
             val p = dir.absolutePath
@@ -78,7 +86,7 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
                             cachedDecoder = findFile(p, "cached_decode") ?: return null,
                         ),
                         tokens = tokens,
-                        numThreads = 2,
+                        numThreads = threads,
                     )
                 )
             }
@@ -94,7 +102,7 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
                             decoder = whisperDecoder,
                         ),
                         tokens = tokens,
-                        numThreads = 2,
+                        numThreads = threads,
                         modelType = "whisper",
                     )
                 )
@@ -113,7 +121,7 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
                             joiner = joiner,
                         ),
                         tokens = tokens,
-                        numThreads = 2,
+                        numThreads = threads,
                         modelType = "nemo_transducer",
                     )
                 )
@@ -126,7 +134,7 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
                     modelConfig = OfflineModelConfig(
                         nemo = OfflineNemoEncDecCtcModelConfig(model = ctcModel),
                         tokens = tokens,
-                        numThreads = 2,
+                        numThreads = threads,
                     )
                 )
             }

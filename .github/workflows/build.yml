@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to the same PR or branch cancels the older run. Tag builds are
+# never cancelled: a release that is half-published is worse than a slow one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,13 +29,31 @@ jobs:
       # red builds produced no issue and looked like a dead container.
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Nothing here pushes; leaving the token in .git/config only gives a
           # compromised step a credential it never needed.
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - name: Validate Gradle wrapper JAR
+        # Fails the build if gradle-wrapper.jar is not a published Gradle wrapper.
+        # distributionSha256Sum pins the distribution zip; this checks the jar.
+        # Checked against Gradle's published checksum for the 9.9.1 wrapper
+        # (services.gradle.org/distributions/gradle-9.9.1-wrapper.jar.sha256).
+        # A shell check instead of gradle/actions/wrapper-validation: the
+        # Forgejo runner resolves actions through a mirror that may not carry
+        # it. Update this hash together with the wrapper.
+        shell: bash
+        run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+
+      - name: Verify vendored AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          (cd app/libs && sha256sum -c SHA256SUMS)
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "17"
@@ -48,8 +72,12 @@ jobs:
             echo "No preinstalled SDK at $SDK — fetching commandline-tools"
             SDK="$HOME/android-sdk"
             mkdir -p "$SDK/cmdline-tools"
-            curl -fsSL -o /tmp/tools.zip \
+            curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/tools.zip \
               https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            # SHA-256 of this zip as downloaded on 2026-11-19. Checked before
+            # unzip so a changed download never reaches the extractor. Re-measure
+            # when the commandlinetools revision in the URL changes.
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/tools.zip" | sha256sum -c -
             unzip -q /tmp/tools.zip -d "$SDK/cmdline-tools"
             mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
             echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
@@ -106,14 +134,14 @@ jobs:
         # (it still supports v3, which GitHub has sunset). CI artifacts are a
         # GitHub nicety — on Forgejo the release job ships the APK instead.
         if: github.server_url == 'https://github.com'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verbatide-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
       - name: Upload APK (legacy app-debug.apk fallback)
         if: github.server_url == 'https://github.com'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verbatide-debug-apk-legacy
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -130,6 +158,17 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
+          # The log is a raw tee copy, so the runner's secret masking does not
+          # apply to it. Replace every non-empty secret value this job holds.
+          scrub() {
+            local text="$1" name value
+            for name in TOKEN; do
+              value="${!name:-}"
+              [ -n "$value" ] || continue
+              text="${text//"$value"/"***"}"
+            done
+            printf '%s' "$text"
+          }
           REPO="$GITHUB_REPOSITORY"
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
             API="https://api.github.com"
@@ -144,6 +183,7 @@ jobs:
           else
             TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           fi
+          TAIL="$(scrub "$TAIL")"
           ESCAPED="$(printf '%s' "$TAIL" \
             | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/[[:cntrl:]]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
@@ -175,14 +215,32 @@ jobs:
           echo "=== job started at $(date -u +%FT%TZ) ===" > /tmp/verbatide-ci.log
           echo "ref=${GITHUB_REF:-unset} sha=${GITHUB_SHA:-unset} runner=${RUNNER_NAME:-unset}"
           echo "pwd=$(pwd)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Full history: the Forgejo release step below derives release
           # notes from the commit log between the previous tag and this one.
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - name: Validate Gradle wrapper JAR
+        # Fails the build if gradle-wrapper.jar is not a published Gradle wrapper.
+        # distributionSha256Sum pins the distribution zip; this checks the jar.
+        # Checked against Gradle's published checksum for the 9.9.1 wrapper
+        # (services.gradle.org/distributions/gradle-9.9.1-wrapper.jar.sha256).
+        # A shell check instead of gradle/actions/wrapper-validation: the
+        # Forgejo runner resolves actions through a mirror that may not carry
+        # it. Update this hash together with the wrapper.
+        shell: bash
+        run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+
+      - name: Verify vendored AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          (cd app/libs && sha256sum -c SHA256SUMS)
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "17"
@@ -205,8 +263,12 @@ jobs:
             echo "No preinstalled SDK at $SDK — fetching commandline-tools"
             SDK="$HOME/android-sdk"
             mkdir -p "$SDK/cmdline-tools"
-            curl -fsSL -o /tmp/tools.zip \
+            curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/tools.zip \
               https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            # SHA-256 of this zip as downloaded on 2026-11-19. Checked before
+            # unzip so a changed download never reaches the extractor. Re-measure
+            # when the commandlinetools revision in the URL changes.
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/tools.zip" | sha256sum -c -
             unzip -q /tmp/tools.zip -d "$SDK/cmdline-tools"
             mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
             echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
@@ -223,6 +285,8 @@ jobs:
         # app/build.gradle.kts — without them Gradle builds an *unsigned* APK
         # that Android refuses to install, so a missing secret has to fail here
         # instead of attaching nothing to the release.
+        # This step's output is teed into the posted log, so the failure
+        # reporter scrubs these values from it (see that step).
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -347,8 +411,23 @@ jobs:
         shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The log is a raw tee copy, so the runner's secret masking does not
+          # apply. These are the secrets this job uses; they are scrubbed below.
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -uo pipefail
+          scrub() {
+            local text="$1" name value
+            for name in TOKEN ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              value="${!name:-}"
+              [ -n "$value" ] || continue
+              text="${text//"$value"/"***"}"
+            done
+            printf '%s' "$text"
+          }
           REPO="$GITHUB_REPOSITORY"
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
             API="https://api.github.com"
@@ -363,6 +442,7 @@ jobs:
           else
             TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           fi
+          TAIL="$(scrub "$TAIL")"
           ESCAPED="$(printf '%s' "$TAIL" \
             | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/[[:cntrl:]]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
@@ -371,3 +451,11 @@ jobs:
             -d "{\"title\":\"$TITLE\",\"body\":\"$ESCAPED\"}" \
             "$API/repos/$REPO/issues" > /dev/null \
             && echo "Posted the failure log as an issue: $TITLE"
+
+      - name: Remove CI keystore
+        # The Gradle build writes the decoded keystore to app/build/ci-keystore.p12.
+        # Delete it whatever the outcome; the build JVM's deleteOnExit is not enough
+        # if the JVM is killed.
+        if: always()
+        shell: bash
+        run: rm -f app/build/ci-keystore.p12
