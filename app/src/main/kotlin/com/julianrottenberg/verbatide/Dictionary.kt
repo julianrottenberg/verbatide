@@ -72,6 +72,14 @@ object DictionaryManager {
         list: List<DictEntry>,
     ) {
         val f = file(ctx)
+        try {
+            f.writeText(toJson(list))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** The dictionary file's format, shared with backups. */
+    fun toJson(list: List<DictEntry>): String {
         val arr = JSONArray()
         for (e in list) {
             arr.put(
@@ -83,10 +91,24 @@ object DictionaryManager {
                 },
             )
         }
-        try {
-            f.writeText(arr.toString())
-        } catch (_: Exception) {
-        }
+        return arr.toString()
+    }
+
+    /** Parses [toJson] output; blank patterns and malformed JSON yield no entries. */
+    fun fromJson(json: String?): List<DictEntry> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                DictEntry(
+                    id = o.optLong("id", System.currentTimeMillis()),
+                    pattern = o.optString("pattern", ""),
+                    replacement = o.optString("replacement", ""),
+                    enabled = o.optBoolean("enabled", true),
+                )
+            }.filter { it.pattern.isNotBlank() }
+        }.getOrElse { emptyList() }
     }
 
     fun upsert(

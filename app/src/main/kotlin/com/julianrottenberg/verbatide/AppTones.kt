@@ -20,6 +20,10 @@ data class Tone(
 
 object ToneManager {
     private const val PREFS = "app_tones"
+
+    /** The file tones actually live in, so backups read/write the right store. */
+    fun prefs(context: Context): android.content.SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     const val KEY_MAPPINGS = "mappings"
     const val KEY_CUSTOM_TONES = "custom_tones"
     const val KEY_OVERRIDES = "instruction_overrides"

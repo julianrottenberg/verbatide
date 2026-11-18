@@ -90,8 +90,24 @@ object HistoryManager {
     const val DEF_MAX_DAYS = 90
 
     private const val FILENAME = "transcription_history.json"
+    private const val CORRUPT_SUFFIX = ".corrupt"
+    private const val TEMP_SUFFIX = ".tmp"
 
     fun historyFile(ctx: Context): File = File(ctx.filesDir, FILENAME)
+
+    /**
+     * Every file this feature may create. Clear and the backup rules must use
+     * this list instead of guessing: a `.corrupt` sidecar that nobody deletes
+     * keeps the transcripts the user just asked to wipe.
+     */
+    fun files(ctx: Context): List<File> = filesFor(historyFile(ctx))
+
+    internal fun filesFor(main: File): List<File> =
+        listOf(
+            main,
+            File(main.parentFile, main.name + CORRUPT_SUFFIX),
+            File(main.parentFile, main.name + TEMP_SUFFIX),
+        )
 
     fun enabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_HISTORY_ENABLED, DEF_HISTORY_ENABLED)
 
@@ -102,34 +118,16 @@ object HistoryManager {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
         if (!enabled(prefs)) return
         synchronized(this) {
-            val arr = readArray(ctx)
-            arr.put(toJson(entry))
-            val maxDays = prefs.getInt(KEY_HISTORY_MAX_DAYS, DEF_MAX_DAYS)
-            val maxBytes = prefs.getInt(KEY_HISTORY_MAX_MB, DEF_MAX_MB) * 1024L * 1024L
-            val cutoff = if (maxDays > 0) System.currentTimeMillis() - maxDays * 24L * 3600_000L else Long.MIN_VALUE
-            val filtered =
-                (0 until arr.length())
-                    .map { arr.getJSONObject(it) }
-                    .filter { it.optLong("ts", 0) >= cutoff }
-            val totalBytes = filtered.sumOf { it.toString().length + 2 }.toLong()
-            var dropUntil = 0
-            var running = totalBytes
-            while (maxBytes > 0 && running > maxBytes && dropUntil < filtered.size) {
-                running -= (filtered[dropUntil].toString().length + 2)
-                dropUntil++
-            }
-            val out = JSONArray()
-            for (i in dropUntil until filtered.size) out.put(filtered[i])
-            writeArray(ctx, out)
-            syncAudio(ctx, prefs, out)
+            val kept = HistoryStore(historyFile(ctx), prefs).append(entry)
+            syncAudio(ctx, prefs, kept)
         }
     }
 
+    /** Newest first. The on-disk order is the opposite; see [HistoryStore]. */
     fun load(ctx: Context): List<HistoryEntry> =
         synchronized(this) {
             try {
-                val arr = readArray(ctx)
-                (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }.sortedByDescending { it.ts }
+                HistoryStore(historyFile(ctx)).load()
             } catch (_: Exception) {
                 emptyList()
             }
@@ -140,7 +138,9 @@ object HistoryManager {
         // to leave the file deleted but the audio referenced (or vice versa).
         synchronized(this) {
             try {
-                historyFile(ctx).delete()
+                // Not just the main file: the corrupt sidecar is a full copy of
+                // every transcript, and the temp file may hold the last few.
+                filesFor(historyFile(ctx)).forEach { it.delete() }
                 RecordingStore.clear(ctx)
             } catch (_: Exception) {
             }
@@ -161,11 +161,9 @@ object HistoryManager {
         ts: Long,
     ) {
         synchronized(this) {
-            val all = load(ctx)
-            val entries = all.filter { it.ts != ts }
             // JSON first: if the write fails the entry stays and so must its audio.
-            writeArray(ctx, JSONArray(entries.map { toJson(it) }))
-            all.filter { it.ts == ts }.forEach { RecordingStore.delete(ctx, it.recording) }
+            val removed = HistoryStore(historyFile(ctx)).removeByTs(ts)
+            removed.forEach { RecordingStore.delete(ctx, it.recording) }
         }
     }
 
@@ -176,28 +174,7 @@ object HistoryManager {
         entry: HistoryEntry,
     ) {
         synchronized(this) {
-            val entries = load(ctx).filter { it.ts != ts }
-            writeArray(ctx, JSONArray((entries + entry).sortedBy { it.ts }.map { toJson(it) }))
-        }
-    }
-
-    /**
-     * Whole-file rewrite via a temp file: a process kill mid-write leaves the
-     * previous history intact instead of a truncated JSON blob.
-     */
-    private fun writeArray(
-        ctx: Context,
-        arr: JSONArray,
-    ) {
-        val file = historyFile(ctx)
-        val tmp = File(file.parentFile, "$FILENAME.tmp")
-        try {
-            tmp.writeText(arr.toString())
-            if (!tmp.renameTo(file)) {
-                file.writeText(arr.toString())
-                tmp.delete()
-            }
-        } catch (_: Exception) {
+            HistoryStore(historyFile(ctx)).replace(ts, entry)
         }
     }
 
@@ -209,29 +186,112 @@ object HistoryManager {
     private fun syncAudio(
         ctx: Context,
         prefs: SharedPreferences,
-        arr: JSONArray,
+        entries: List<HistoryEntry>,
     ) {
         if (!RecordingStore.enabled(prefs)) {
             if (RecordingStore.count(ctx) > 0) RecordingStore.clear(ctx)
             return
         }
-        val ids =
-            (0 until arr.length())
-                .mapNotNull { arr.getJSONObject(it).optString("recording", "").takeIf { id -> id.isNotBlank() } }
+        val ids = entries.mapNotNull { it.recording.takeIf { id -> id.isNotBlank() } }
         RecordingStore.prune(ctx, ids, RecordingStore.maxFiles(prefs))
     }
 
-    private fun readArray(ctx: Context): JSONArray {
-        val file = historyFile(ctx)
-        if (!file.exists()) return JSONArray()
-        return try {
-            JSONArray(file.readText())
-        } catch (_: Exception) {
-            // Unparseable (truncated write, hand-restored backup). Move it aside
-            // first: returning an empty array means the next append rewrites the
-            // file, which would silently destroy every dictation in it.
-            runCatching { file.renameTo(File(file.parentFile, file.name + ".corrupt")) }
-            JSONArray()
+    /**
+     * The JSON file, always stored oldest-first by timestamp.
+     *
+     * That order is the contract, not an accident: append trims from the front to
+     * drop the oldest entry, so a file written newest-first (which removeByTs
+     * used to do via load()) made the next over-cap append throw away the newest
+     * dictations. Every writer goes through [write], which sorts ascending.
+     */
+    internal class HistoryStore(
+        private val file: File,
+        private val prefs: SharedPreferences? = null,
+    ) {
+        /** Appends one entry, applies retention, and returns what survived. */
+        fun append(
+            entry: HistoryEntry,
+            now: Long = System.currentTimeMillis(),
+            maxBytes: Long = (prefs?.getInt(KEY_HISTORY_MAX_MB, DEF_MAX_MB) ?: DEF_MAX_MB) * 1024L * 1024L,
+            maxDays: Int = prefs?.getInt(KEY_HISTORY_MAX_DAYS, DEF_MAX_DAYS) ?: DEF_MAX_DAYS,
+        ): List<HistoryEntry> {
+            synchronized(this) {
+                val cutoff = if (maxDays > 0) now - maxDays * 24L * 3600_000L else Long.MIN_VALUE
+                var kept = (readOldestFirst() + entry).filter { it.ts >= cutoff }.sortedBy { it.ts }
+                if (maxBytes > 0) {
+                    var total = kept.sumOf { sizeOf(it) }
+                    var drop = 0
+                    // Oldest first, so the byte budget eats the front of the list.
+                    while (total > maxBytes && drop < kept.size) {
+                        total -= sizeOf(kept[drop])
+                        drop++
+                    }
+                    kept = kept.drop(drop)
+                }
+                write(kept)
+                return kept
+            }
+        }
+
+        fun load(): List<HistoryEntry> = readOldestFirst().sortedByDescending { it.ts }
+
+        fun removeByTs(ts: Long): List<HistoryEntry> {
+            synchronized(this) {
+                val all = readOldestFirst()
+                val removed = all.filter { it.ts == ts }
+                write(all.filter { it.ts != ts })
+                return removed
+            }
+        }
+
+        fun replace(
+            ts: Long,
+            entry: HistoryEntry,
+        ) {
+            synchronized(this) {
+                write(readOldestFirst().filter { it.ts != ts } + entry)
+            }
+        }
+
+        fun clear() {
+            synchronized(this) { filesFor(file).forEach { it.delete() } }
+        }
+
+        private fun sizeOf(e: HistoryEntry): Long = toJson(e).toString().length + 2L
+
+        private fun readOldestFirst(): List<HistoryEntry> {
+            val arr = readArray()
+            return (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }.sortedBy { it.ts }
+        }
+
+        /** Whole-file rewrite via a temp file, sorted oldest-first. */
+        private fun write(entries: List<HistoryEntry>) {
+            val arr = JSONArray()
+            entries.sortedBy { it.ts }.forEach { arr.put(toJson(it)) }
+            val tmp = File(file.parentFile, file.name + TEMP_SUFFIX)
+            try {
+                tmp.writeText(arr.toString())
+                if (!tmp.renameTo(file)) {
+                    file.writeText(arr.toString())
+                    tmp.delete()
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun readArray(): JSONArray {
+            if (!file.exists()) return JSONArray()
+            return try {
+                JSONArray(file.readText())
+            } catch (_: Exception) {
+                // Unparseable (truncated write, hand-restored backup). Move it aside
+                // first: returning an empty array means the next append rewrites the
+                // file, which would silently destroy every dictation in it.
+                runCatching {
+                    file.renameTo(File(file.parentFile, file.name + CORRUPT_SUFFIX))
+                }
+                JSONArray()
+            }
         }
     }
 
