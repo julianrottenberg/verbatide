@@ -97,8 +97,20 @@ android {
 // The test worker is its own JVM and does not inherit the Gradle daemon's heap.
 // On CI that second JVM is what pushed the 2 GiB container over the edge after
 // the daemon had already been squeezed down.
+//
+// Screenshot tests (Robolectric, native graphics) render every screen to PNG
+// under app/build/screenshots for review. They need far more memory than the
+// 2 GiB CI container has, so they only run when asked for:
+//   ./gradlew testDebugUnitTest -Pverbatide.screenshots --tests '*Screenshot*'
+val screenshots = providers.gradleProperty("verbatide.screenshots").isPresent
 tasks.withType<Test>().configureEach {
-    maxHeapSize = "512m"
+    if (screenshots) {
+        maxHeapSize = "2g"
+        systemProperty("verbatide.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    } else {
+        maxHeapSize = "512m"
+        exclude("**/screenshots/**")
+    }
 }
 
 dependencies {
@@ -129,4 +141,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.coroutines.test)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext.junit)
+    // Host activity for Compose UI tests; debug only, never in a release APK.
+    debugImplementation(libs.compose.ui.test.manifest)
 }
