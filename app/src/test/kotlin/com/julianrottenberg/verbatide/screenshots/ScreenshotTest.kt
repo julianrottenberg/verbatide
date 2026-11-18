@@ -204,4 +204,16 @@ class ScreenshotTest {
     }
 
     @Test fun diagnosticsLight() = shoot("10-diagnostics", false) { DiagnosticsScreen(it) }
+
+    @Test fun transcriptionDark() = shoot("03-transcription", true) { TranscriptionScreen(it) }
+
+    @Test fun personalizeDark() = shoot("05-personalize", true) { PersonalizeScreen(it) }
+
+    @Test fun privacyDark() = shoot("09-privacy", true) { PrivacyScreen(it) }
+
+    @Test fun diagnosticsDark() = shoot("10-diagnostics", true) { DiagnosticsScreen(it) }
+
+    @Test fun aboutLight() = shoot("11-about", false) { com.julianrottenberg.verbatide.ui.screens.AboutScreen(it) }
+
+    @Test fun tonesDark() = shoot("08-tones", true) { TonesScreen(it) }
 }
