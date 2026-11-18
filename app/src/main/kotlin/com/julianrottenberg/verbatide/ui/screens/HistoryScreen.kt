@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -401,8 +402,15 @@ private fun HistoryDetail(
                 if (diff == null) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 } else {
+                    // Strike-through and highlight are visual only; TalkBack reads
+                    // a spoken version that names each removed and added run.
+                    val spoken = remember(diff) { TextDiff.describe(diff.orEmpty()) }
                     SelectionContainer {
-                        Text(text = diffAnnotated(diff.orEmpty()), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = diffAnnotated(diff.orEmpty()),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.semantics { contentDescription = spoken },
+                        )
                     }
                 }
             }

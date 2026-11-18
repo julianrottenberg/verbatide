@@ -23,6 +23,8 @@ class AudioCapture(
     private val maxBytes: Int,
     private val onLevel: (Float) -> Unit,
     private val onLimit: () -> Unit,
+    /** The microphone stopped delivering audio (device error, route change). */
+    private val onError: (String) -> Unit = {},
 ) {
     sealed interface StartResult {
         data object Started : StartResult
@@ -88,12 +90,30 @@ class AudioCapture(
     ) {
         val buf = ByteArray(bufSize)
         var lastLevelAt = 0L
+        var emptyReads = 0
         while (running) {
             val n = r.read(buf, 0, buf.size)
-            if (n <= 0) {
-                if (n < 0) break
+            if (n < 0) {
+                // ERROR_DEAD_OBJECT / ERROR_INVALID_OPERATION: the device is
+                // gone. Leave the loop *and* tell the service, which otherwise
+                // stays in "recording" with a frozen timer.
+                if (running) {
+                    running = false
+                    onError("The microphone stopped (error $n)")
+                }
+                break
+            }
+            if (n == 0) {
+                // A blocking read should never return 0; don't spin if it does.
+                if (++emptyReads > 50) {
+                    running = false
+                    onError("The microphone stopped delivering audio")
+                    break
+                }
+                Thread.sleep(10)
                 continue
             }
+            emptyReads = 0
             val room = maxBytes - pcm.size()
             val take = minOf(n, room).coerceAtLeast(0)
             synchronized(pcm) { pcm.write(buf, 0, take) }

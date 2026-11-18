@@ -62,4 +62,12 @@ class TextDiffTest {
         assertEquals(listOf(TextDiffPart("new text", TextDiffKind.ADDED)), TextDiff.wordDiff("", "new text"))
         assertEquals(listOf(TextDiffPart("old text", TextDiffKind.REMOVED)), TextDiff.wordDiff("old text", ""))
     }
+
+    @Test fun `describe names removed and added runs for screen readers`() {
+        val parts = TextDiff.wordDiff("um i think their late", "I think they're late.")
+        val spoken = TextDiff.describe(parts)
+        org.junit.Assert.assertTrue(spoken, spoken.contains("Removed:"))
+        org.junit.Assert.assertTrue(spoken, spoken.contains("Added:"))
+        org.junit.Assert.assertEquals("No changes.", TextDiff.describe(TextDiff.wordDiff("same", "same")))
+    }
 }

@@ -537,11 +537,9 @@ private fun fullExport(
 
 /** Every stored key, for an encrypted export. Never written unencrypted. */
 private fun currentSecrets(context: Context): Map<String, String> {
+    // Provider-scoped slots only: the shared legacy slots need an owner stamp
+    // to be readable, which an import may not set.
     val out = LinkedHashMap<String, String>()
-    for (k in listOf(SecurePrefs.KEY_API_KEY, SecurePrefs.KEY_STT_API_KEY, SecurePrefs.KEY_CHAT_API_KEY)) {
-        val v = SecurePrefs.getKey(context, k)
-        if (v.isNotBlank()) out[k] = v
-    }
     for (p in Provider.entries) {
         SecurePrefs.getSttApiKey(context, p).takeIf { it.isNotBlank() }?.let { out[SecurePrefs.sttKeyFor(p)] = it }
         SecurePrefs.getChatApiKey(context, p).takeIf { it.isNotBlank() }?.let { out[SecurePrefs.chatKeyFor(p)] = it }

@@ -2,6 +2,8 @@ package com.julianrottenberg.verbatide.ui.screens
 
 import android.app.Application
 import android.media.MediaPlayer
+import com.julianrottenberg.verbatide.CleanupLevel
+import com.julianrottenberg.verbatide.CleanupGuard
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.HistoryEntry
@@ -150,8 +152,16 @@ internal class HistoryViewModel(
             try {
                 val outcome = withContext(Dispatchers.IO) { RedoCleanup.runAsync(getApplication(), source) }
                 val cleaned = outcome.text
+                val prefs = getApplication<Application>().mainPrefs()
+                val level = CleanupLevel.current(prefs)
+                val guardOn = prefs.getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
+                val verdict = cleaned?.let { CleanupGuard.check(source, it, level, hasTone = false) }
                 if (cleaned.isNullOrBlank()) {
                     _messages.emit("Cleanup failed: ${SecurePrefs.redact(outcome.error ?: "Unknown error")}")
+                } else if (guardOn && verdict is CleanupGuard.Verdict.Reject) {
+                    // Same rule as live dictation: an answer that changed more
+                    // than the level allows is not saved over the entry.
+                    _messages.emit("Kept your words: cleanup changed ${verdict.percent}% (more than ${level.title} allows)")
                 } else {
                     val updated =
                         entry.copy(
@@ -217,61 +227,76 @@ internal class HistoryViewModel(
         }
     }
 
+    /**
+     * Playback is confined to the main thread (viewModelScope) and uses
+     * prepareAsync, so two quick taps can never create two players. Every
+     * start, stop and onCleared bumps [playGeneration]; a player whose
+     * generation is stale is released instead of started.
+     */
+    private var playGeneration = 0
+
     fun togglePlayback(entry: HistoryEntry) {
         if (entry.recording.isBlank()) return
         if (snapshot.value.playingRecordingId == entry.recording) {
             stopPlayback()
             return
         }
+        releasePlayer()
+        val gen = ++playGeneration
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                releasePlayer()
-                val file = RecordingStore.fileFor(getApplication(), entry.recording)
-                if (!file.isFile) {
-                    snapshot.update { it.copy(playingRecordingId = null) }
-                    _messages.emit("Recording not available")
-                    return@withContext
-                }
-                try {
-                    val player = MediaPlayer()
-                    player.setOnCompletionListener { completed ->
-                        if (mediaPlayer === completed) {
-                            mediaPlayer = null
-                            snapshot.update { it.copy(playingRecordingId = null) }
-                        }
-                        completed.release()
-                    }
-                    player.setOnErrorListener { failed, _, _ ->
-                        if (mediaPlayer === failed) {
-                            mediaPlayer = null
-                            snapshot.update { it.copy(playingRecordingId = null) }
-                        }
-                        failed.release()
-                        _messages.tryEmit("Could not play recording")
-                        true
-                    }
-                    player.setDataSource(file.absolutePath)
-                    player.prepare()
-                    mediaPlayer = player
-                    player.start()
+            val file = RecordingStore.fileFor(getApplication(), entry.recording)
+            val exists = withContext(Dispatchers.IO) { file.isFile }
+            if (gen != playGeneration) return@launch
+            if (!exists) {
+                snapshot.update { it.copy(playingRecordingId = null) }
+                _messages.emit("Recording not available")
+                return@launch
+            }
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setOnPreparedListener { prepared ->
+                if (mediaPlayer === prepared && gen == playGeneration) {
+                    prepared.start()
                     snapshot.update { it.copy(playingRecordingId = entry.recording) }
-                } catch (_: Exception) {
-                    releasePlayer()
-                    snapshot.update { it.copy(playingRecordingId = null) }
-                    _messages.emit("Could not play recording")
+                } else {
+                    prepared.release()
                 }
+            }
+            player.setOnCompletionListener { completed ->
+                if (mediaPlayer === completed) {
+                    mediaPlayer = null
+                    snapshot.update { it.copy(playingRecordingId = null) }
+                }
+                completed.release()
+            }
+            player.setOnErrorListener { failed, _, _ ->
+                if (mediaPlayer === failed) {
+                    mediaPlayer = null
+                    snapshot.update { it.copy(playingRecordingId = null) }
+                }
+                failed.release()
+                _messages.tryEmit("Could not play recording")
+                true
+            }
+            try {
+                player.setDataSource(file.absolutePath)
+                player.prepareAsync()
+            } catch (_: Exception) {
+                releasePlayer()
+                snapshot.update { it.copy(playingRecordingId = null) }
+                _messages.emit("Could not play recording")
             }
         }
     }
 
     fun stopPlayback() {
-        viewModelScope.launch(Dispatchers.IO) {
-            releasePlayer()
-            snapshot.update { it.copy(playingRecordingId = null) }
-        }
+        playGeneration++
+        releasePlayer()
+        snapshot.update { it.copy(playingRecordingId = null) }
     }
 
     override fun onCleared() {
+        playGeneration++
         releasePlayer()
         super.onCleared()
     }

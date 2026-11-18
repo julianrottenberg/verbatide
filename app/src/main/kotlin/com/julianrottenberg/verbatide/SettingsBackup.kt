@@ -147,6 +147,9 @@ object SettingsBackup {
     fun isSecretKey(key: String): Boolean =
         key.matches(Regex("^(api_key|stt_api_key|chat_api_key)(_[a-z0-9_]+)?$")) && !key.endsWith("_owner")
 
+    /** Legacy unscoped key slots; never exported, refused on import. */
+    private val SHARED_SLOTS = setOf("api_key", "stt_api_key", "chat_api_key")
+
     // ---------- plan / apply ----------
 
     /** A setting the file would change. Values are display strings, never secrets. */
@@ -341,9 +344,21 @@ object SettingsBackup {
         var dictionaryJson: String? = null
         var dictionaryEntries = 0
         root.optJSONArray("dictionary")?.let { arr ->
-            dictionaryJson = arr.toString()
-            dictionaryEntries = arr.length()
-            changes["dictionary"] = Change("dictionary", null, "$dictionaryEntries entries")
+            // Every element must be a usable entry. A malformed section would
+            // parse to an empty list on apply and silently wipe the user's
+            // dictionary, so it is refused here, before Apply is offered.
+            val valid =
+                (0 until arr.length()).all { i ->
+                    val o = arr.optJSONObject(i)
+                    o != null && o.opt("pattern") is String && o.optString("pattern").isNotBlank()
+                }
+            if (!valid) {
+                rejected += Rejected("dictionary", "contains entries without a word or phrase")
+            } else {
+                dictionaryJson = arr.toString()
+                dictionaryEntries = arr.length()
+                changes["dictionary"] = Change("dictionary", null, "$dictionaryEntries entries")
+            }
         }
 
         root.optJSONObject("secrets")?.let { secretObj ->
@@ -352,6 +367,14 @@ object SettingsBackup {
                 val key = secretKeys.next()
                 if (!isSecretKey(key)) {
                     rejected += Rejected(key, "not a credential slot")
+                    continue
+                }
+                if (key in SHARED_SLOTS) {
+                    // A shared slot is only readable together with an owner
+                    // stamp, which imports may never set (see isSecretKey).
+                    // Storing it would report success for a key no provider
+                    // can use.
+                    rejected += Rejected(key, "key without a provider; add it under Transcription or Cleanup")
                     continue
                 }
                 val v = secretObj.optString(key, "")

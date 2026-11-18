@@ -448,7 +448,9 @@ fun TextFieldDialog(
     validate: (String) -> String? = { null },
     extraButton: (@Composable () -> Unit)? = null,
 ) {
-    var value by rememberSaveable { mutableStateOf(initial) }
+    // A secret is never put in saved instance state: that bundle is written
+    // outside the encrypted key store. After process death the user re-types it.
+    var value by if (secret) remember { mutableStateOf(initial) } else rememberSaveable { mutableStateOf(initial) }
     var reveal by remember { mutableStateOf(false) }
     val error = validate(value)
     AlertDialog(

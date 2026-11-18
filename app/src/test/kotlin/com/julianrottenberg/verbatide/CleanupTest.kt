@@ -11,7 +11,7 @@ class CleanupTest {
         cleaned: String,
         level: CleanupLevel,
         tone: Boolean = false,
-    ) = CleanupGuard.check(raw, cleaned, CleanupGuard.allowedFor(level, tone)) is CleanupGuard.Verdict.Accept
+    ) = CleanupGuard.check(raw, cleaned, level, tone) is CleanupGuard.Verdict.Accept
 
     // --- guard: what must pass ---
 
@@ -73,8 +73,13 @@ class CleanupTest {
         assertTrue(accept(raw, email, CleanupLevel.LIGHT, tone = true))
     }
 
-    @Test fun `empty transcript accepts`() {
-        assertTrue(CleanupGuard.check("", "anything", 0.2) is CleanupGuard.Verdict.Accept)
+    @Test fun `an empty transcript accepts only an empty answer`() {
+        assertTrue(CleanupGuard.check("", "", 0.2) is CleanupGuard.Verdict.Accept)
+        assertFalse(CleanupGuard.check("", "anything", 0.2) is CleanupGuard.Verdict.Accept)
+    }
+
+    @Test fun `number words may become digits`() {
+        assertTrue(accept("call me in five minutes", "Call me in 5 minutes.", CleanupLevel.POLISHED))
     }
 
     @Test fun `tokens fold case, punctuation and curly apostrophes`() {
@@ -136,5 +141,41 @@ class CleanupTest {
         assertEquals("<transcript>\nhi\n</transcript>", PostProcessor.frame("hi"))
         assertEquals("Hi.", PostProcessor.unframe("<transcript>\nHi.\n</transcript>"))
         assertEquals("Hi.", PostProcessor.unframe("  Hi.  "))
+    }
+
+    // --- guard: short dictations, facts, fillers (review findings) ---
+
+    @Test fun `a one-word answer swap is rejected at every level`() {
+        for (level in CleanupLevel.entries) assertFalse(level.name, accept("yes", "No.", level))
+    }
+
+    @Test fun `changing a number is never a respelling`() {
+        assertFalse(accept("meet at 15 o'clock", "Meet at 16 o'clock.", CleanupLevel.LIGHT))
+        assertFalse(accept("call me in 5", "Call me in 6.", CleanupLevel.POLISHED))
+    }
+
+    @Test fun `adding or removing a negation is never a respelling`() {
+        assertFalse(accept("i can make it", "I can't make it.", CleanupLevel.LIGHT))
+        assertFalse(accept("ich komme nicht", "Ich komme.", CleanupLevel.STANDARD))
+    }
+
+    @Test fun `filler-only input accepts only an answer that says nothing`() {
+        assertTrue(accept("um", "Um.", CleanupLevel.LIGHT))
+        assertFalse(accept("um", "The capital of France is Paris.", CleanupLevel.LIGHT))
+        assertFalse(accept("uh", "Sure!", CleanupLevel.POLISHED))
+    }
+
+    @Test fun `exact keeps fillers and light may drop them`() {
+        assertFalse(accept("um so i think so", "So I think so.", CleanupLevel.EXACT))
+        assertTrue(accept("um so i think so", "Um, so I think so.", CleanupLevel.EXACT))
+        assertTrue(accept("um so i think so", "So I think so.", CleanupLevel.LIGHT))
+    }
+
+    @Test fun `respellings are cheap but not free`() {
+        assertEquals(CleanupGuard.SIMILAR_COST, CleanupGuard.substitutionCost("their", "there"), 0.0)
+        assertEquals(1.0, CleanupGuard.substitutionCost("yes", "no"), 0.0)
+        assertEquals(1.0, CleanupGuard.substitutionCost("can", "can't"), 0.0)
+        // Exact allows punctuation only, so even a respelling in a short dictation fails.
+        assertFalse(accept("hello their", "Hello there.", CleanupLevel.EXACT))
     }
 }

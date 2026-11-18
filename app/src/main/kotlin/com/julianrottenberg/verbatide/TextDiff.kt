@@ -105,4 +105,31 @@ object TextDiff {
         }
         return merged.filter { it.text.isNotEmpty() }
     }
+
+    /**
+     * The diff as a sentence for screen readers, e.g. "Removed: um. Added:
+     * they're. Unchanged: the rest." Runs of the same kind are merged so the
+     * announcement follows the text in order.
+     */
+    fun describe(parts: List<TextDiffPart>): String {
+        val runs = ArrayList<Pair<TextDiffKind, StringBuilder>>()
+        for (p in parts) {
+            if (runs.isNotEmpty() && runs.last().first == p.kind) {
+                runs.last().second.append(p.text)
+            } else {
+                runs += p.kind to StringBuilder(p.text)
+            }
+        }
+        if (runs.none { it.first != TextDiffKind.UNCHANGED }) return "No changes."
+        return runs
+            .filter { it.second.isNotBlank() }
+            .joinToString(" ") { (kind, text) ->
+                val t = text.toString().trim()
+                when (kind) {
+                    TextDiffKind.REMOVED -> "Removed: $t."
+                    TextDiffKind.ADDED -> "Added: $t."
+                    TextDiffKind.UNCHANGED -> t
+                }
+            }
+    }
 }

@@ -188,9 +188,13 @@ class TextInjector(
                 node.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
                 setTextAtCaret(node, text)
         if (ok && !keepOnClipboard) {
-            // The paste has completed when performAction returns (it runs on
-            // the target's UI thread). Clear shortly after so the transcript
-            // does not linger in the clipboard.
+            // Clear shortly after so the transcript does not linger in the
+            // clipboard. The delay covers editors that read the clipboard
+            // asynchronously (WebView). Known trade-off: Android 10+ does not
+            // let a background service read the clipboard, so this cannot check
+            // that the clip is still ours; a clip the user copies within these
+            // 600 ms would be cleared too. Users who prefer to keep clips can
+            // turn on "Keep a copy on the clipboard".
             handler.postDelayed({ runCatching { clipboard.clearPrimaryClip() } }, CLEAR_DELAY_MS)
         }
         return ok

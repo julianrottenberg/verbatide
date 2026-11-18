@@ -331,8 +331,17 @@ class WhisperAccessibilityService : AccessibilityService() {
                 onLimit = {
                     handler.post {
                         if (state == State.RECORDING) {
-                            showFeedback("Reached the ${clock(MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND)} limit. Transcribing.", 3000)
-                            stopAndTranscribe()
+                            stopAndTranscribe(
+                                notice = "Reached the ${clock(MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND)} limit",
+                            )
+                        }
+                    }
+                },
+                onError = { reason ->
+                    handler.post {
+                        if (state == State.RECORDING) {
+                            // Transcribe what was captured, and say it may be cut short.
+                            stopAndTranscribe(notice = "$reason; the recording may be incomplete")
                         }
                     }
                 },
@@ -383,13 +392,21 @@ class WhisperAccessibilityService : AccessibilityService() {
         showFeedback("Cancelled", 1500)
     }
 
-    private fun stopAndTranscribe() {
+    /**
+     * Something the user must hear about this dictation beyond the result
+     * (it was cut at the length limit, the mic failed). Shown while working
+     * and again with the result. Main thread only.
+     */
+    private var pendingNotice: String? = null
+
+    private fun stopAndTranscribe(notice: String? = null) {
         handler.removeCallbacks(recordingTicker)
         val c = capture ?: return
         capture = null
         state = State.TRANSCRIBING
         haptic(true)
-        showFeedback("Transcribing…", durationMs = 0, announce = true)
+        pendingNotice = notice
+        showFeedback(if (notice != null) "$notice. Transcribing…" else "Transcribing…", durationMs = 0, announce = true)
         // The field the user dictated into, captured now: the result goes
         // there and nowhere else, even if they switch apps while waiting.
         pendingTarget = injector.captureTarget()
@@ -419,6 +436,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.post {
             if (token != attemptToken) return@post
             pendingTarget = null
+            pendingNotice = null
             state = State.IDLE
             if (message != null) overlay?.showMessage(message, durationMs) else overlay?.hideMessage()
         }
@@ -467,8 +485,18 @@ class WhisperAccessibilityService : AccessibilityService() {
             val t0 = SystemClock.elapsedRealtime()
             val text =
                 synchronized(localLock) {
-                    // The model may have been swapped while we waited.
-                    (localTranscriber ?: local).transcribe(samples, SAMPLE_RATE)
+                    // Resolve the recognizer only now, under the lock that
+                    // release() also takes: the instance captured earlier may
+                    // have been freed by a model switch or by onDestroy while
+                    // we waited, and decoding with it would touch freed native
+                    // memory.
+                    if (token != attemptToken) return
+                    val current = localTranscriber
+                    if (current == null) {
+                        finish(token, "The on-device model was unloaded. Try again.")
+                        return
+                    }
+                    current.transcribe(samples, SAMPLE_RATE)
                 }
             val ms = SystemClock.elapsedRealtime() - t0
             Log.i(TAG, "Local transcription: ${ms}ms, ${samples.size / SAMPLE_RATE}s audio")
@@ -781,7 +809,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                                     cleanupMs = ms,
                                 )
                             val guardOn = prefs().getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
-                            val verdict = CleanupGuard.check(text, out, CleanupGuard.allowedFor(level, tone.isNotBlank()))
+                            val verdict = CleanupGuard.check(text, out, level, hasTone = tone.isNotBlank())
                             if (guardOn && verdict is CleanupGuard.Verdict.Reject) {
                                 LogStore.add(TAG, "Cleanup ${provider.displayName} rejected: changed ${verdict.percent}% of words (allowed ${(verdict.allowed * 100).toInt()}%)")
                                 deliver(
@@ -843,7 +871,8 @@ class WhisperAccessibilityService : AccessibilityService() {
                     TextInjector.Outcome.COPIED -> "You left the field, so it's on the clipboard. Paste it where you want it."
                     TextInjector.Outcome.NO_FIELD -> "No text field was selected. It's on the clipboard."
                 }
-            val full = listOfNotNull(message, outcomeText).joinToString("\n")
+            val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
+            pendingNotice = null
             finish(token, full.ifBlank { "Inserted" }, if (full.isBlank()) 1200 else 5000)
         }
     }

@@ -226,7 +226,7 @@ private fun TryCleanupCard(level: CleanupLevel) {
                                 running = false
                                 if (outcome.text != null) {
                                     result = outcome.text
-                                    val v = CleanupGuard.check(text, outcome.text, CleanupGuard.allowedFor(level, hasTone = false))
+                                    val v = CleanupGuard.check(text, outcome.text, level, hasTone = false)
                                     val pct = (v.changeRatio * 100).toInt()
                                     verdict =
                                         if (v is CleanupGuard.Verdict.Reject) {
