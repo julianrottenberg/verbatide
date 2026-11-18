@@ -3,8 +3,9 @@ package com.julianrottenberg.verbatide
 import android.content.Context
 import android.util.Log
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -27,16 +28,27 @@ object LogStore {
 
     private val buffer = ArrayList<String>(MAX_LINES + 1)
     private var sinceTrim = 0
-    private val stamp = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    // DateTimeFormatter is immutable; the SimpleDateFormat this replaced throws
+    // or emits garbage when the service's worker threads format at the same time
+    // (its internal Calendar is shared mutable state).
+    private val stamp = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US).withZone(ZoneId.systemDefault())
 
     fun file(ctx: Context): File = File(ctx.filesDir, FILE_NAME)
+
+    /** "14:03:09 tag: message". Separated from [add] because [add] needs a Context. */
+    internal fun formatLine(
+        tag: String,
+        msg: String,
+        at: Instant = Instant.now(),
+    ): String = "${stamp.format(at)} $tag: $msg"
 
     /** Appends one line to the in-memory buffer, logcat and the on-disk mirror. */
     fun add(
         tag: String,
         msg: String,
     ) {
-        val line = "${stamp.format(Date())} $tag: $msg"
+        val line = formatLine(tag, msg)
         Log.i(tag, msg)
         synchronized(this) {
             buffer.add(line)
