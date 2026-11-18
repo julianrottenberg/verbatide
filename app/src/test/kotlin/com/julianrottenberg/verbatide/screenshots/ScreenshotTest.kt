@@ -1,6 +1,8 @@
 package com.julianrottenberg.verbatide.screenshots
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -99,6 +101,34 @@ class ScreenshotTest {
     @Test fun tonesLight() = shoot("08-tones", false) { TonesScreen(it) }
 
     @Test fun privacyLight() = shoot("09-privacy", false) { PrivacyScreen(it) }
+
+    /** The overlay bubble in its three states, on a light and a dark backdrop. */
+    @Test fun bubble() {
+        compose.setContent {
+            androidx.compose.foundation.layout.Column {
+                for (bg in listOf(0xFFF6F7F7, 0xFF0D181C)) {
+                    androidx.compose.foundation.layout.Row(
+                        androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(bg)),
+                    ) {
+                        for ((i, mode) in com.julianrottenberg.verbatide.BubbleView.Mode.entries.withIndex()) {
+                            androidx.compose.ui.viewinterop.AndroidView(
+                                factory = { ctx ->
+                                    com.julianrottenberg.verbatide.BubbleView(ctx).apply {
+                                        this.mode = mode
+                                        if (mode == com.julianrottenberg.verbatide.BubbleView.Mode.RECORDING) level = 0.6f + 0.2f * i
+                                    }
+                                },
+                                modifier = androidx.compose.ui.Modifier.size(androidx.compose.ui.unit.Dp(96f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(outDir, "00-bubble.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 
     @Test fun diagnosticsLight() = shoot("10-diagnostics", false) { DiagnosticsScreen(it) }
 }

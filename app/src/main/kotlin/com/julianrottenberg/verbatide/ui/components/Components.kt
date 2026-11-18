@@ -199,10 +199,14 @@ fun SettingsPanel(
 }
 
 @Composable
-private fun RowIcon(icon: ImageVector?) {
+private fun RowIcon(
+    icon: ImageVector?,
+    enabled: Boolean = true,
+) {
     Box(Modifier.width(40.dp), contentAlignment = Alignment.CenterStart) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -213,14 +217,16 @@ private fun RowTexts(
     subtitle: String?,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) titleColor else titleColor.copy(alpha = 0.38f))
         if (!subtitle.isNullOrBlank()) {
+            val sub = MaterialTheme.colorScheme.onSurfaceVariant
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) sub else sub.copy(alpha = 0.6f),
             )
         }
     }
@@ -253,12 +259,13 @@ fun SettingsRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowIcon(icon)
+        RowIcon(icon, enabled)
         RowTexts(
             title,
             subtitle,
-            titleColor = if (enabled) color else color.copy(alpha = 0.38f),
+            titleColor = color,
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))
@@ -297,8 +304,8 @@ fun SwitchRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowIcon(icon)
-        RowTexts(title, subtitle, modifier = Modifier.weight(1f))
+        RowIcon(icon, enabled)
+        RowTexts(title, subtitle, modifier = Modifier.weight(1f), enabled = enabled)
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
@@ -325,7 +332,7 @@ fun RadioRow(
         Box(Modifier.width(40.dp), contentAlignment = Alignment.CenterStart) {
             RadioButton(selected = selected, onClick = null, enabled = enabled)
         }
-        RowTexts(title, subtitle, modifier = Modifier.weight(1f))
+        RowTexts(title, subtitle, modifier = Modifier.weight(1f), enabled = enabled)
     }
 }
 
