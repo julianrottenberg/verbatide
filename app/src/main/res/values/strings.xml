@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Verbatide</string>
-    <string name="app_name_subtitle">Built on Phone Whisper</string>
-    <string name="accessibility_description">Dictation: records audio, transcribes, and inserts text into focused fields.</string>
+    <string name="accessibility_description">Verbatide shows a small dictation button when you type. Tap it, speak, and the transcript is typed into the field you were in. It reads which text field is focused (never its contents, and never password fields) so it can insert your words there.</string>
+    <string name="qs_tile_label">Dictate</string>
 </resources>
