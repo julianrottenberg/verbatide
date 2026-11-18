@@ -42,7 +42,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 ## How it works
 
 1. Focus a text field. The bubble appears next to the edge of the screen; drag it anywhere.
-2. Tap once to record. The bubble shows the elapsed time and warns when 30 seconds remain before the 25 MB upload limit (about 13.6 minutes).
+2. Tap once to record. The bubble shows the elapsed time and warns when 30 seconds remain before the 25 MB recording limit (about 13.6 minutes).
 3. Tap again to stop. The field you dictated into is captured at that moment.
 4. Audio is transcribed on the phone or uploaded to your transcription provider.
 5. Dictionary replacements and voice commands run locally. If cleanup is on, the transcript is sent to your cleanup provider inside `<transcript>` tags and checked against your cleanup level.
@@ -52,7 +52,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 
 The rules come from `TextInjector.kt`:
 
-- **Empty field:** filled directly with `ACTION_SET_TEXT`. The clipboard is not touched.
+- **Empty field:** filled directly with `ACTION_SET_TEXT` when the field supports it. The clipboard is not touched.
 - **Non-empty field:** pasted through the clipboard, or inserted at the caret when the editor only supports set-text. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard".
 - **Field is gone or refuses the text:** the transcript stays on the clipboard and the app tells you to paste it yourself.
 - **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, there is no target, so the text goes to the clipboard like any other missing field.

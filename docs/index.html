@@ -127,7 +127,7 @@
           </li>
           <li class="step">
             <span class="step-num">6</span>
-            <div><strong>Insert</strong><p>An empty field is filled directly. A non-empty field gets a sensitive-flagged paste, cleared about 0.6 s later.</p></div>
+            <div><strong>Insert</strong><p>An empty field is filled directly when it supports set-text. A non-empty field gets a sensitive-flagged paste when the editor supports one, cleared about 0.6 s later.</p></div>
           </li>
         </ol>
       </div>
@@ -200,7 +200,7 @@
               <li>Fails closed: a missing model sends nothing</li>
               <li>One download, then no request to transcribe</li>
             </ul>
-            <div class="model-table" aria-label="On-device models">
+            <div class="model-table" role="group" aria-label="On-device models">
               <div class="model-head">Model <span>Download</span></div>
               <div class="model-row"><span class="model-name">Parakeet 110M</span><span class="model-note">100 MB · recommended</span></div>
               <div class="model-row"><span class="model-name">Moonshine Tiny</span><span class="model-note">103 MB · fastest</span></div>

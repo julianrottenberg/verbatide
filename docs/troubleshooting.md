@@ -9,13 +9,11 @@ Android 13 and later block accessibility services for apps installed from a brow
 3. Tap **⋮** in the top-right corner and choose **Allow restricted settings**, then confirm.
 4. Go back and switch Verbatide on.
 
-The app's Home screen shows the same steps under **Switch greyed out?**, with an **Open app info** button.
-
-If the menu entry is missing, the app was probably installed by a managed profile or device policy that forbids it. In that case the accessibility service cannot be enabled at all.
+The app's Home screen shows the same steps under **Switch greyed out?**, with an **Open app info** button. If the ⋮ menu has no such entry, a device policy may be preventing it.
 
 ## The microphone permission cannot be granted
 
-If you denied the permission twice, Android stops showing the dialog. On the Home screen the **Allow** button changes to **Open app info** and the text says Android won't ask again.
+If you denied the permission and Android no longer shows the dialog, the Home screen's **Allow** button changes to **Open app info** and the text says Android won't ask again.
 
 Go to **App info › Permissions › Microphone** and choose **Allow**, then return to Verbatide. Without this permission, tapping the bubble shows "Microphone access is off. Open Verbatide to allow it."
 
@@ -26,7 +24,7 @@ The bubble is shown only when it has something to do. Check these in order:
 1. **Is a text field focused?** The bubble appears when the focused node is editable and not a password field. A screen with no input, or a label that only looks like one, shows nothing.
 2. **Is it a password field?** By design, password fields never show the bubble and nothing is pasted into them. If you start from the tile or accessibility button while one has focus, there is no target, so the result goes to the clipboard instead. Paste it somewhere else, or focus a normal field and dictate again.
 3. **Does the app expose a focused input node?** Some games, canvases, remote-desktop clients and custom-drawn editors do not. Nothing can be inserted there.
-4. **Is the dictation service on?** Check **Settings › Accessibility** or the Home screen checklist. If the service is off, there is no bubble.
+4. **Is the dictation service on?** Check system **Settings › Accessibility**, or the Home screen checklist. If the service is off, there is no bubble.
 5. **Is the bubble off-screen?** It docks to the left or right edge at the height you dragged it to. Rotating or folding the phone re-places it inside the new bounds. If it is still lost, restart the accessibility service; its position is stored per side and per mille of screen height.
 
 **Alternatives that do not need the bubble:**
