@@ -565,7 +565,10 @@ object ProviderConfig {
 
     fun isLoopbackHttp(url: String): Boolean = try {
         val u = java.net.URL(url)
-        u.protocol == "http" && (u.host == "localhost" || u.host == "127.0.0.1" || u.host == "::1")
+        // Matches network_security_config.xml, which permits cleartext only
+        // for these two names. (java.net.URL reports an IPv6 literal as
+        // "[::1]", so "::1" never matched here anyway.)
+        u.protocol == "http" && (u.host == "localhost" || u.host == "127.0.0.1")
     } catch (_: Exception) { false }
 
     private fun normalizeUrl(raw: String): String = raw.trim().trimEnd('/')

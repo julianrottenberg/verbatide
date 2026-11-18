@@ -1,26 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Nothing Verbatide writes is worth backing up off the device: transcripts,
-  retained dictation audio and the diagnostic log are all sensitive, and the API
-  keys live in files that cannot be decrypted after a restore anyway.
+  Nothing Verbatide stores should leave the phone through Android backup or
+  device-to-device transfer: transcripts, retained audio and the diagnostic
+  log are sensitive; API keys are bound to this phone's keystore and could not
+  be decrypted elsewhere; on-device models are hundreds of MB and can be
+  downloaded again. Settings move between phones through Privacy & data ›
+  Export, which the user controls.
 
-  `allowBackup="false"` covers most paths, but Android 12+ device-to-device
-  transfer does not always honour it, so both domains are excluded explicitly.
-  The file domain is rooted at filesDir(), so paths are relative to it.
+  `allowBackup="false"` disables cloud backup, but on Android 12+ it does not
+  stop device-to-device transfer, so every domain is excluded explicitly. Whole
+  domains rather than file names, so a file added later is covered too.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="phonewhisper.xml" />
-        <exclude domain="sharedpref" path="phonewhisper_secure.xml" />
-        <exclude domain="file" path="recordings/" />
-        <exclude domain="file" path="transcription_history.json" />
-        <exclude domain="file" path="verbatide.log" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="phonewhisper.xml" />
-        <exclude domain="sharedpref" path="phonewhisper_secure.xml" />
-        <exclude domain="file" path="recordings/" />
-        <exclude domain="file" path="transcription_history.json" />
-        <exclude domain="file" path="verbatide.log" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>
