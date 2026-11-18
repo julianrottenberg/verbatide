@@ -2,28 +2,17 @@ package com.julianrottenberg.verbatide
 
 import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
-import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewConfiguration
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.TextView
 import okhttp3.Call
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /**
  * Dictation service: the floating bubble, recording, transcription, cleanup
@@ -39,15 +28,11 @@ class WhisperAccessibilityService : AccessibilityService() {
             private set
         private const val TAG = "Verbatide"
         private const val SAMPLE_RATE = AudioCapture.SAMPLE_RATE
-        private const val MARGIN_DP = 8
-        private const val FEEDBACK_GAP_DP = 4
 
         // Settings keys owned by the service.
         const val KEY_LOCAL_CLOUD_FALLBACK = "local_cloud_fallback"
         const val KEY_KEEP_CLIPBOARD = "keep_clipboard_copy"
         const val KEY_HAPTICS = "bubble_haptics"
-        private const val KEY_BUBBLE_SIDE = "bubble_side_end"
-        private const val KEY_BUBBLE_Y = "bubble_y_permille"
 
         /** Longest recording: what fits the 25 MB upload cap (~13.6 minutes). */
         const val MAX_PCM_BYTES = TranscriberClient.MAX_WAV_BYTES - 44
@@ -84,7 +69,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         set(value) {
             field = value
             handler.post {
-                bubble?.mode =
+                overlay?.mode =
                     when (value) {
                         State.IDLE -> BubbleView.Mode.IDLE
                         State.RECORDING -> BubbleView.Mode.RECORDING
@@ -97,10 +82,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var injector: TextInjector
 
-    private var bubble: BubbleView? = null
-    private var feedbackView: TextView? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
-    private var feedbackParams: WindowManager.LayoutParams? = null
+    private var overlay: BubbleOverlay? = null
 
     @Volatile private var capture: AudioCapture? = null
     private var recordingStartedAt = 0L
@@ -138,20 +120,6 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Serializes model loads so a dictation waits for a load already running. */
     private val initLock = Any()
 
-    private val dp get() = resources.displayMetrics.density
-    private val screenW get() = resources.displayMetrics.widthPixels
-    private val screenH get() = resources.displayMetrics.heightPixels
-
-    private val hideFeedback =
-        Runnable {
-            feedbackView
-                ?.animate()
-                ?.alpha(0f)
-                ?.setDuration(180)
-                ?.withEndAction { feedbackView?.visibility = View.GONE }
-                ?.start()
-        }
-
     private val recordingTicker =
         object : Runnable {
             override fun run() {
@@ -181,7 +149,14 @@ class WhisperAccessibilityService : AccessibilityService() {
         injector = TextInjector(this)
         PostProcessor.migrateLegacyDefaultPrompt(this)
         LogStore.attach(this)
-        showOverlay()
+        overlay =
+            BubbleOverlay(
+                service = this,
+                prefs = prefs(),
+                onTap = ::onTap,
+                onDiscard = ::discardRecording,
+                canDiscard = { state == State.RECORDING },
+            ).also { it.attach() }
         updateBubbleVisibility()
         // The accessibility button / shortcut toggles dictation without the
         // bubble: an entry point for TalkBack, Switch Access and one-handed use.
@@ -228,13 +203,8 @@ class WhisperAccessibilityService : AccessibilityService() {
      * moved). Otherwise it is hidden so it never floats over unrelated apps.
      */
     private fun updateBubbleVisibility() {
-        val view = bubble ?: return
-        val visible = state != State.IDLE || hasFocusedTextField()
-        val newVis = if (visible) View.VISIBLE else View.GONE
-        if (view.visibility != newVis) {
-            view.visibility = newVis
-            if (!visible) feedbackView?.visibility = View.GONE
-        }
+        val o = overlay ?: return
+        o.visible = state != State.IDLE || hasFocusedTextField()
     }
 
     private fun hasFocusedTextField(): Boolean {
@@ -262,7 +232,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         // Rotation or a fold changes the screen size: put the bubble back on
         // its side at the same relative height, inside the new bounds.
-        handler.post { placeBubbleFromPrefs() }
+        handler.post { overlay?.onScreenChanged() }
     }
 
     override fun onDestroy() {
@@ -281,7 +251,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         falJob = null
         cleanupCall?.cancel()
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
-        removeOverlay()
+        overlay?.detach()
+        overlay = null
         synchronized(localLock) {
             localTranscriber?.release()
             localTranscriber = null
@@ -315,216 +286,17 @@ class WhisperAccessibilityService : AccessibilityService() {
         thread(name = "verbatide-model") { initLocalModel() }
     }
 
-    // --- Overlay ---
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun showOverlay() {
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val size = (BubbleView.VIEW_DP * dp).toInt()
-        val view =
-            BubbleView(this).apply {
-                setOnClickListener { onTap() }
-                onDiscard = { discardRecording() }
-            }
-        val params =
-            WindowManager
-                .LayoutParams(
-                    size,
-                    size,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                    PixelFormat.TRANSLUCENT,
-                ).apply { gravity = Gravity.TOP or Gravity.START }
-
-        var startX = 0
-        var startY = 0
-        var touchX = 0f
-        var touchY = 0f
-        var dragging = false
-        var longPressed = false
-        val slop = ViewConfiguration.get(this).scaledTouchSlop
-        val longPress =
-            Runnable {
-                if (state == State.RECORDING && !dragging) {
-                    longPressed = true
-                    discardRecording()
-                }
-            }
-
-        view.setOnTouchListener { v, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    touchX = ev.rawX
-                    touchY = ev.rawY
-                    dragging = false
-                    longPressed = false
-                    handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
-                    true
-                }
-
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.rawX - touchX
-                    val dy = ev.rawY - touchY
-                    if (!dragging && abs(dx) + abs(dy) > slop) {
-                        dragging = true
-                        handler.removeCallbacks(longPress)
-                    }
-                    if (dragging) {
-                        params.x = (startX + dx).toInt()
-                        params.y = clampY((startY + dy).toInt())
-                        wm.updateViewLayout(v, params)
-                        positionFeedback()
-                    }
-                    true
-                }
-
-                MotionEvent.ACTION_UP -> {
-                    handler.removeCallbacks(longPress)
-                    when {
-                        longPressed -> Unit
-                        dragging -> snapToSide()
-                        // Route taps through performClick so the click and the
-                        // accessibility click share one code path.
-                        else -> v.performClick()
-                    }
-                    true
-                }
-
-                MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPress)
-                    if (dragging) snapToSide()
-                    true
-                }
-
-                else -> false
-            }
-        }
-
-        val feedback =
-            TextView(this).apply {
-                textSize = 14f
-                setTextColor(0xFFFFFFFF.toInt())
-                maxWidth = (screenW * 0.7f).toInt()
-                setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
-                background =
-                    GradientDrawable().apply {
-                        cornerRadius = 18 * dp
-                        setColor(0xF21B2430.toInt())
-                    }
-                alpha = 0f
-                visibility = View.GONE
-            }
-        val fParams =
-            WindowManager
-                .LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.TRANSLUCENT,
-                ).apply { gravity = Gravity.TOP or Gravity.START }
-
-        bubble = view
-        bubbleParams = params
-        feedbackView = feedback
-        feedbackParams = fParams
-        placeBubbleFromPrefs(apply = false)
-        wm.addView(view, params)
-        wm.addView(feedback, fParams)
-        positionFeedback()
-    }
-
-    private fun bubbleSize() = (BubbleView.VIEW_DP * dp).toInt()
-
-    private fun clampY(y: Int): Int {
-        val margin = (MARGIN_DP * dp).toInt()
-        return y.coerceIn(margin, (screenH - bubbleSize() - margin).coerceAtLeast(margin))
-    }
-
-    private fun placeBubbleFromPrefs(apply: Boolean = true) {
-        val params = bubbleParams ?: return
-        val endSide = prefs().getBoolean(KEY_BUBBLE_SIDE, true)
-        val permille = prefs().getInt(KEY_BUBBLE_Y, 500)
-        val margin = (MARGIN_DP * dp).toInt()
-        params.x = if (endSide) screenW - bubbleSize() - margin else margin
-        params.y = clampY((screenH * permille / 1000) - bubbleSize() / 2)
-        if (apply) {
-            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(bubble, params) }
-            positionFeedback()
-        }
-    }
-
-    private fun snapToSide() {
-        val params = bubbleParams ?: return
-        val endSide = params.x + bubbleSize() / 2 > screenW / 2
-        val permille = ((params.y + bubbleSize() / 2) * 1000 / screenH.coerceAtLeast(1)).coerceIn(0, 1000)
-        prefs().edit().putBoolean(KEY_BUBBLE_SIDE, endSide).putInt(KEY_BUBBLE_Y, permille).apply()
-        placeBubbleFromPrefs()
-    }
-
-    private fun removeOverlay() {
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        bubble?.let { runCatching { wm.removeView(it) } }
-        feedbackView?.let { runCatching { wm.removeView(it) } }
-        bubble = null
-        feedbackView = null
-        bubbleParams = null
-        feedbackParams = null
-    }
-
-    /** Places the feedback pill beside the bubble, on the screen-center side. */
-    private fun positionFeedback() {
-        val view = feedbackView ?: return
-        val b = bubbleParams ?: return
-        val f = feedbackParams ?: return
-        val gap = (FEEDBACK_GAP_DP * dp).toInt()
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec((screenW * 0.7f).toInt(), View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-        )
-        val w = view.measuredWidth
-        val h = view.measuredHeight
-        val onEnd = b.x + bubbleSize() / 2 > screenW / 2
-        f.x = if (onEnd) (b.x - w - gap).coerceAtLeast(gap) else (b.x + bubbleSize() + gap).coerceAtMost(screenW - w - gap)
-        f.y = (b.y + bubbleSize() / 2 - h / 2).coerceIn(gap, (screenH - h - gap).coerceAtLeast(gap))
-        if (view.isAttachedToWindow) {
-            runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).updateViewLayout(view, f) }
-        }
-    }
-
-    /**
-     * Shows a message beside the bubble. [durationMs] 0 keeps it until the next
-     * message. [announce] makes TalkBack read it (results and errors); the
-     * per-second recording timer is not announced.
-     */
+    /** Posts to the main thread: callers include worker threads. */
     private fun showFeedback(
         text: String,
         durationMs: Long = 2500,
         announce: Boolean = true,
     ) {
-        handler.post {
-            val view = feedbackView ?: return@post
-            view.accessibilityLiveRegion =
-                if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
-            val wasVisible = view.visibility == View.VISIBLE && view.alpha > 0.9f
-            view.text = text
-            positionFeedback()
-            handler.removeCallbacks(hideFeedback)
-            if (!wasVisible) {
-                view.animate().cancel()
-                view.visibility = View.VISIBLE
-                view.alpha = 0f
-                view.animate().alpha(1f).setDuration(120).start()
-            }
-            if (durationMs > 0) handler.postDelayed(hideFeedback, durationMs)
-        }
+        handler.post { overlay?.showMessage(text, durationMs, announce) }
     }
 
     private fun haptic(confirm: Boolean) {
-        if (!prefs().getBoolean(KEY_HAPTICS, true)) return
-        bubble?.performHapticFeedback(if (confirm) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
+        handler.post { overlay?.haptic(confirm) }
     }
 
     // --- State machine ---
@@ -555,7 +327,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         val c =
             AudioCapture(
                 maxBytes = MAX_PCM_BYTES,
-                onLevel = { lvl -> handler.post { if (state == State.RECORDING) bubble?.level = lvl } },
+                onLevel = { lvl -> handler.post { if (state == State.RECORDING) overlay?.setLevel(lvl) } },
                 onLimit = {
                     handler.post {
                         if (state == State.RECORDING) {
@@ -648,7 +420,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             if (token != attemptToken) return@post
             pendingTarget = null
             state = State.IDLE
-            if (message != null) showFeedback(message, durationMs) else hideFeedback.run()
+            if (message != null) overlay?.showMessage(message, durationMs) else overlay?.hideMessage()
         }
     }
 
@@ -801,47 +573,48 @@ class WhisperAccessibilityService : AccessibilityService() {
                 val ms = SystemClock.elapsedRealtime() - startedAt
                 handler.removeCallbacks(timeout)
                 if (token != attemptToken) return@cb
-                val blank = text.isNullOrBlank()
-                if (!blank && error == null) {
-                    ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.STT)
-                    ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.STT)
-                    LogStore.add(
-                        TAG,
-                        "STT ${provider.displayName} OK in ${ms}ms, ${text.orEmpty().length} chars${language?.let { ", lang=$it" } ?: ""}",
-                    )
-                    // Prefer the pinned language; else the detected one, so
-                    // cleanup knows what NOT to translate.
-                    val pinned = prefs().getString("stt_language", "auto") ?: "auto"
-                    val hint = if (pinned != "auto") langName(pinned) else language
-                    thread(name = "verbatide-result") {
-                        handleTranscriptionResult(
-                            rawText = text,
-                            languageHint = hint,
-                            provider = provider.name.lowercase(),
-                            model = model,
-                            fallbackDepth = index,
-                            sttMs = ms,
-                            token = token,
-                            note = if (fromLocalFallback) "On-device not ready: used ${provider.displayName}" else null,
+                when (val step = FallbackPolicy.afterAttempt(text, error, index, usable.size)) {
+                    FallbackPolicy.Step.Accept -> {
+                        ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.STT)
+                        ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.STT)
+                        LogStore.add(
+                            TAG,
+                            "STT ${provider.displayName} OK in ${ms}ms, ${text.orEmpty().length} chars${language?.let { ", lang=$it" } ?: ""}",
                         )
+                        // Prefer the pinned language; else the detected one, so
+                        // cleanup knows what NOT to translate.
+                        val pinned = prefs().getString("stt_language", "auto") ?: "auto"
+                        val hint = if (pinned != "auto") langName(pinned) else language
+                        thread(name = "verbatide-result") {
+                            handleTranscriptionResult(
+                                rawText = text,
+                                languageHint = hint,
+                                provider = provider.name.lowercase(),
+                                model = model,
+                                fallbackDepth = index,
+                                sttMs = ms,
+                                token = token,
+                                note = if (fromLocalFallback) "On-device not ready: used ${provider.displayName}" else null,
+                            )
+                        }
                     }
-                } else if (blank && error == null && retryNextOnEmpty(provider, usable, index)) {
-                    LogStore.add(TAG, "STT ${provider.displayName} returned nothing in ${ms}ms — trying ${usable[index + 1].displayName}")
-                    attemptStt(wav, usable, index + 1, sttLanguage, token, fromLocalFallback)
-                } else if (switchToBackup(provider, ProviderConfig.Purpose.STT, error, usable, index)) {
-                    LogStore.add(TAG, "STT ${provider.displayName} gave up in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
-                    attemptStt(wav, usable, index + 1, sttLanguage, token, fromLocalFallback)
-                } else {
-                    LogStore.add(TAG, "STT ${provider.displayName} failed in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
-                    // Failed dictations still get an entry when the audio was
-                    // kept, so the user can retry the recording from history.
-                    if (pendingRecordingId != null) {
-                        record(
-                            entry("", provider.name.lowercase(), model, null, index, ms)
-                                .copy(failure = SecurePrefs.redact(error ?: "empty transcript").take(200)),
-                        )
+                    is FallbackPolicy.Step.TryNext -> {
+                        moveOn(provider, ProviderConfig.Purpose.STT, usable[index + 1], step, error, ms)
+                        attemptStt(wav, usable, index + 1, sttLanguage, token, fromLocalFallback)
                     }
-                    finish(token, if (blank && error == null) "No speech detected" else "Transcription failed: ${SecurePrefs.redact(error).take(120)}", 5000)
+                    is FallbackPolicy.Step.Fail -> {
+                        if (step.parkThisProvider) ProviderHealth.block(prefs(), provider, ProviderConfig.Purpose.STT, error ?: "unusable")
+                        LogStore.add(TAG, "STT ${provider.displayName} failed in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
+                        // Failed dictations still get an entry when the audio was
+                        // kept, so the user can retry the recording from history.
+                        if (pendingRecordingId != null) {
+                            record(
+                                entry("", provider.name.lowercase(), model, null, index, ms)
+                                    .copy(failure = SecurePrefs.redact(error ?: "empty transcript").take(200)),
+                            )
+                        }
+                        finish(token, if (error == null) "No speech detected" else "Transcription failed: ${SecurePrefs.redact(error).take(120)}", 5000)
+                    }
                 }
             }
         }
@@ -864,44 +637,22 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Marks [provider] unusable and announces the switch when the failure is one
-     * a backup can actually fix (quota or key). True when the caller should
-     * retry with the next provider instead of surfacing the error.
-     */
-    private fun switchToBackup(
+    /** Parks [provider] if the policy says so, logs and announces the hand-over to [next]. */
+    private fun moveOn(
         provider: Provider,
         purpose: ProviderConfig.Purpose,
+        next: Provider,
+        step: FallbackPolicy.Step.TryNext,
         error: String?,
-        candidates: List<Provider>,
-        index: Int,
-    ): Boolean {
-        val failure = ProviderHealth.classify(error)
-        if (failure == ProviderHealth.Failure.OTHER) return false
-        // Block on quota/auth even at the end of the chain: a dry account with
-        // nothing to fall back to would otherwise burn a doomed request per
-        // dictation and keep showing as usable.
-        ProviderHealth.block(prefs(), provider, purpose, error ?: failure.name.lowercase())
-        val next = candidates.getOrNull(index + 1) ?: return false
-        Log.w(TAG, "${provider.displayName} unusable (${SecurePrefs.redact(error)}) — switching to ${next.displayName}")
-        LogStore.add(TAG, "Switch: ${provider.displayName} → ${next.displayName} (${failure.name.lowercase()})")
-        showFeedback("${provider.displayName} unavailable. Trying ${next.displayName}…", 0)
-        return true
-    }
-
-    /**
-     * Retries the next chain entry when a provider answered with nothing.
-     * Never parks the provider: silence looks the same as a dropped request.
-     */
-    private fun retryNextOnEmpty(
-        provider: Provider,
-        candidates: List<Provider>,
-        index: Int,
-    ): Boolean {
-        val next = candidates.getOrNull(index + 1) ?: return false
-        LogStore.add(TAG, "Switch: ${provider.displayName} → ${next.displayName} (empty result)")
-        showFeedback("${provider.displayName} returned nothing. Trying ${next.displayName}…", 0)
-        return true
+        ms: Long,
+    ) {
+        if (step.parkThisProvider) ProviderHealth.block(prefs(), provider, purpose, error ?: step.reason)
+        LogStore.add(
+            TAG,
+            "Switch: ${provider.displayName} → ${next.displayName} (${step.reason}) after ${ms}ms: ${SecurePrefs.redact(error ?: "empty result")}",
+        )
+        val why = if (step.parkThisProvider) "unavailable" else "returned nothing"
+        showFeedback("${provider.displayName} $why. Trying ${next.displayName}…", 0)
     }
 
     /** Runs on a worker thread. Applies dictionary, voice commands, then cleanup. */
@@ -1011,51 +762,60 @@ class WhisperAccessibilityService : AccessibilityService() {
                     if (token != attemptToken) return@cb
                     val cleaned = result.text
                     val ms = SystemClock.elapsedRealtime() - startedAt
-                    if (!cleaned.isNullOrBlank()) {
-                        ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.CHAT)
-                        ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.CHAT)
-                        val cleanedEntry =
-                            stt.copy(
-                                text = cleaned,
-                                // Keep the pre-cleanup text so history can show
-                                // the difference and re-run cleanup without STT.
-                                rawText = stt.text,
-                                cleaned = true,
-                                cleanupProvider = provider.name.lowercase(),
-                                cleanupModel = model,
-                                reasoning =
-                                    if (reasoning == PostProcessor.Reasoning.DEFAULT || reasoning == PostProcessor.Reasoning.AUTO) "" else reasoning.key,
-                                cleanupMs = ms,
-                            )
-                        val guardOn = prefs().getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
-                        val verdict = CleanupGuard.check(text, cleaned, CleanupGuard.allowedFor(level, tone.isNotBlank()))
-                        if (guardOn && verdict is CleanupGuard.Verdict.Reject) {
-                            LogStore.add(TAG, "Cleanup ${provider.displayName} rejected: changed ${verdict.percent}% of words (allowed ${(verdict.allowed * 100).toInt()}%)")
+                    when (val step = FallbackPolicy.afterAttempt(cleaned, result.error, index, usable.size)) {
+                        FallbackPolicy.Step.Accept -> {
+                            val out = cleaned.orEmpty()
+                            ProviderHealth.clear(prefs(), provider, ProviderConfig.Purpose.CHAT)
+                            ProviderHealth.markOk(prefs(), provider, ProviderConfig.Purpose.CHAT)
+                            val cleanedEntry =
+                                stt.copy(
+                                    text = out,
+                                    // Keep the pre-cleanup text so history can show
+                                    // the difference and re-run cleanup without STT.
+                                    rawText = stt.text,
+                                    cleaned = true,
+                                    cleanupProvider = provider.name.lowercase(),
+                                    cleanupModel = model,
+                                    reasoning =
+                                        if (reasoning == PostProcessor.Reasoning.DEFAULT || reasoning == PostProcessor.Reasoning.AUTO) "" else reasoning.key,
+                                    cleanupMs = ms,
+                                )
+                            val guardOn = prefs().getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
+                            val verdict = CleanupGuard.check(text, out, CleanupGuard.allowedFor(level, tone.isNotBlank()))
+                            if (guardOn && verdict is CleanupGuard.Verdict.Reject) {
+                                LogStore.add(TAG, "Cleanup ${provider.displayName} rejected: changed ${verdict.percent}% of words (allowed ${(verdict.allowed * 100).toInt()}%)")
+                                deliver(
+                                    token,
+                                    text,
+                                    cleanedEntry.copy(
+                                        text = text,
+                                        cleaned = false,
+                                        failure = "cleanup changed ${verdict.percent}% of words; kept your words",
+                                    ),
+                                    "Kept your words: cleanup changed too much",
+                                )
+                            } else {
+                                LogStore.add(TAG, "Cleanup ${provider.displayName} OK in ${ms}ms, ${out.length} chars, ${(verdict.changeRatio * 100).toInt()}% changed")
+                                deliver(token, out, cleanedEntry, null)
+                            }
+                        }
+                        is FallbackPolicy.Step.TryNext -> {
+                            moveOn(provider, ProviderConfig.Purpose.CHAT, usable[index + 1], step, result.error, ms)
+                            attemptCleanup(text, prompt, usable, index + 1, stt, token)
+                        }
+                        is FallbackPolicy.Step.Fail -> {
+                            if (step.parkThisProvider) {
+                                ProviderHealth.block(prefs(), provider, ProviderConfig.Purpose.CHAT, result.error ?: "unusable")
+                            }
+                            val reason = SecurePrefs.redact(result.error).take(90).ifBlank { null }
+                            LogStore.add(TAG, "Cleanup ${provider.displayName} failed: ${SecurePrefs.redact(result.error)}")
                             deliver(
                                 token,
                                 text,
-                                cleanedEntry.copy(
-                                    text = text,
-                                    cleaned = false,
-                                    failure = "cleanup changed ${verdict.percent}% of words; kept your words",
-                                ),
-                                "Kept your words: cleanup changed too much",
+                                stt.copy(failure = SecurePrefs.redact(result.error ?: "cleanup failed").take(200)),
+                                if (reason != null) "Cleanup failed ($reason). Inserted as spoken." else "Cleanup failed. Inserted as spoken.",
                             )
-                        } else {
-                            LogStore.add(TAG, "Cleanup ${provider.displayName} OK in ${ms}ms, ${cleaned.length} chars, ${(verdict.changeRatio * 100).toInt()}% changed")
-                            deliver(token, cleaned, cleanedEntry, null)
                         }
-                    } else if (switchToBackup(provider, ProviderConfig.Purpose.CHAT, result.error, usable, index)) {
-                        attemptCleanup(text, prompt, usable, index + 1, stt, token)
-                    } else {
-                        val reason = SecurePrefs.redact(result.error).take(90).ifBlank { null }
-                        LogStore.add(TAG, "Cleanup ${provider.displayName} failed: ${SecurePrefs.redact(result.error)}")
-                        deliver(
-                            token,
-                            text,
-                            stt.copy(failure = SecurePrefs.redact(result.error ?: "cleanup failed").take(200)),
-                            if (reason != null) "Cleanup failed ($reason). Inserted as spoken." else "Cleanup failed. Inserted as spoken.",
-                        )
                     }
                 }
             }

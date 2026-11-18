@@ -1,0 +1,300 @@
+package com.julianrottenberg.verbatide
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.SharedPreferences
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.TextView
+import kotlin.math.abs
+
+/**
+ * The two overlay windows the dictation service draws: the [BubbleView]
+ * button and the message pill beside it. Owns dragging, snapping to a screen
+ * edge, the remembered position, rotation, haptics and announcements. All
+ * methods run on the main thread.
+ *
+ * Taps go through [View.performClick], so a finger tap and a TalkBack
+ * double-tap reach [onTap] through the same path. A long press while
+ * [canDiscard] is true calls [onDiscard].
+ */
+class BubbleOverlay(
+    private val service: AccessibilityService,
+    private val prefs: SharedPreferences,
+    private val onTap: () -> Unit,
+    private val onDiscard: () -> Unit,
+    private val canDiscard: () -> Boolean,
+) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val wm get() = service.getSystemService(AccessibilityService.WINDOW_SERVICE) as WindowManager
+    private val dp get() = service.resources.displayMetrics.density
+    private val screenW get() = service.resources.displayMetrics.widthPixels
+    private val screenH get() = service.resources.displayMetrics.heightPixels
+
+    private var bubble: BubbleView? = null
+    private var message: TextView? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var messageParams: WindowManager.LayoutParams? = null
+
+    private val hideMessageRunnable =
+        Runnable {
+            message
+                ?.animate()
+                ?.alpha(0f)
+                ?.setDuration(180)
+                ?.withEndAction { message?.visibility = View.GONE }
+                ?.start()
+        }
+
+    var mode: BubbleView.Mode
+        get() = bubble?.mode ?: BubbleView.Mode.IDLE
+        set(value) {
+            bubble?.mode = value
+        }
+
+    /** Live input level 0..1 while recording. */
+    fun setLevel(level: Float) {
+        bubble?.level = level
+    }
+
+    var visible: Boolean
+        get() = bubble?.visibility == View.VISIBLE
+        set(value) {
+            val view = bubble ?: return
+            val vis = if (value) View.VISIBLE else View.GONE
+            if (view.visibility == vis) return
+            view.visibility = vis
+            if (!value) message?.visibility = View.GONE
+        }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun attach() {
+        val size = bubbleSize()
+        val view =
+            BubbleView(service).apply {
+                setOnClickListener { onTap() }
+                onDiscard = { this@BubbleOverlay.onDiscard() }
+            }
+        val params =
+            WindowManager
+                .LayoutParams(
+                    size,
+                    size,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT,
+                ).apply { gravity = Gravity.TOP or Gravity.START }
+        view.setOnTouchListener(DragHandler(params))
+
+        val pill =
+            TextView(service).apply {
+                textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt())
+                maxWidth = (screenW * 0.7f).toInt()
+                setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+                background =
+                    GradientDrawable().apply {
+                        cornerRadius = 18 * dp
+                        setColor(0xF21B2430.toInt())
+                    }
+                alpha = 0f
+                visibility = View.GONE
+            }
+        val pillParams =
+            WindowManager
+                .LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT,
+                ).apply { gravity = Gravity.TOP or Gravity.START }
+
+        bubble = view
+        bubbleParams = params
+        message = pill
+        messageParams = pillParams
+        placeFromPrefs(apply = false)
+        wm.addView(view, params)
+        wm.addView(pill, pillParams)
+        positionMessage()
+    }
+
+    fun detach() {
+        handler.removeCallbacksAndMessages(null)
+        bubble?.let { runCatching { wm.removeView(it) } }
+        message?.let { runCatching { wm.removeView(it) } }
+        bubble = null
+        message = null
+        bubbleParams = null
+        messageParams = null
+    }
+
+    /** Rotation or a fold: same side, same relative height, inside the new bounds. */
+    fun onScreenChanged() {
+        message?.maxWidth = (screenW * 0.7f).toInt()
+        placeFromPrefs()
+    }
+
+    /**
+     * Shows [text] beside the bubble. [durationMs] 0 keeps it until the next
+     * message. [announce] makes TalkBack read it (results and errors); the
+     * per-second recording timer is not announced.
+     */
+    fun showMessage(
+        text: String,
+        durationMs: Long = 2500,
+        announce: Boolean = true,
+    ) {
+        val view = message ?: return
+        view.accessibilityLiveRegion =
+            if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
+        val wasVisible = view.visibility == View.VISIBLE && view.alpha > 0.9f
+        view.text = text
+        positionMessage()
+        handler.removeCallbacks(hideMessageRunnable)
+        if (!wasVisible) {
+            view.animate().cancel()
+            view.visibility = View.VISIBLE
+            view.alpha = 0f
+            view.animate().alpha(1f).setDuration(120).start()
+        }
+        if (durationMs > 0) handler.postDelayed(hideMessageRunnable, durationMs)
+    }
+
+    fun hideMessage() = hideMessageRunnable.run()
+
+    fun haptic(confirm: Boolean) {
+        if (!prefs.getBoolean(WhisperAccessibilityService.KEY_HAPTICS, true)) return
+        bubble?.performHapticFeedback(if (confirm) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
+    }
+
+    private fun bubbleSize() = (BubbleView.VIEW_DP * dp).toInt()
+
+    private fun clampY(y: Int): Int {
+        val margin = (MARGIN_DP * dp).toInt()
+        return y.coerceIn(margin, (screenH - bubbleSize() - margin).coerceAtLeast(margin))
+    }
+
+    private fun placeFromPrefs(apply: Boolean = true) {
+        val params = bubbleParams ?: return
+        val endSide = prefs.getBoolean(KEY_SIDE_END, true)
+        val permille = prefs.getInt(KEY_Y_PERMILLE, 500)
+        val margin = (MARGIN_DP * dp).toInt()
+        params.x = if (endSide) screenW - bubbleSize() - margin else margin
+        params.y = clampY((screenH * permille / 1000) - bubbleSize() / 2)
+        if (apply) {
+            bubble?.let { runCatching { wm.updateViewLayout(it, params) } }
+            positionMessage()
+        }
+    }
+
+    private fun snapToSide() {
+        val params = bubbleParams ?: return
+        val endSide = params.x + bubbleSize() / 2 > screenW / 2
+        val permille = ((params.y + bubbleSize() / 2) * 1000 / screenH.coerceAtLeast(1)).coerceIn(0, 1000)
+        prefs.edit().putBoolean(KEY_SIDE_END, endSide).putInt(KEY_Y_PERMILLE, permille).apply()
+        placeFromPrefs()
+    }
+
+    /** The pill sits beside the bubble, on the side facing the screen center. */
+    private fun positionMessage() {
+        val view = message ?: return
+        val b = bubbleParams ?: return
+        val f = messageParams ?: return
+        val gap = (GAP_DP * dp).toInt()
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec((screenW * 0.7f).toInt(), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val w = view.measuredWidth
+        val h = view.measuredHeight
+        val onEnd = b.x + bubbleSize() / 2 > screenW / 2
+        f.x = if (onEnd) (b.x - w - gap).coerceAtLeast(gap) else (b.x + bubbleSize() + gap).coerceAtMost(screenW - w - gap)
+        f.y = (b.y + bubbleSize() / 2 - h / 2).coerceIn(gap, (screenH - h - gap).coerceAtLeast(gap))
+        if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, f) }
+    }
+
+    /** Drag to move (snaps to the nearest edge), tap to click, hold to discard. */
+    private inner class DragHandler(
+        private val params: WindowManager.LayoutParams,
+    ) : View.OnTouchListener {
+        private var startX = 0
+        private var startY = 0
+        private var touchX = 0f
+        private var touchY = 0f
+        private var dragging = false
+        private var longPressed = false
+        private val slop = ViewConfiguration.get(service).scaledTouchSlop
+        private val longPress =
+            Runnable {
+                if (canDiscard() && !dragging) {
+                    longPressed = true
+                    onDiscard()
+                }
+            }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(
+            v: View,
+            ev: MotionEvent,
+        ): Boolean =
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    touchX = ev.rawX
+                    touchY = ev.rawY
+                    dragging = false
+                    longPressed = false
+                    handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - touchX
+                    val dy = ev.rawY - touchY
+                    if (!dragging && abs(dx) + abs(dy) > slop) {
+                        dragging = true
+                        handler.removeCallbacks(longPress)
+                    }
+                    if (dragging) {
+                        params.x = (startX + dx).toInt()
+                        params.y = clampY((startY + dy).toInt())
+                        runCatching { wm.updateViewLayout(v, params) }
+                        positionMessage()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(longPress)
+                    when {
+                        longPressed -> Unit
+                        dragging -> snapToSide()
+                        else -> v.performClick()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
+                    if (dragging) snapToSide()
+                    true
+                }
+                else -> false
+            }
+    }
+
+    companion object {
+        private const val MARGIN_DP = 8
+        private const val GAP_DP = 4
+        private const val KEY_SIDE_END = "bubble_side_end"
+        private const val KEY_Y_PERMILLE = "bubble_y_permille"
+    }
+}
