@@ -122,9 +122,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.core.ktx)
     implementation(libs.commons.compress)
-    // View-based screens still being ported to Compose.
-    implementation(libs.appcompat)
-    implementation(libs.material)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

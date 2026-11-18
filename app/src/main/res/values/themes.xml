@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        Window theme. Compose draws the UI with VerbatideTheme (ui/theme/Theme.kt);
-        this only sets the window background and the colors the remaining
-        View-based dialogs use, so they match Compose. Bars are transparent
-        because every activity runs edge-to-edge.
+        Window theme only. Compose draws the UI with VerbatideTheme
+        (ui/theme/Theme.kt); this sets the window background shown before the
+        first frame and the system bar icon color. Bars are transparent because
+        the app runs edge-to-edge. A platform theme: the app no longer uses
+        AppCompat or Material Components Views.
     -->
-    <style name="Theme.Verbatide" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/primary</item>
-        <item name="colorOnPrimary">@color/on_primary</item>
-        <item name="colorPrimaryContainer">@color/primary_container</item>
-        <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
+    <style name="Theme.Verbatide" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/primary</item>
+        <item name="android:colorAccent">@color/primary</item>
         <item name="android:colorBackground">@color/background</item>
         <item name="android:windowBackground">@color/background</item>
-        <item name="colorSurface">@color/background</item>
-        <item name="colorOnSurface">@color/on_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>

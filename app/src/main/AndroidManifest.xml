@@ -32,30 +32,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".LegacySettingsActivity"
-            android:exported="false"
-            android:label="All settings"
-            android:parentActivityName=".MainActivity" />
-
-        <activity
-            android:name=".HistoryActivity"
-            android:exported="false"
-            android:label="History"
-            android:parentActivityName=".MainActivity" />
-
-        <activity
-            android:name=".DictionaryActivity"
-            android:exported="false"
-            android:label="Dictionary"
-            android:parentActivityName=".MainActivity" />
-
-        <activity
-            android:name=".TonesActivity"
-            android:exported="false"
-            android:label="App tones"
-            android:parentActivityName=".MainActivity" />
-
         <service
             android:name=".WhisperAccessibilityService"
             android:exported="false"

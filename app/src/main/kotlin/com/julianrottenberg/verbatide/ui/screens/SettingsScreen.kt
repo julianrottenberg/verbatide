@@ -1,9 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
-import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
-import com.julianrottenberg.verbatide.LegacySettingsActivity
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
@@ -13,7 +10,6 @@ import com.julianrottenberg.verbatide.ui.components.settingsGroup
 
 @Composable
 fun SettingsScreen(nav: AppNav) {
-    val context = LocalContext.current
     ScreenScaffold(title = "Settings", onBack = null) {
         settingsGroup(
             title = null,
@@ -62,17 +58,6 @@ fun SettingsScreen(nav: AppNav) {
                     },
                     {
                         SettingsRow("About", null, AppIcons.Info, showChevron = true) { nav.open(Routes.ABOUT) }
-                    },
-                ),
-        )
-        settingsGroup(
-            title = "Transition",
-            rows =
-                listOf(
-                    {
-                        SettingsRow("All settings (old screen)", "Temporary, while screens are rebuilt", AppIcons.Settings) {
-                            context.startActivity(Intent(context, LegacySettingsActivity::class.java))
-                        }
                     },
                 ),
         )
