@@ -6,6 +6,11 @@ import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.*
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 data class Model(
@@ -14,7 +19,27 @@ data class Model(
     val sizeMb: Int,
     val quality: String,
     val recommended: Boolean = false,
-)
+    /**
+     * Hex SHA-256 of the `.tar.bz2` archive. Null until the catalog carries
+     * real hashes; [ModelDownloader] verifies the archive whenever it is set.
+     */
+    val sha256: String? = null,
+    /** Exact download size when known, so the UI can show it before fetching. */
+    val sizeBytes: Long? = null,
+    /** Human string for the same thing, when "≈ 465 MB" reads better. */
+    val sizeLabel: String? = null,
+) {
+    /** What the download prompt should show. */
+    val displaySize: String
+        get() =
+            sizeLabel ?: sizeBytes?.let {
+                if (it >= 1024 * 1024) {
+                    String.format(Locale.US, "%.1f MB", it / (1024.0 * 1024.0))
+                } else {
+                    String.format(Locale.US, "%.0f kB", it / 1024.0)
+                }
+            } ?: "$sizeMb MB"
+}
 
 val MODEL_CATALOG = listOf(
     Model("Parakeet 110M", "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8",
@@ -37,46 +62,185 @@ sealed class DownloadState {
 object ModelDownloader {
     private const val BASE_URL =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
+
+    /**
+     * Written inside the model directory only after extraction succeeded. A
+     * directory without it is either a legacy install (adopted on first check)
+     * or the leftovers of a killed process, which must not count as usable.
+     */
+    internal const val MARKER = ".complete"
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    fun modelDir(ctx: Context, model: Model) =
-        File(ctx.filesDir, "models/${model.archive}")
+    fun modelDir(ctx: Context, model: Model) = File(ctx.filesDir, "models/${model.archive}")
 
-    fun isInstalled(ctx: Context, model: Model) =
-        modelDir(ctx, model).exists()
+    fun modelsDir(ctx: Context) = File(ctx.filesDir, "models")
 
-    /** Download and extract model. Callbacks fire on background thread. */
-    fun download(ctx: Context, model: Model, onState: (DownloadState) -> Unit) {
-        val url = "$BASE_URL/${model.archive}.tar.bz2"
-        val tmpFile = File(ctx.cacheDir, "${model.archive}.tar.bz2")
-        val outDir = File(ctx.filesDir, "models")
+    fun isInstalled(ctx: Context, model: Model) = isInstalled(modelsDir(ctx), model)
 
-        Thread {
-            try {
-                downloadFile(url, tmpFile, onState)
-                onState(DownloadState.Extracting)
-                extractTarBz2(tmpFile, outDir)
-                onState(DownloadState.Done)
-            } catch (e: Exception) {
-                // A failed download/extract must not leave a partial directory
-                // behind — isInstalled() would treat it as a usable model.
-                modelDir(ctx, model).deleteRecursively()
-                onState(DownloadState.Error(e.message ?: "Unknown error"))
-            } finally {
-                tmpFile.delete()
-            }
-        }.start()
+    /**
+     * A model is installed when its completion marker names it, or — for users
+     * who downloaded before markers existed — when every file the recognizer
+     * needs is present. The second case writes the marker so the check is cheap
+     * next time.
+     */
+    internal fun isInstalled(modelsDir: File, model: Model): Boolean {
+        val dir = File(modelsDir, model.archive)
+        if (!dir.isDirectory) return false
+        val marker = File(dir, MARKER)
+        if (marker.isFile && runCatching { marker.readText().trim() }.getOrDefault("") == model.archive) return true
+        if (!looksComplete(dir)) return false
+        runCatching { marker.writeText(model.archive) }
+        return true
     }
 
-    fun delete(ctx: Context, model: Model) =
-        modelDir(ctx, model).deleteRecursively()
+    /**
+     * What [LocalTranscriber] needs to build a recognizer: the token table and
+     * at least one ONNX graph. The specific names differ per model family, so
+     * this checks the requirement instead of a fixed file list.
+     */
+    internal fun looksComplete(dir: File): Boolean {
+        if (!dir.isDirectory) return false
+        if (!File(dir, "tokens.txt").isFile) return false
+        return dir.walkTopDown().any { it.isFile && (it.name.endsWith(".onnx") || it.name.endsWith(".ort")) }
+    }
+
+    /**
+     * Download and extract a model. Callbacks fire on a background thread.
+     *
+     * A second call for the same model attaches to the running download and
+     * immediately receives its current state instead of starting another write
+     * into the same paths.
+     */
+    fun download(ctx: Context, model: Model, onState: (DownloadState) -> Unit) {
+        download(model, modelsDir(ctx), ctx.cacheDir, onState, async = true) { url, dest, progress ->
+            downloadFile(url, dest, progress)
+        }
+    }
+
+    /** Returns true when this call started the work, false when it attached. */
+    internal fun download(
+        model: Model,
+        modelsDir: File,
+        cacheDir: File,
+        onState: (DownloadState) -> Unit,
+        async: Boolean = true,
+        fetch: (url: String, dest: File, onProgress: (Float) -> Unit) -> Unit,
+    ): Boolean {
+        val job =
+            synchronized(jobsLock) {
+                val running = jobs[model.archive]
+                if (running != null) {
+                    val snapshot = synchronized(running) { running.listeners += onState; running.last }
+                    runCatching { onState(snapshot) }
+                    return false
+                }
+                DownloadJob()
+                    .also {
+                        it.listeners += onState
+                        jobs[model.archive] = it
+                    }
+            }
+        val work = {
+            runDownload(model, modelsDir, cacheDir, job, fetch)
+        }
+        if (async) Thread(work, "model-download-${model.archive}").start() else work()
+        return true
+    }
+
+    fun delete(ctx: Context, model: Model) = modelDir(ctx, model).deleteRecursively()
+
+    private fun runDownload(
+        model: Model,
+        modelsDir: File,
+        cacheDir: File,
+        job: DownloadJob,
+        fetch: (String, File, (Float) -> Unit) -> Unit,
+    ) {
+        val tmpFile = File(cacheDir, "${model.archive}.tar.bz2")
+        try {
+            if (isInstalled(modelsDir, model)) {
+                emit(job, DownloadState.Done)
+                return
+            }
+            val url = "$BASE_URL/${model.archive}.tar.bz2"
+            fetch(url, tmpFile) { progress -> emit(job, DownloadState.Downloading(progress)) }
+            emit(job, DownloadState.Extracting)
+            install(tmpFile, modelsDir, model).getOrThrow()
+            emit(job, DownloadState.Done)
+        } catch (e: Exception) {
+            emit(job, DownloadState.Error(e.message ?: "Unknown error"))
+        } finally {
+            tmpFile.delete()
+            synchronized(jobsLock) { jobs.remove(model.archive) }
+        }
+    }
+
+    /**
+     * Extracts into a temporary sibling directory and renames the finished
+     * directory into place, so a crash (or a bad archive) never leaves a
+     * half-written model where [isInstalled] would call it usable.
+     */
+    internal fun install(
+        archive: File,
+        modelsDir: File,
+        model: Model,
+        expectedSha256: String? = model.sha256,
+    ): Result<Unit> {
+        val staging = File(modelsDir, ".staging-${model.archive}-${System.nanoTime()}")
+        try {
+            if (expectedSha256 != null) {
+                val actual = sha256(archive)
+                if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+                    // A corrupt or swapped archive must not stay around for a retry.
+                    archive.delete()
+                    return Result.failure(
+                        IOException("SHA-256 mismatch for ${model.archive}: expected $expectedSha256, got $actual"),
+                    )
+                }
+            }
+            modelsDir.mkdirs()
+            staging.mkdirs()
+            extractTarBz2(archive, staging)
+            val extracted = File(staging, model.archive)
+            val content = if (extracted.isDirectory) extracted else staging
+            if (!looksComplete(content)) {
+                return Result.failure(IOException("Archive for ${model.archive} is incomplete"))
+            }
+            File(content, MARKER).writeText(model.archive)
+            val target = File(modelsDir, model.archive)
+            // Only a leftover partial directory can be here: a complete one makes
+            // download() return early. Drop it before the atomic rename.
+            if (target.exists()) target.deleteRecursively()
+            Files.move(content.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return Result.success(Unit)
+        } catch (e: Exception) {
+            return Result.failure(e)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    /** Hex SHA-256 of a file, for catalog verification. */
+    internal fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
+    }
 
     private fun downloadFile(
-        url: String, dest: File, onState: (DownloadState) -> Unit
+        url: String, dest: File, onState: (Float) -> Unit
     ) {
         val response = client.newCall(Request.Builder().url(url).build()).execute()
         if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
@@ -91,8 +255,7 @@ object ModelDownloader {
                 while (src.read(buf).also { n = it } != -1) {
                     dst.write(buf, 0, n)
                     downloaded += n
-                    if (total > 0)
-                        onState(DownloadState.Downloading(downloaded.toFloat() / total))
+                    if (total > 0) onState(downloaded.toFloat() / total)
                 }
             }
         }
@@ -117,5 +280,27 @@ object ModelDownloader {
                 }
             }
         }
+    }
+
+    // One entry per model archive that is currently downloading.
+    private class DownloadJob {
+        val listeners = ArrayList<(DownloadState) -> Unit>()
+        var last: DownloadState = DownloadState.Downloading(0f)
+    }
+
+    private val jobs = ConcurrentHashMap<String, DownloadJob>()
+    private val jobsLock = Any()
+
+    private fun emit(
+        job: DownloadJob,
+        state: DownloadState,
+    ) {
+        // Copy under the lock, invoke outside it: a listener that starts another
+        // download must not deadlock against jobsLock.
+        val listeners = synchronized(job) {
+            job.last = state
+            job.listeners.toList()
+        }
+        listeners.forEach { runCatching { it(state) } }
     }
 }
