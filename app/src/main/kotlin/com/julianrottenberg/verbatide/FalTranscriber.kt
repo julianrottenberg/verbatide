@@ -366,7 +366,7 @@ private class OkHttpFalApi(
         val (uploadUrl, fileUrl) =
             try {
                 call(initReq, job).use { r ->
-                    val body = r.body?.string() ?: ""
+                    val body = runCatching { HttpBodies.readCapped(r) }.getOrDefault("")
                     if (!r.isSuccessful) {
                         runCatching { Log.e("FalTranscriber", "storage initiate ${r.code}: $body") }
                         return null
@@ -389,7 +389,7 @@ private class OkHttpFalApi(
         try {
             call(putReq, job).use { r ->
                 if (!r.isSuccessful) {
-                    val body = r.body?.string()?.take(500) ?: ""
+                    val body = runCatching { HttpBodies.readCapped(r) }.getOrDefault("").take(500)
                     runCatching { Log.e("FalTranscriber", "storage PUT ${r.code}: $body") }
                     return null
                 }
@@ -413,7 +413,7 @@ private class OkHttpFalApi(
                 .header("Authorization", "Key $apiKey")
                 .post(json.toRequestBody("application/json".toMediaType()))
                 .build()
-        return call(req, job).use { r -> HttpReply(r.code, r.body?.string() ?: "") }
+        return call(req, job).use { r -> HttpReply(r.code, runCatching { HttpBodies.readCapped(r) }.getOrDefault("")) }
     }
 
     override fun get(
@@ -422,7 +422,7 @@ private class OkHttpFalApi(
         job: FalTranscriber.FalJob,
     ): HttpReply {
         val req = Request.Builder().url(url).header("Authorization", "Key $apiKey").get().build()
-        return call(req, job).use { r -> HttpReply(r.code, r.body?.string() ?: "") }
+        return call(req, job).use { r -> HttpReply(r.code, runCatching { HttpBodies.readCapped(r) }.getOrDefault("")) }
     }
 
     override fun sleep(millis: Long) = Thread.sleep(millis)

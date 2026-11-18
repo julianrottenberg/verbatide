@@ -354,7 +354,13 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                     call: Call,
                     response: Response,
                 ) {
-                    val responseBody = response.body?.string() ?: ""
+                    val responseBody =
+                        try {
+                            HttpBodies.readCapped(response)
+                        } catch (e: IOException) {
+                            callback(Result(null, e.message))
+                            return
+                        }
                     if (!response.isSuccessful) {
                         // Log the raw body so logcat debugging shows the real cause;
                         // surface a compact "HTTP <code>: <detail>" to the caller.

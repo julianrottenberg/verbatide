@@ -139,7 +139,7 @@ object TranscriberClient {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    val body = response.body?.string() ?: ""
+                    val body = runCatching { HttpBodies.readCapped(response) }.getOrElse { "" }
                     if (!response.isSuccessful) {
                         // Keep the status code: ProviderHealth.classify() drives the
                         // backup switch from it (402 = out of quota, 401 = bad key),

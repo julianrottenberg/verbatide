@@ -242,7 +242,7 @@ object QuotaChecker {
 
         return try {
             client.newCall(request).execute().use { response ->
-                val text = response.body?.string().orEmpty()
+                val text = runCatching { HttpBodies.readCapped(response) }.getOrDefault("")
                 val failure = ProviderHealth.classify(text.ifBlank { "HTTP ${response.code}" })
                 when {
                     response.isSuccessful -> {
