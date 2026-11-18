@@ -43,6 +43,7 @@ object SettingsBackup {
             "custom_post_processing_prompt",
             "reasoning_effort",
             "stt_language",
+            CleanupLevel.KEY,
         )
 
     /** Stored in `app_tones` (see [ToneManager.prefs]), not in `phonewhisper`. */
@@ -66,6 +67,12 @@ object SettingsBackup {
             // switched off, which is a privacy surprise, not a setting.
             HistoryManager.KEY_HISTORY_ENABLED,
             RecordingStore.KEY_KEEP_AUDIO,
+            CleanupLevel.KEY_GUARD,
+            // Privacy-relevant: an import that turns these on shows up in the
+            // review like every other change.
+            WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK,
+            WhisperAccessibilityService.KEY_KEEP_CLIPBOARD,
+            WhisperAccessibilityService.KEY_HAPTICS,
         )
 
     private val INT_KEYS =
@@ -489,10 +496,17 @@ object SettingsBackup {
         return null
     }
 
+    /**
+     * Who receives the key: scheme, host and port. A different port on the same
+     * host can be a different server (localhost:8080 vs localhost:9000), and
+     * http vs https changes who can read the traffic.
+     */
     private fun hostOf(url: String?): String? {
         val raw = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
         return try {
-            URL(raw).host.lowercase()
+            val u = URL(raw)
+            val port = if (u.port == -1) u.defaultPort else u.port
+            "${u.protocol.lowercase()}://${u.host.lowercase()}:$port"
         } catch (_: Exception) {
             null
         }

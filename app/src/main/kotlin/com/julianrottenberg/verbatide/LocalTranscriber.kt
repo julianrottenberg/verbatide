@@ -9,17 +9,34 @@ import java.io.File
  * Local on-device transcription via sherpa-onnx.
  * Models are loaded from the app's external files dir.
  */
-class LocalTranscriber private constructor(private val recognizer: OfflineRecognizer) {
-
-    /** Transcribe raw PCM float samples. Blocking — call from background thread. */
-    /** Transcribe raw PCM float samples. Blocking — call from background thread. */
+class LocalTranscriber private constructor(
+    private val recognizer: OfflineRecognizer,
+    /** Longest audio one decode may take; Whisper only reads 30 s per pass. */
+    private val maxChunkSeconds: Int?,
+) {
+    /**
+     * Transcribe raw PCM float samples. Blocking: call from a background thread.
+     *
+     * Whisper models decode at most 30 seconds per pass and silently drop the
+     * rest, so longer audio is split at quiet moments ([AudioChunker]) and the
+     * pieces are joined. Transducer and CTC models take the whole recording.
+     */
     fun transcribe(samples: FloatArray, sampleRate: Int = 16000): String {
+        val limit = maxChunkSeconds
+        if (limit == null || samples.size <= limit * sampleRate) return decode(samples, sampleRate)
+        return AudioChunker
+            .split(samples, sampleRate, maxSeconds = limit - 2)
+            .map { decode(it, sampleRate) }
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+    }
+
+    private fun decode(samples: FloatArray, sampleRate: Int): String {
         val stream = recognizer.createStream()
         try {
             stream.acceptWaveform(samples, sampleRate)
             recognizer.decode(stream)
-            val result = recognizer.getResult(stream)
-            return result.text.trim()
+            return recognizer.getResult(stream).text.trim()
         } finally {
             stream.release()
         }
@@ -54,7 +71,7 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
             return try {
                 val recognizer = OfflineRecognizer(assetManager = null, config = config)
                 Log.i(TAG, "Loaded model: $modelName")
-                LocalTranscriber(recognizer)
+                LocalTranscriber(recognizer, if (config.modelConfig.modelType == "whisper") 30 else null)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load model: ${e.message}")
                 null
@@ -72,15 +89,17 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
         /** Auto-detect model type from files present in the directory. */
         private fun detectModelConfig(dir: File): OfflineRecognizerConfig? {
             val p = dir.absolutePath
-            val tokens = "$p/tokens.txt"
-            if (!File(tokens).exists()) return null
+            // Whisper archives prefix every file with the model size
+            // ("base-tokens.txt", "base-encoder.int8.onnx"); the old
+            // detection only knew the bare names, so Whisper never loaded.
+            val tokens = ModelFiles.tokens(dir)?.absolutePath ?: return null
 
             // Moonshine (has preprocess.onnx)
-            if (File("$p/preprocess.onnx").exists()) {
+            if (ModelFiles.find(dir, "preprocess") != null) {
                 return OfflineRecognizerConfig(
                     modelConfig = OfflineModelConfig(
                         moonshine = OfflineMoonshineModelConfig(
-                            preprocessor = "$p/preprocess.onnx",
+                            preprocessor = findFile(p, "preprocess") ?: return null,
                             encoder = findFile(p, "encode") ?: return null,
                             uncachedDecoder = findFile(p, "uncached_decode") ?: return null,
                             cachedDecoder = findFile(p, "cached_decode") ?: return null,
@@ -142,16 +161,7 @@ class LocalTranscriber private constructor(private val recognizer: OfflineRecogn
             return null
         }
 
-        /** Find first file matching prefix (prefer int8 quantized). */
-        private fun findFile(dir: String, prefix: String): String? {
-            val d = File(dir)
-            // Prefer int8 quantized
-            d.listFiles()?.firstOrNull { it.name.startsWith(prefix) && it.name.contains("int8") }
-                ?.let { return it.absolutePath }
-            // Fallback to any onnx/ort
-            return d.listFiles()?.firstOrNull {
-                it.name.startsWith(prefix) && (it.name.endsWith(".onnx") || it.name.endsWith(".ort"))
-            }?.absolutePath
-        }
+        /** First model file for [prefix], int8 preferred. See [ModelFiles.find]. */
+        private fun findFile(dir: String, prefix: String): String? = ModelFiles.find(File(dir), prefix)?.absolutePath
     }
 }

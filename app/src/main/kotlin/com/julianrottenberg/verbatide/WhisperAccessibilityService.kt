@@ -122,6 +122,9 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     @Volatile private var sttCall: Call? = null
 
+    /** This service's own fal.ai job; cancelling it never touches a benchmark's. */
+    @Volatile private var falJob: FalTranscriber.FalJob? = null
+
     @Volatile private var cleanupCall: Call? = null
 
     /** The field captured when recording stopped; the only place text may go. */
@@ -274,7 +277,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         pendingRecordingDurMs = 0
         pendingTarget = null
         sttCall?.cancel()
-        FalTranscriber.cancel()
+        falJob?.cancel()
+        falJob = null
         cleanupCall?.cancel()
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         removeOverlay()
@@ -598,7 +602,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         attemptToken++
         sttCall?.cancel()
         sttCall = null
-        FalTranscriber.cancel()
+        falJob?.cancel()
+        falJob = null
         cleanupCall?.cancel()
         cleanupCall = null
         pendingTarget = null
@@ -843,7 +848,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
         when (provider) {
             Provider.FAL -> {
-                FalTranscriber.transcribe(wav, apiKey, sttLanguage) { r -> onResult(r.text, r.language, r.error) }
+                falJob = FalTranscriber.transcribe(wav, apiKey, sttLanguage) { r -> onResult(r.text, r.language, r.error) }
             }
             else -> {
                 sttCall =

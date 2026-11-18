@@ -41,15 +41,43 @@ data class Model(
             } ?: "$sizeMb MB"
 }
 
+/*
+ * The on-device models. sha256 and sizeBytes are those of the archives in the
+ * k2-fsa/sherpa-onnx "asr-models" release: GitHub's published digest where it
+ * has one, otherwise computed from a download on 2026-11-19. A mismatch means
+ * the file changed upstream or in transit, and the archive is refused.
+ */
 val MODEL_CATALOG = listOf(
-    Model("Parakeet 110M", "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8",
-        100, "★★★ Best value", recommended = true),
-    Model("Whisper Base", "sherpa-onnx-whisper-base.en",
-        199, "★★★"),
-    Model("Parakeet 0.6B", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
-        465, "★★★★ Best quality"),
-    Model("Moonshine Tiny", "sherpa-onnx-moonshine-tiny-en-int8",
-        103, "★★☆ Fast"),
+    Model(
+        "Parakeet 110M", "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8",
+        100, "English · fast and accurate", recommended = true,
+        sha256 = "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b",
+        sizeBytes = 104_337_827,
+    ),
+    Model(
+        "Parakeet 0.6B v3", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+        465, "25 European languages, incl. German and French · most accurate, needs a recent phone",
+        sha256 = "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+        sizeBytes = 487_211_443,
+    ),
+    Model(
+        "Whisper Base", "sherpa-onnx-whisper-base",
+        198, "99 languages, detected automatically · slower",
+        sha256 = "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
+        sizeBytes = 207_557_382,
+    ),
+    Model(
+        "Whisper Base (English)", "sherpa-onnx-whisper-base.en",
+        199, "English · slower",
+        sha256 = "475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542",
+        sizeBytes = 208_576_005,
+    ),
+    Model(
+        "Moonshine Tiny", "sherpa-onnx-moonshine-tiny-en-int8",
+        103, "English · fastest, less accurate",
+        sha256 = "d5fe6ec4334fef36255b2a4010412cad4c007e33103fec62fb5d17cad88086f2",
+        sizeBytes = 107_600_538,
+    ),
 )
 
 sealed class DownloadState {
@@ -108,13 +136,7 @@ object ModelDownloader {
     internal fun looksComplete(dir: File): Boolean {
         if (!dir.isDirectory) return false
         val names = dir.listFiles()?.filter { it.isFile }?.map { it.name } ?: return false
-        if ("tokens.txt" !in names) return false
-        fun has(prefix: String) =
-            names.any { it.startsWith(prefix) && (it.endsWith(".onnx") || it.endsWith(".ort")) }
-        val moonshine = has("preprocess") && has("encode") && has("decode")
-        val whisperOrTransducer = has("encoder") && has("decoder")
-        val nemoCtc = has("model")
-        return moonshine || whisperOrTransducer || nemoCtc
+        return ModelFiles.looksComplete(names)
     }
 
     /**

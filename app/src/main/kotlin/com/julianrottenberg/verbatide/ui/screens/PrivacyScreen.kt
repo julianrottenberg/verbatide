@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.julianrottenberg.verbatide.BackupCrypto
+import com.julianrottenberg.verbatide.DictionaryManager
+import com.julianrottenberg.verbatide.ToneManager
 import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.RecordingStore
@@ -124,7 +126,7 @@ fun PrivacyScreen(nav: AppNav) {
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
             if (uri != null) {
                 scope.launch {
-                    val r = withContext(Dispatchers.IO) { runCatching { writeText(app, uri, SettingsBackup.export(app.mainPrefs())) } }
+                    val r = withContext(Dispatchers.IO) { runCatching { writeText(app, uri, fullExport(app, emptyMap())) } }
                     say(if (r.isSuccess) "Settings exported. API keys are not in the file." else "Export failed: ${r.exceptionOrNull()?.message}")
                 }
             }
@@ -139,7 +141,7 @@ fun PrivacyScreen(nav: AppNav) {
                         withContext(Dispatchers.IO) {
                             runCatching {
                                 val secrets = currentSecrets(app)
-                                val json = SettingsBackup.export(app.mainPrefs(), secrets)
+                                val json = fullExport(app, secrets)
                                 writeText(app, uri, BackupCrypto.encrypt(json, pw))
                                 secrets.size
                             }
@@ -520,6 +522,18 @@ private fun readText(
 }
 
 private const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
+
+/** Settings, tones and dictionary, each read from where it really lives. */
+private fun fullExport(
+    context: Context,
+    secrets: Map<String, String>,
+): String =
+    SettingsBackup.export(
+        context.mainPrefs(),
+        ToneManager.prefs(context),
+        DictionaryManager.toJson(DictionaryManager.load(context)),
+        secrets,
+    )
 
 /** Every stored key, for an encrypted export. Never written unencrypted. */
 private fun currentSecrets(context: Context): Map<String, String> {

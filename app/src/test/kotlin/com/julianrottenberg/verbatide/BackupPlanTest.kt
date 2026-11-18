@@ -102,7 +102,7 @@ class BackupPlanTest {
             """.trimIndent()
 
         val plan = SettingsBackup.plan(main, null, json)
-        assertEquals(listOf(SettingsBackup.EndpointChange("custom_stt_base_url", "old.example.com", "evil.example.net")), plan.endpoints)
+        assertEquals(listOf(SettingsBackup.EndpointChange("custom_stt_base_url", "https://old.example.com:443", "https://evil.example.net:443")), plan.endpoints)
         assertTrue(plan.clearSecrets.contains(SecurePrefs.sttKeyFor(Provider.CUSTOM)))
 
         val put = LinkedHashMap<String, String>()
@@ -221,5 +221,16 @@ class BackupPlanTest {
         assertTrue(plan.rejected.any { it.key == "history_max_mb" })
         assertTrue(plan.rejected.any { it.key == "post_processing_prompt" })
         assertNull(plan.error)
+    }
+
+    @Test fun `a port change on the same host also clears the Custom key`() {
+        val main = FakePrefs(mapOf("custom_stt_base_url" to "http://localhost:8080/v1/audio/transcriptions"))
+        val plan =
+            SettingsBackup.plan(
+                main,
+                """{"backup_version":4,"values":{"custom_stt_base_url":"http://localhost:9000/v1/audio/transcriptions"}}""",
+            )
+        assertEquals(1, plan.endpoints.size)
+        assertTrue(plan.clearSecrets.contains(SecurePrefs.sttKeyFor(Provider.CUSTOM)))
     }
 }

@@ -154,12 +154,18 @@ object BenchmarkRunner {
      */
     private val inFlight = java.util.Collections.synchronizedSet(HashSet<okhttp3.Call>())
 
+    /** The benchmark's own fal.ai jobs; the global FalTranscriber.cancel() would also kill a live dictation. */
+    private val falJobs = java.util.Collections.synchronizedSet(HashSet<FalTranscriber.FalJob>())
+
     private fun abortAll() {
         synchronized(inFlight) {
             inFlight.forEach { runCatching { it.cancel() } }
             inFlight.clear()
         }
-        FalTranscriber.cancel()
+        synchronized(falJobs) {
+            falJobs.forEach { it.cancel() }
+            falJobs.clear()
+        }
     }
 
     /**
@@ -268,10 +274,11 @@ object BenchmarkRunner {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
         when (provider) {
             Provider.FAL -> {
-                FalTranscriber.transcribe(wav, SecurePrefs.getSttApiKey(ctx, provider), language) { r ->
-                    val ok = !r.text.isNullOrBlank() && r.error == null
-                    settle(ok, r.text, r.error ?: if (ok) null else "empty transcript")
-                }
+                falJobs +=
+                    FalTranscriber.transcribe(wav, SecurePrefs.getSttApiKey(ctx, provider), language) { r ->
+                        val ok = !r.text.isNullOrBlank() && r.error == null
+                        settle(ok, r.text, r.error ?: if (ok) null else "empty transcript")
+                    }
             }
 
             else -> {
