@@ -31,7 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -70,7 +70,7 @@ import com.julianrottenberg.verbatide.ui.theme.SectionLabelStyle
 val MaxContentWidth = 640.dp
 
 /**
- * Standard screen: collapsing large title, back arrow when [onBack] is set,
+ * Standard screen: collapsing medium title, back arrow when [onBack] is set,
  * and a LazyColumn that receives the scaffold's inner padding exactly once
  * (so the last row always clears the navigation bar).
  */
@@ -91,7 +91,7 @@ fun ScreenScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            MediumTopAppBar(
                 title = {
                     Text(
                         title,

@@ -1,6 +1,9 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -22,8 +25,39 @@ object LocalEngine {
 
     val ready: Boolean get() = transcriber != null
 
+    /*
+     * The model (100-500 MB of native memory) is not kept resident in the
+     * always-on service: it loads when a recording starts (in parallel with
+     * the user speaking) and is released after [IDLE_RELEASE_MS] without use.
+     */
+    private const val IDLE_RELEASE_MS = 10 * 60 * 1000L
+
+    @Volatile private var lastUsedAt = 0L
+    private val idleHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val idleRelease =
+        Runnable {
+            if (SystemClock.elapsedRealtime() - lastUsedAt >= IDLE_RELEASE_MS) {
+                Thread({ releaseIfIdle() }, "verbatide-model").start()
+            }
+        }
+
+    private fun touch() {
+        lastUsedAt = SystemClock.elapsedRealtime()
+        idleHandler.removeCallbacks(idleRelease)
+        idleHandler.postDelayed(idleRelease, IDLE_RELEASE_MS)
+    }
+
+    private fun releaseIfIdle() {
+        synchronized(loadLock) {
+            if (SystemClock.elapsedRealtime() - lastUsedAt < IDLE_RELEASE_MS) return
+            release()
+            Log.i(TAG, "Released the on-device model after ${IDLE_RELEASE_MS / 60000} idle minutes")
+        }
+    }
+
     /** (Re)loads the model chosen in settings, or the first installed one. Blocking. */
     fun reload(ctx: Context) {
+        touch()
         synchronized(loadLock) {
             val app = ctx.applicationContext
             val prefs = app.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
@@ -50,6 +84,7 @@ object LocalEngine {
      * Waits for a load already in progress. Blocking: call off the main thread.
      */
     fun ensureLoaded(ctx: Context): Boolean {
+        touch()
         if (transcriber != null) return true
         synchronized(loadLock) {
             if (transcriber != null) return true
@@ -74,12 +109,13 @@ object LocalEngine {
             val hi = pcm[i * 2 + 1].toInt()
             samples[i] = ((hi shl 8) or lo).toShort().toFloat() / 32768f
         }
+        touch()
         synchronized(decodeLock) {
             // Resolved under the lock release() takes: an instance captured
             // earlier may have been freed by a switch or a shutdown.
             if (!stillWanted()) return null
             val current = transcriber ?: return null
-            return current.transcribe(samples, sampleRate)
+            return current.transcribe(samples, sampleRate).also { touch() }
         }
     }
 

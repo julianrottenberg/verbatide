@@ -53,6 +53,11 @@ class BubbleView(
     /** Extra actions TalkBack offers: discard while recording, cancel while working. */
     var onDiscard: (() -> Unit)? = null
 
+    enum class Move { OTHER_SIDE, UP, DOWN }
+
+    /** Moves the bubble without dragging, for TalkBack and Switch Access users. */
+    var onMove: ((Move) -> Unit)? = null
+
     private val density = resources.displayMetrics.density
     private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outlinePaint =
@@ -119,6 +124,9 @@ class BubbleView(
         if (mode == Mode.RECORDING) {
             info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_discard_recording, "Discard recording"))
         }
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_other_side, "Move to the other side"))
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_up, "Move up"))
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_down, "Move down"))
     }
 
     override fun performAccessibilityAction(
@@ -127,6 +135,17 @@ class BubbleView(
     ): Boolean {
         if (action == R.id.action_discard_recording && mode == Mode.RECORDING) {
             onDiscard?.invoke()
+            return true
+        }
+        val move =
+            when (action) {
+                R.id.action_move_other_side -> Move.OTHER_SIDE
+                R.id.action_move_up -> Move.UP
+                R.id.action_move_down -> Move.DOWN
+                else -> null
+            }
+        if (move != null) {
+            onMove?.invoke(move)
             return true
         }
         return super.performAccessibilityAction(action, arguments)

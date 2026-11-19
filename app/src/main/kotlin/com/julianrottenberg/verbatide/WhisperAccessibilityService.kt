@@ -130,7 +130,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         // The accessibility button / shortcut toggles dictation without the
         // bubble: an entry point for TalkBack, Switch Access and one-handed use.
         runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
-        thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
+        // Load early in on-device mode so the first dictation is fast; the
+        // engine releases it again after a while without use.
+        if (prefs().getBoolean("use_local", true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
         // The overlay service, not the settings screen, is what runs day to
         // day, so the daily usage probe hangs off it.
         QuotaChecker.maybeCheckDaily(this)
@@ -273,6 +275,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             }
             AudioCapture.StartResult.Started -> Unit
         }
+        // Warm the on-device model while the user speaks (it may have been
+        // released after idling).
+        if (prefs().getBoolean("use_local", true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
         capture = c
         // New dictation → new identity for its callbacks.
         attemptToken++

@@ -84,6 +84,7 @@ class BubbleOverlay(
             BubbleView(service).apply {
                 setOnClickListener { onTap() }
                 onDiscard = { this@BubbleOverlay.onDiscard() }
+                onMove = { move(it) }
             }
         val params =
             WindowManager
@@ -177,6 +178,27 @@ class BubbleOverlay(
     fun haptic(confirm: Boolean) {
         if (!prefs.getBoolean(WhisperAccessibilityService.KEY_HAPTICS, true)) return
         bubble?.performHapticFeedback(if (confirm) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
+    }
+
+    /** Accessibility-action movement: other edge, or a tenth of the screen up/down. */
+    private fun move(direction: BubbleView.Move) {
+        val endSide = prefs.getBoolean(KEY_SIDE_END, true)
+        val permille = prefs.getInt(KEY_Y_PERMILLE, 500)
+        val edit = prefs.edit()
+        when (direction) {
+            BubbleView.Move.OTHER_SIDE -> edit.putBoolean(KEY_SIDE_END, !endSide)
+            BubbleView.Move.UP -> edit.putInt(KEY_Y_PERMILLE, (permille - 100).coerceIn(0, 1000))
+            BubbleView.Move.DOWN -> edit.putInt(KEY_Y_PERMILLE, (permille + 100).coerceIn(0, 1000))
+        }
+        edit.apply()
+        placeFromPrefs()
+        bubble?.announceForAccessibility(
+            when (direction) {
+                BubbleView.Move.OTHER_SIDE -> if (endSide) "Moved to the left edge" else "Moved to the right edge"
+                BubbleView.Move.UP -> "Moved up"
+                BubbleView.Move.DOWN -> "Moved down"
+            },
+        )
     }
 
     private fun bubbleSize() = (BubbleView.VIEW_DP * dp).toInt()
