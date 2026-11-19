@@ -140,6 +140,7 @@
         <tr><td>Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now)</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
         <tr><td>When you save an API key</td><td>The same request as the usage check, once, to check the key you just entered (not for fal.ai or a Custom endpoint)</td><td>That provider</td></tr>
         <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
+        <tr><td>Off by default. When you set up <strong>Backup to your server</strong>: on demand, and once a day on Wi-Fi if you turn that on</td><td>One file encrypted on the phone with your backup password (PBKDF2 + AES-256-GCM): settings, tones and dictionary; API keys and the newest history (up to 8 MB) only if you include them. Never recordings</td><td>The WebDAV folder you entered, nothing else</td></tr>
       </tbody>
     </table>
     <p>The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.</p>

@@ -61,9 +61,12 @@ object SecurePrefs {
         key: String,
         value: String,
     ): String {
-        if (value.length >= 8 && key.contains("api_key") && !key.endsWith(OWNER_SUFFIX)) seenSecrets.add(value)
+        if (value.length >= 8 && isSecretSlot(key)) seenSecrets.add(value)
         return value
     }
+
+    /** API key slots and the backup credentials: kept encrypted, redacted by value. Owner stamps are not secrets. */
+    private fun isSecretSlot(key: String): Boolean = (key.contains("api_key") && !key.endsWith(OWNER_SUFFIX)) || key in CloudBackup.SECRET_SLOTS
 
     fun plainPrefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences(PLAIN_NAME, Context.MODE_PRIVATE)
 
@@ -146,7 +149,8 @@ object SecurePrefs {
         // 1. Every *_api_key* value still sitting in the plain file gets moved.
         //    Not just the global one: keys typed while the keystore was broken
         //    would otherwise be stranded there and ignored once it recovers.
-        val stolen = plainValues.filterKeys { it.contains("api_key") }
+        // Owner stamps move too: they belong with their slot.
+        val stolen = plainValues.filterKeys { it.contains("api_key") || it in CloudBackup.SECRET_SLOTS }
         if (stolen.isNotEmpty()) {
             stolen.forEach { (k, v) -> if (v is String && v.isNotBlank() && !encrypted.contains(k)) encrypted.put(k, v) }
             val cleanup = plain.edit()
@@ -257,7 +261,7 @@ object SecurePrefs {
     ): Boolean {
         val trimmed = value.trim()
         if (trimmed.isNotBlank() && !canStoreKey(ctx)) return false
-        if (trimmed.length >= 8 && key.contains("api_key") && !key.endsWith(OWNER_SUFFIX)) seenSecrets.add(trimmed)
+        if (trimmed.length >= 8 && isSecretSlot(key)) seenSecrets.add(trimmed)
         val enc = storeOrNull(ctx)
         if (enc != null) {
             try {

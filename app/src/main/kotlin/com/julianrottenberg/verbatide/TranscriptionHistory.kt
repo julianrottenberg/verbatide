@@ -421,6 +421,24 @@ object HistoryManager {
 
         fun load(): List<HistoryEntry> = readOldestFirst().orEmpty().sortedByDescending { it.ts }
 
+        /** Adds [entries] whose timestamps are new, applies retention, rewrites once. Null on failure. */
+        fun merge(
+            entries: List<HistoryEntry>,
+            now: Long = System.currentTimeMillis(),
+            maxBytes: Long = (prefs?.getInt(KEY_HISTORY_MAX_MB, DEF_MAX_MB) ?: DEF_MAX_MB) * 1024L * 1024L,
+            maxDays: Int = prefs?.getInt(KEY_HISTORY_MAX_DAYS, DEF_MAX_DAYS) ?: DEF_MAX_DAYS,
+        ): Int? {
+            synchronized(this) {
+                val existing = readOldestFirst() ?: return null
+                val known = existing.mapTo(HashSet()) { it.ts }
+                val added = entries.filter { known.add(it.ts) }
+                if (added.isEmpty()) return 0
+                val kept = retain(existing + added, now, maxBytes, maxDays)
+                if (!rewrite(kept)) return null
+                return added.count { a -> kept.any { it.ts == a.ts } }
+            }
+        }
+
         /** Like [load], but null when the file could not be read: for callers that delete what is not listed. */
         fun loadOrNull(): List<HistoryEntry>? = readOldestFirst()?.sortedByDescending { it.ts }
 
@@ -762,6 +780,33 @@ object HistoryManager {
             } catch (_: Exception) {
                 tmp.delete()
                 false
+            }
+        }
+    }
+
+    /** Entries for a cloud backup, in the same JSON shape as the history file. */
+    internal fun toBackupJson(entries: List<HistoryEntry>): JSONArray = JSONArray().apply { entries.forEach { put(toJson(it)) } }
+
+    internal fun fromBackupJson(arr: JSONArray): List<HistoryEntry> =
+        (0 until arr.length()).mapNotNull { i -> runCatching { fromJson(arr.getJSONObject(i)) }.getOrNull() }
+
+    /**
+     * Adds restored entries that are not on the phone yet (same timestamp =
+     * same dictation), without their audio, then applies retention. Returns
+     * how many were added, or null when history is off or the file could not
+     * be read or written.
+     */
+    fun mergeRestored(
+        ctx: Context,
+        entries: List<HistoryEntry>,
+    ): Int? {
+        val prefs = AppPrefs.of(ctx)
+        if (!enabled(prefs)) return null
+        synchronized(this) {
+            return try {
+                HistoryStore(historyFile(ctx), prefs).merge(entries.map { it.copy(recording = "", durMs = 0) })
+            } catch (_: Exception) {
+                null
             }
         }
     }

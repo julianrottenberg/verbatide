@@ -25,6 +25,9 @@ import javax.crypto.spec.GCMParameterSpec
  * Construct through [open] in the app; the plain constructor takes any
  * [SecretKey] so the format can be tested on the JVM.
  */
+// commit(), not apply(): a key the user just saved must be on disk before the
+// save reports success, or a crash right after would lose it silently.
+@android.annotation.SuppressLint("ApplySharedPref")
 internal class KeystoreStore(
     private val prefs: SharedPreferences,
     private val key: SecretKey,

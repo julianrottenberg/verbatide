@@ -32,6 +32,7 @@ These are implemented and checkable in the source.
 
 - `android:allowBackup="false"`, plus explicit exclusions in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` for the plain settings file, the encrypted key file, `recordings/`, `transcription_history.json` and `verbatide.log`.
 - An export without keys is plain JSON and contains no credentials.
+- The optional WebDAV backup uploads only a file encrypted on the phone with the user's backup password (the same envelope as a keyed export); the server never sees settings, keys or history in the clear. It does not follow redirects, so the server password cannot be sent to another host.
 - An export with keys is encrypted before it is written: PBKDF2-HMAC-SHA256 with a per-file random salt and 600,000 iterations (OWASP's current figure for this hash; files written with 310,000 still open) derives an AES-256-GCM key; the whole file is authenticated, so a wrong password or a modified file fails instead of importing garbage (`BackupCrypto.kt`).
 - `SettingsBackup.plan` validates before offering **Apply**: custom endpoint URLs must be https (cleartext only for loopback), provider names must be known, a malformed dictionary section and an old unscoped key slot (`api_key`, `stt_api_key`, `chat_api_key`) are refused, and `_owner` stamps cannot be imported.
 - A Custom endpoint whose scheme, host or port changes has its Custom key slot cleared on apply unless the file supplies a new key, so a restored settings file cannot redirect an existing credential to a new server.

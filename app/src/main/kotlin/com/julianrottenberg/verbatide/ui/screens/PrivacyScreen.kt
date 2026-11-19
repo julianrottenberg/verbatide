@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.julianrottenberg.verbatide.BackupCrypto
+import com.julianrottenberg.verbatide.CloudBackup
 import com.julianrottenberg.verbatide.DictionaryManager
 import com.julianrottenberg.verbatide.ToneManager
 import com.julianrottenberg.verbatide.HistoryManager
@@ -116,6 +117,23 @@ fun PrivacyScreen(nav: AppNav) {
         importJson = json
     }
 
+    val cloud = rememberCloudBackupState(onMessage = ::say, onRestoreSettings = ::startImport)
+    var backupKeys by rememberBooleanPref(CloudBackup.KEY_INCLUDE_KEYS, false)
+    var backupHistory by rememberBooleanPref(CloudBackup.KEY_INCLUDE_HISTORY, false)
+    var backupAuto by rememberBooleanPref(CloudBackup.KEY_AUTO, false)
+    // Reads the Keystore: off the main thread, again after each change.
+    val cloudSetup by produceState(CloudSetup(), cloud.version, tick, refresh) {
+        value =
+            withContext(Dispatchers.IO) {
+                CloudSetup(
+                    server = serverSummary(app),
+                    passwordSet = SecurePrefs.getKey(app, CloudBackup.SLOT_BACKUP_PASSWORD).isNotBlank(),
+                    configured = CloudBackup.config(app) != null,
+                    last = lastStatusText(app),
+                )
+            }
+    }
+
     val storage by produceState<Storage?>(null, tick, refresh) {
         value =
             withContext(Dispatchers.IO) {
@@ -132,7 +150,7 @@ fun PrivacyScreen(nav: AppNav) {
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
             if (uri != null) {
                 scope.launch {
-                    val r = withContext(Dispatchers.IO) { runCatching { writeText(app, uri, fullExport(app, emptyMap())) } }
+                    val r = withContext(Dispatchers.IO) { runCatching { writeText(app, uri, CloudBackup.settingsJson(app)) } }
                     say(if (r.isSuccess) resources.getString(R.string.privacy_exported) else resources.getString(R.string.privacy_export_failed, r.exceptionOrNull()?.message))
                 }
             }
@@ -146,8 +164,8 @@ fun PrivacyScreen(nav: AppNav) {
                     val r =
                         withContext(Dispatchers.IO) {
                             runCatching {
-                                val secrets = currentSecrets(app)
-                                val json = fullExport(app, secrets)
+                                val secrets = CloudBackup.providerKeys(app)
+                                val json = CloudBackup.settingsJson(app, secrets)
                                 writeText(app, uri, BackupCrypto.encrypt(json, pw))
                                 secrets.size
                             }
@@ -347,6 +365,21 @@ fun PrivacyScreen(nav: AppNav) {
                     },
                 ),
         )
+        cloudBackupGroup(
+            state = cloud,
+            title = resources.getString(R.string.backup_title),
+            footer = resources.getString(R.string.backup_footer),
+            serverSummary = cloudSetup.server,
+            passwordSet = cloudSetup.passwordSet,
+            configured = cloudSetup.configured,
+            lastStatus = cloudSetup.last,
+            includeKeys = backupKeys,
+            onIncludeKeys = { backupKeys = it },
+            includeHistory = backupHistory,
+            onIncludeHistory = { backupHistory = it },
+            autoOn = backupAuto,
+            onAuto = { backupAuto = it },
+        )
     }
 
     when (val d = dialog) {
@@ -484,6 +517,7 @@ fun PrivacyScreen(nav: AppNav) {
             )
         null -> Unit
     }
+    cloud.Dialogs()
     importJson?.let { json ->
         ImportReviewDialog(
             json = json,
@@ -582,26 +616,10 @@ private fun readText(
 
 private const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
 
-/** Settings, tones and dictionary, each read from where it really lives. */
-private fun fullExport(
-    context: Context,
-    secrets: Map<String, String>,
-): String =
-    SettingsBackup.export(
-        context.mainPrefs(),
-        ToneManager.prefs(context),
-        DictionaryManager.toJson(DictionaryManager.load(context)),
-        secrets,
-    )
-
-/** Every stored key, for an encrypted export. Never written unencrypted. */
-private fun currentSecrets(context: Context): Map<String, String> {
-    // Provider-scoped slots only: the shared legacy slots need an owner stamp
-    // to be readable, which an import may not set.
-    val out = LinkedHashMap<String, String>()
-    for (p in Provider.entries) {
-        SecurePrefs.getSttApiKey(context, p).takeIf { it.isNotBlank() }?.let { out[SecurePrefs.sttKeyFor(p)] = it }
-        SecurePrefs.getChatApiKey(context, p).takeIf { it.isNotBlank() }?.let { out[SecurePrefs.chatKeyFor(p)] = it }
-    }
-    return out
-}
+/** What the backup rows show; read off the main thread. */
+private data class CloudSetup(
+    val server: String = "",
+    val passwordSet: Boolean = false,
+    val configured: Boolean = false,
+    val last: String = "",
+)

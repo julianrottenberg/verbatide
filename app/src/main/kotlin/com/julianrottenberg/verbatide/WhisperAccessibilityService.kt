@@ -139,6 +139,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         LogStore.attach(this)
         // History retention also applies when nothing is dictated for weeks.
         Workers.run("verbatide-history") { HistoryManager.tidy(this) }
+        // The opt-in daily backup (a prefs read when it is off or not due).
+        CloudBackup.maybeAutoBackup(this)
         overlay =
             BubbleOverlay(
                 service = this,
