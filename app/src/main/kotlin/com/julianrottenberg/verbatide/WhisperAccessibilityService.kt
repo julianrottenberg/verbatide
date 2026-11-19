@@ -47,6 +47,10 @@ class WhisperAccessibilityService : AccessibilityService() {
     @Volatile
     private var state = State.IDLE
         set(value) {
+            if (field != value) {
+                stateChanges++
+                tapPolicy.disarm()
+            }
             val changed = field != value
             field = value
             if (changed) DictationTileService.refresh(this)
@@ -243,26 +247,20 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     // --- State machine ---
 
-    // Until when a second tap cancels the running transcription.
-    private var cancelArmedUntil = 0L
+    private val tapPolicy = TapPolicy(CANCEL_CONFIRM_MS)
+
+    // Counts state changes; a cancel arm belongs to the state it was set in.
+    private var stateChanges = 0
 
     private fun onTap() {
-        when (state) {
-            State.IDLE -> startRecording()
-            State.RECORDING -> stopAndTranscribe()
-            State.TRANSCRIBING -> {
-                // The bubble floats over other apps, so a stray tap is easy;
-                // cancelling throws the dictation away. The first tap only
-                // asks, a second one within the window cancels.
-                val now = SystemClock.elapsedRealtime()
-                if (now < cancelArmedUntil) {
-                    cancelArmedUntil = 0L
-                    cancelTranscription()
-                } else {
-                    cancelArmedUntil = now + CANCEL_CONFIRM_MS
-                    showFeedback(getString(R.string.service_tap_again_to_cancel), CANCEL_CONFIRM_MS, announce = true)
-                }
-            }
+        // The bubble floats over other apps, so a stray tap is easy; while
+        // transcribing it only asks, and a second tap cancels (TapPolicy).
+        when (tapPolicy.onTap(state, stateChanges, SystemClock.elapsedRealtime())) {
+            TapPolicy.Action.START -> startRecording()
+            TapPolicy.Action.STOP -> stopAndTranscribe()
+            TapPolicy.Action.ASK_TO_CANCEL ->
+                showFeedback(getString(R.string.service_tap_again_to_cancel), CANCEL_CONFIRM_MS, announce = true)
+            TapPolicy.Action.CANCEL -> cancelTranscription()
         }
     }
 

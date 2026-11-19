@@ -267,6 +267,35 @@ object QuotaChecker {
         return url to model
     }
 
+    enum class KeyCheck { WORKS, REJECTED, NO_CREDIT, UNREACHABLE, NOT_CHECKABLE }
+
+    /**
+     * Checks a key the user just saved, with the same one tiny request as the
+     * usage check, sent only because the user saved it. Providers without a
+     * chat endpoint (fal.ai) and Custom endpoints (whose transcription and
+     * chat addresses differ) are not checked. Blocking: call off the main
+     * thread.
+     */
+    fun checkKey(
+        prefs: SharedPreferences,
+        provider: Provider,
+        apiKey: String,
+    ): KeyCheck {
+        if (!provider.supportsChat || provider == Provider.CUSTOM || apiKey.isBlank()) return KeyCheck.NOT_CHECKABLE
+        val (url, model) = endpointFor(prefs, provider) ?: return KeyCheck.NOT_CHECKABLE
+        val probe = probe(url, model, apiKey)
+        return when {
+            probe.verdict == Verdict.OK -> {
+                // A pause from the previous key no longer applies.
+                ProviderConfig.Purpose.entries.forEach { ProviderHealth.clear(prefs, provider, it) }
+                KeyCheck.WORKS
+            }
+            probe.label == "out of quota" -> KeyCheck.NO_CREDIT
+            probe.verdict == Verdict.BLOCKED -> KeyCheck.REJECTED
+            else -> KeyCheck.UNREACHABLE
+        }
+    }
+
     /**
      * One tiny chat completion. Synchronous on purpose — callers run this off
      * the main thread.

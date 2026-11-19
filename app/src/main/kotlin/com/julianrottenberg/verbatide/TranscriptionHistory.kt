@@ -359,9 +359,13 @@ object HistoryManager {
             val cutoff = if (maxDays > 0) now - maxDays * 24L * 3600_000L else Long.MIN_VALUE
             var kept = entries.filter { it.ts >= cutoff }.sortedBy { it.ts }
             if (maxBytes > 0) {
+                // Trim to 90% of the cap, not just under it: trimming to the
+                // cap left the file one dictation short of it, so every later
+                // dictation rewrote the whole file again.
+                val target = maxBytes * 9 / 10
                 var total = kept.sumOf { sizeOf(it) }
                 var drop = 0
-                while (total > maxBytes && drop < kept.size) {
+                while (total > target && drop < kept.size) {
                     total -= sizeOf(kept[drop])
                     drop++
                 }
@@ -372,7 +376,9 @@ object HistoryManager {
 
         private fun lastCompactedAt(): Long = prefs?.getLong(KEY_COMPACTED_AT, 0L) ?: 0L
 
-        private fun sizeOf(e: HistoryEntry): Long = toJson(e).toString().length + 1L
+        // Bytes on disk (UTF-8), to compare with the file length and the cap;
+        // counting characters undercounted every non-ASCII transcript.
+        private fun sizeOf(e: HistoryEntry): Long = toJson(e).toString().toByteArray(Charsets.UTF_8).size + 1L
 
         private fun isLegacyArray(): Boolean {
             if (!file.isFile || file.length() == 0L) return false

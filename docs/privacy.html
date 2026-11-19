@@ -51,7 +51,7 @@
       <li><strong>On-device mode:</strong> your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.</li>
       <li><strong>Cloud mode:</strong> the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.</li>
       <li><strong>Everything else:</strong> history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.</li>
-      <li><strong>Two kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, and an optional daily usage check that sends the word <code>ok</code> to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).</li>
+      <li><strong>Three kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, one check of an API key right after you save it, and an optional daily usage check that sends the word <code>ok</code> to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).</li>
     </ul>
 
     <h2>What exists, and where it lives</h2>
@@ -137,6 +137,7 @@
         <tr><td>You re-transcribe or re-run cleanup (on-device re-transcription sends nothing)</td><td>The kept WAV, or the selected transcript</td><td>The relevant provider chain</td></tr>
         <tr><td>You run a benchmark</td><td>Kept audio and/or text</td><td>Every provider being tested</td></tr>
         <tr><td>Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now)</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
+        <tr><td>When you save an API key</td><td>The same request as the usage check, once, to check the key you just entered (not for fal.ai or a Custom endpoint)</td><td>That provider</td></tr>
         <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
       </tbody>
     </table>

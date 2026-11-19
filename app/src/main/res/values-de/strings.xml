@@ -79,6 +79,9 @@
     <string name="engine_cloud_no_key">Cloud · noch kein API-Schlüssel</string>
 
     <!-- Settings -->
+    <string name="settings_summary_title">Deine Einrichtung</string>
+    <string name="settings_summary_history_on">Verlauf auf diesem Telefon</string>
+    <string name="settings_summary_history_off">Verlauf aus</string>
     <string name="settings_transcription_sub">Engine, Sprache, Anbieter und Schlüssel</string>
     <string name="settings_cleanup_sub">Wie stark der Text nach der Transkription aufgeräumt wird</string>
     <string name="settings_personalize_sub">Wörterbuch, App-Schreibstile und Sprachbefehle</string>
@@ -365,6 +368,11 @@
     <string name="providers_key_set_desc">Schlüssel gesetzt</string>
     <string name="providers_no_key_yet">Noch kein Schlüssel. Du wirst danach gefragt.</string>
     <string name="providers_msg_saved">Schlüssel für %1$s gespeichert</string>
+    <string name="providers_msg_checking">%1$s-Schlüssel gespeichert. Wird geprüft…</string>
+    <string name="providers_msg_key_works">Der %1$s-Schlüssel funktioniert.</string>
+    <string name="providers_msg_key_rejected">%1$s hat den Schlüssel abgelehnt. Prüfe, ob er vollständig kopiert wurde.</string>
+    <string name="providers_msg_key_no_credit">Der %1$s-Schlüssel ist gültig, aber das Konto hat kein Guthaben.</string>
+    <string name="providers_msg_key_unchecked">%1$s-Schlüssel gespeichert. Er konnte gerade nicht geprüft werden (keine Verbindung?).</string>
     <string name="providers_msg_removed">Schlüssel für %1$s entfernt</string>
 
     <!-- History -->

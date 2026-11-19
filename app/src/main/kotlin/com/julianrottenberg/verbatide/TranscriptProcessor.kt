@@ -143,7 +143,8 @@ class TranscriptProcessor(
         transcript: String,
         error: String?,
     ): Settled {
-        val reason = SecurePrefs.redact(error).take(90).ifBlank { null }
+        // The reason in the user's language; the provider's raw wording is in the log.
+        val reason = if (error.isNullOrBlank()) null else FailureText.describe(SafeError.summary(error), strings)
         return Settled(
             text = transcript,
             cleaned = false,

@@ -113,6 +113,21 @@ class LocalTranscriber private constructor(
                 ?: installed.first()
         }
 
+        /**
+         * Longest piece of audio one decode gets. Whisper reads 30 s per pass
+         * and drops the rest. The others accept a whole recording, but one
+         * 13-minute pass holds every frame's features in native memory at
+         * once and shows nothing until the end; splitting at quiet points
+         * keeps memory flat and lets a cancel stop between pieces. Moonshine
+         * is trained on short utterances, so it gets short pieces too.
+         */
+        internal fun chunkSecondsFor(config: OfflineModelConfig): Int =
+            when {
+                config.modelType == "whisper" -> 30
+                config.moonshine.preprocessor.isNotEmpty() -> 30
+                else -> 90
+            }
+
         /** Create a LocalTranscriber for the given model directory name. Returns null on failure. */
         fun create(ctx: Context, modelName: String): LocalTranscriber? {
             val modelDir = File(ctx.filesDir, "models/$modelName")
@@ -131,7 +146,7 @@ class LocalTranscriber private constructor(
             return try {
                 val recognizer = OfflineRecognizer(assetManager = null, config = config)
                 Log.i(TAG, "Loaded model: $modelName")
-                LocalTranscriber(recognizer, if (config.modelConfig.modelType == "whisper") 30 else null)
+                LocalTranscriber(recognizer, chunkSecondsFor(config.modelConfig))
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load model: ${e.message}")
                 null

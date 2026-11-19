@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -14,7 +15,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.TextView
-import kotlin.math.abs
 
 /**
  * The two overlay windows the dictation service draws: the [BubbleView]
@@ -309,18 +309,18 @@ class BubbleOverlay(
         private var startY = 0
         private var touchX = 0f
         private var touchY = 0f
-        private var dragging = false
-        // Holding the bubble arms a discard; it happens on release, and sliding
-        // away first keeps the recording. A long tap meant to stop must not
-        // throw the dictation away without warning.
-        private var discardArmed = false
-        private val slop = ViewConfiguration.get(service).scaledTouchSlop
-        private val longPress =
+        // Holding arms a discard that happens on release; sliding away keeps
+        // the recording (the rules live in BubbleGesture, which is tested).
+        private val gesture =
+            BubbleGesture(
+                slopPx = ViewConfiguration.get(service).scaledTouchSlop.toFloat(),
+                holdMs = maxOf(ViewConfiguration.getLongPressTimeout().toLong(), HOLD_TO_DISCARD_MS),
+            )
+        private val holdCheck =
             Runnable {
-                if (canDiscard() && !dragging) {
-                    discardArmed = true
+                if (gesture.onHoldElapsed(SystemClock.uptimeMillis(), canDiscard()) == BubbleGesture.Result.ARMED) {
                     haptic(confirm = false)
-                    showMessage(service.getString(R.string.bubble_release_to_discard), durationMs = 0, announce = false)
+                    showMessage(service.getString(R.string.bubble_release_to_discard), durationMs = 0, announce = true, rememberForTalkBack = false)
                 }
             }
 
@@ -335,51 +335,41 @@ class BubbleOverlay(
                     startY = params.y
                     touchX = ev.rawX
                     touchY = ev.rawY
-                    dragging = false
-                    discardArmed = false
-                    handler.postDelayed(longPress, maxOf(ViewConfiguration.getLongPressTimeout().toLong(), HOLD_TO_DISCARD_MS))
+                    gesture.onDown(ev.rawX, ev.rawY, SystemClock.uptimeMillis())
+                    handler.postDelayed(holdCheck, maxOf(ViewConfiguration.getLongPressTimeout().toLong(), HOLD_TO_DISCARD_MS))
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.rawX - touchX
-                    val dy = ev.rawY - touchY
-                    if (!dragging && abs(dx) + abs(dy) > slop) {
-                        dragging = true
-                        handler.removeCallbacks(longPress)
-                        if (discardArmed) {
-                            // Slid away: keep the recording.
-                            discardArmed = false
-                            hideMessage()
-                        }
-                    }
-                    if (dragging) {
-                        params.x = (startX + dx).toInt()
-                        params.y = clampY((startY + dy).toInt())
+                    if (gesture.onMove(ev.rawX, ev.rawY) == BubbleGesture.Result.DISARMED) hideMessage()
+                    if (gesture.dragging) {
+                        handler.removeCallbacks(holdCheck)
+                        params.x = (startX + ev.rawX - touchX).toInt()
+                        params.y = clampY((startY + ev.rawY - touchY).toInt())
                         runCatching { wm.updateViewLayout(v, params) }
                         positionMessage()
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    handler.removeCallbacks(longPress)
-                    when {
-                        discardArmed -> {
-                            discardArmed = false
+                    handler.removeCallbacks(holdCheck)
+                    when (gesture.onUp(canDiscard())) {
+                        BubbleGesture.Result.DISCARD -> {
                             hideMessage()
-                            if (canDiscard()) onDiscard()
+                            onDiscard()
                         }
-                        dragging -> snapToSide()
-                        else -> v.performClick()
+                        BubbleGesture.Result.DRAG_END -> snapToSide()
+                        BubbleGesture.Result.TAP -> v.performClick()
+                        else -> hideMessage()
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPress)
-                    if (discardArmed) {
-                        discardArmed = false
-                        hideMessage()
+                    handler.removeCallbacks(holdCheck)
+                    when (gesture.onCancel()) {
+                        BubbleGesture.Result.DISARMED -> hideMessage()
+                        BubbleGesture.Result.DRAG_END -> snapToSide()
+                        else -> Unit
                     }
-                    if (dragging) snapToSide()
                     true
                 }
                 else -> false

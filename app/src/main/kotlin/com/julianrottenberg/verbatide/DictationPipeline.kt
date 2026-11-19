@@ -416,7 +416,9 @@ class DictationPipeline<F>(
             when {
                 o.timedOut -> strings.get(R.string.service_timeout, o.provider.displayName, budgetMs / 1000)
                 o.error == null -> strings.get(R.string.service_no_speech)
-                else -> strings.get(R.string.service_transcription_failed, SecurePrefs.redact(o.error).take(120))
+                // The provider's own wording (English, often technical) is in
+                // the diagnostic log; the user gets the reason in their language.
+                else -> strings.get(R.string.service_transcription_failed, FailureText.describe(SafeError.summary(o.error), strings))
             }
         finish(token, message, if (o.timedOut) 4000 else 5000)
     }

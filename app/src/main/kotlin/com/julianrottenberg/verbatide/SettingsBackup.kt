@@ -519,7 +519,9 @@ object SettingsBackup {
     private fun urlProblem(raw: String): String? {
         val url = raw.trim()
         if (!ProviderConfig.isValidCustomUrl(url)) return "not a valid https endpoint"
-        if (url.startsWith("http://") && !ProviderConfig.isLoopbackHttp(url)) {
+        // java.net.URL lowercases the scheme, so "HTTP://" is plain http too.
+        val cleartext = runCatching { java.net.URL(url).protocol == "http" }.getOrDefault(false)
+        if (cleartext && !ProviderConfig.isLoopbackHttp(url)) {
             return "cleartext http is only allowed for localhost"
         }
         return null

@@ -79,6 +79,9 @@
     <string name="engine_cloud_no_key">Cloud · no API key yet</string>
 
     <!-- Settings -->
+    <string name="settings_summary_title">Your setup</string>
+    <string name="settings_summary_history_on">History kept on this phone</string>
+    <string name="settings_summary_history_off">History off</string>
     <string name="settings_transcription_sub">Engine, language, providers and keys</string>
     <string name="settings_cleanup_sub">How much the text is tidied after transcription</string>
     <string name="settings_personalize_sub">Dictionary, app tones and voice commands</string>
@@ -365,6 +368,11 @@
     <string name="providers_key_set_desc">Key set</string>
     <string name="providers_no_key_yet">No key yet. You will be asked for one.</string>
     <string name="providers_msg_saved">Saved the %1$s key</string>
+    <string name="providers_msg_checking">Saved the %1$s key. Checking it…</string>
+    <string name="providers_msg_key_works">The %1$s key works.</string>
+    <string name="providers_msg_key_rejected">%1$s rejected the key. Check that it was copied whole.</string>
+    <string name="providers_msg_key_no_credit">The %1$s key is valid, but the account has no credit.</string>
+    <string name="providers_msg_key_unchecked">Saved the %1$s key. It couldn\'t be checked right now (no connection?).</string>
     <string name="providers_msg_removed">Removed the %1$s key</string>
 
     <!-- History -->

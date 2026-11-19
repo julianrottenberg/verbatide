@@ -507,7 +507,7 @@ class DictationPipelineTest {
         assertEquals(1, entry.fallbackDepth)
         assertEquals(SafeError.summary("HTTP 503 down"), entry.failure)
         assertEquals("rec-1", entry.recording)
-        assertEquals(listOf("service_transcription_failed(HTTP 503 down)" to 5000L), ui.finished)
+        assertEquals(listOf("service_transcription_failed(failure_http(503,failure_http_provider))" to 5000L), ui.finished)
     }
 
     @Test fun `a provider that never answers times out`() {

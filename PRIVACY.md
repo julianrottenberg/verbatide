@@ -11,7 +11,7 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 - **On-device mode:** your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.
 - **Cloud mode:** the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.
 - **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.
-- **Two kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, and an optional daily usage check that sends the word `ok` to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).
+- **Three kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, one check of an API key right after you save it, and an optional daily usage check that sends the word `ok` to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).
 
 ## What exists, and where it lives
 
@@ -106,6 +106,7 @@ Verbatide makes a network request only in these situations:
 | You re-transcribe or re-run cleanup | The kept WAV (re-transcribed on the phone in on-device mode), or the selected transcript | The relevant provider chain; nothing for an on-device re-transcription |
 | You run a benchmark | Kept audio and/or text | Every provider being tested |
 | Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now) | A chat request whose user message is `ok`, at most 8 tokens | The providers in the chains you use |
+| When you save an API key | The same request as the usage check, once, to check the key you just entered (not for fal.ai or a Custom endpoint) | That provider |
 | You download a model | Nothing about you; a plain GET | `github.com/k2-fsa/sherpa-onnx/releases` |
 
 The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.

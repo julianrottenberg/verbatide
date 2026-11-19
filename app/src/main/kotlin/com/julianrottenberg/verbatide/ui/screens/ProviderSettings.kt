@@ -35,6 +35,7 @@ import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
 import com.julianrottenberg.verbatide.ProviderHealth
+import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.ui.AppIcons
@@ -169,13 +170,23 @@ class ProviderSettingsState internal constructor(
                 return@launch
             }
             keyVersion++
-            onMessage(
-                if (value.isBlank()) {
-                    appContext.getString(R.string.providers_msg_removed, p.displayName)
-                } else {
-                    appContext.getString(R.string.providers_msg_saved, p.displayName)
-                },
-            )
+            if (value.isBlank()) {
+                onMessage(appContext.getString(R.string.providers_msg_removed, p.displayName))
+                return@launch
+            }
+            // Check the key right away, so a typo shows up now and not as a
+            // failed dictation later.
+            onMessage(appContext.getString(R.string.providers_msg_checking, p.displayName))
+            val check = withContext(Dispatchers.IO) { QuotaChecker.checkKey(prefs, p, value) }
+            val msg =
+                when (check) {
+                    QuotaChecker.KeyCheck.WORKS -> R.string.providers_msg_key_works
+                    QuotaChecker.KeyCheck.REJECTED -> R.string.providers_msg_key_rejected
+                    QuotaChecker.KeyCheck.NO_CREDIT -> R.string.providers_msg_key_no_credit
+                    QuotaChecker.KeyCheck.UNREACHABLE -> R.string.providers_msg_key_unchecked
+                    QuotaChecker.KeyCheck.NOT_CHECKABLE -> R.string.providers_msg_saved
+                }
+            onMessage(appContext.getString(msg, p.displayName))
         }
     }
 }

@@ -32,9 +32,10 @@ class HistoryTest {
         for (i in 1..4) store.append(entry(ts(i), "e$i"), now = ts(10), maxBytes = 0, maxDays = 0)
         store.removeByTs(ts(2))
 
-        // Cap that fits exactly two equal-sized entries.
-        val oneSize = file.readLines().first { it.isNotBlank() }.length + 1L
-        val cap = oneSize * 2
+        // Trimming goes down to 90% of the cap: this cap leaves room for two
+        // equal-sized entries after the trim.
+        val oneSize = file.readLines().first { it.isNotBlank() }.toByteArray().size + 1L
+        val cap = oneSize * 23 / 10
 
         store.append(entry(ts(5), "e5"), now = ts(10), maxBytes = cap, maxDays = 0)
 
@@ -187,5 +188,19 @@ class HistoryTest {
         file.writeText(JSONArray().put(entryJson(entry(ts(1), "a"))).put(entryJson(entry(ts(2), "b"))).toString())
         assertEquals("b", store.latest()!!.text)
         assertEquals(2, store.count())
+    }
+
+    @Test
+    fun `after a trim the next append at the cap does not rewrite the whole file`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        store.append(entry(ts(1), "e01"), now = ts(100), maxBytes = 0, maxDays = 0)
+        val oneSize = file.readLines().first { it.isNotBlank() }.toByteArray().size + 1L
+        val cap = oneSize * 10
+        for (i in 2..11) store.append(entry(ts(i), "e%02d".format(i)), now = ts(100), maxBytes = cap, maxDays = 0)
+        assertTrue("trimmed below the cap", file.length() <= cap * 9 / 10)
+        val next = store.append(entry(ts(12), "e12"), now = ts(100), maxBytes = cap, maxDays = 0)
+        assertEquals("a plain append, no rewrite", null, next?.kept)
+        file.parentFile.deleteRecursively()
     }
 }

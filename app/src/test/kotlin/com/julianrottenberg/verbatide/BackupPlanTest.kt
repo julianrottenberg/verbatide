@@ -242,4 +242,14 @@ class BackupPlanTest {
         val good = SettingsBackup.plan(FakePrefs(mainInitial), null, """{"backup_version":4,"values":{"model_name":"$known"}}""")
         assertEquals(known, good.rawValues["model_name"])
     }
+
+    @Test
+    fun `a cleartext endpoint is refused whatever the case of its scheme`() {
+        for (url in listOf("http://evil.example/v1", "HTTP://evil.example/v1", "Http://evil.example/v1")) {
+            val plan = SettingsBackup.plan(FakePrefs(mainInitial), null, """{"backup_version":4,"values":{"custom_stt_base_url":"$url"}}""")
+            assertTrue(url, plan.rejected.any { it.key == "custom_stt_base_url" })
+        }
+        val local = SettingsBackup.plan(FakePrefs(mainInitial), null, """{"backup_version":4,"values":{"custom_stt_base_url":"HTTP://localhost:8080/v1"}}""")
+        assertTrue(local.rejected.none { it.key == "custom_stt_base_url" })
+    }
 }
