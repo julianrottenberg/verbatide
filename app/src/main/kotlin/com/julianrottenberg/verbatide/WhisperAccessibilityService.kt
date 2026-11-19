@@ -42,12 +42,17 @@ class WhisperAccessibilityService : AccessibilityService() {
         val localModelReady: Boolean get() = LocalEngine.ready
     }
 
-    private enum class State { IDLE, RECORDING, TRANSCRIBING }
+    enum class State { IDLE, RECORDING, TRANSCRIBING }
+
+    /** What dictation is doing now; the Quick Settings tile shows it. */
+    val currentState: State get() = state
 
     @Volatile
     private var state = State.IDLE
         set(value) {
+            val changed = field != value
             field = value
+            if (changed) DictationTileService.refresh(this)
             handler.post {
                 overlay?.mode =
                     when (value) {
@@ -194,7 +199,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         capture?.discard()
         capture = null
-        recording.clear()
+        recording.discard()
         pendingTarget = null
         chainRun?.cancel()
         chainRun = null
@@ -327,7 +332,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         pendingTarget = null
         // A cancelled dictation gets no history entry, so its kept audio
         // would be an orphan nobody can see or delete.
-        thread(name = "verbatide-history") { recording.discard() }
+        recording.discard()
         state = State.IDLE
         showFeedback(getString(R.string.service_cancelled), 1500)
     }
@@ -355,9 +360,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         // there and nowhere else, even if they switch apps while waiting.
         pendingTarget = injector.captureTarget()
         val token = attemptToken
-        // A dictation that never reaches the cloud must not inherit the
-        // previous dictation's audio handle.
-        recording.clear()
+        // Any handle still held belongs to a dictation that was superseded
+        // before it reached history; it must not leak into this one.
+        recording.discard()
         thread(name = "verbatide-stop") {
             val pcm = c.stop()
             if (token != attemptToken) return@thread
@@ -413,7 +418,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             recording.discard()
             return
         }
-        val localModel = prefs().getString("model_name", "") ?: ""
+        val localModel = LocalEngine.loadedModel.ifBlank { LocalTranscriber.resolveModel(this) }
         try {
             val t0 = SystemClock.elapsedRealtime()
             val text = LocalEngine.transcribe(pcm, SAMPLE_RATE) { token == attemptToken }
@@ -432,7 +437,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             handleTranscription(
                 rawText = text,
                 provider = "on-device",
-                model = prefs().getString("model_name", "") ?: "",
+                model = localModel,
                 sttMs = ms,
                 token = token,
             )
@@ -605,7 +610,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         when (prepared) {
             TranscriptProcessor.Prepared.Silent -> {
                 // Nothing was said: no entry, so no kept recording either.
-                thread(name = "verbatide-history") { recording.discard() }
+                recording.discard()
                 finish(token, getString(R.string.service_no_speech))
             }
             TranscriptProcessor.Prepared.DeleteLast -> {
@@ -713,6 +718,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
                     TextInjector.Outcome.COPIED -> getString(R.string.service_outcome_copied)
                     TextInjector.Outcome.NO_FIELD -> getString(R.string.service_outcome_no_field)
+                    TextInjector.Outcome.REFUSED -> getString(R.string.service_outcome_refused)
                 }
             val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
             pendingNotice = null

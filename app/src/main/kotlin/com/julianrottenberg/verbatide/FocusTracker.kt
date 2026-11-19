@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
@@ -32,15 +33,28 @@ class FocusTracker(
     @Volatile var focused: Boolean = false
         private set
 
+    // When the first still-pending request was made; 0 when none is pending.
+    @Volatile private var pendingSince = 0L
+
     private val check =
         Runnable {
+            pendingSince = 0L
             val now = compute()
             focused = now
             main.post { onResult(now) }
         }
 
-    /** Re-checks after [delayMs]; a newer request replaces a pending one. */
+    /**
+     * Re-checks after [delayMs]; a newer request replaces a pending one, so a
+     * burst of events costs one check. A steady stream of events (a chat that
+     * redraws every 100 ms) cannot postpone the check for more than
+     * [MAX_WAIT_MS]: after that the pending one is left to run.
+     */
     fun schedule(delayMs: Long = 0) {
+        val now = SystemClock.uptimeMillis()
+        val since = pendingSince
+        if (since != 0L && now - since >= MAX_WAIT_MS) return
+        if (since == 0L) pendingSince = now
         background.removeCallbacks(check)
         background.postDelayed(check, delayMs)
     }
@@ -84,5 +98,9 @@ class FocusTracker(
             }
         }
         return false
+    }
+
+    private companion object {
+        const val MAX_WAIT_MS = 600L
     }
 }

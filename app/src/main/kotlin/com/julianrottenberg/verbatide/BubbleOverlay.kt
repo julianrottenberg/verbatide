@@ -36,8 +36,24 @@ class BubbleOverlay(
     private val handler = Handler(Looper.getMainLooper())
     private val wm get() = service.getSystemService(AccessibilityService.WINDOW_SERVICE) as WindowManager
     private val dp get() = service.resources.displayMetrics.density
-    private val screenW get() = service.resources.displayMetrics.widthPixels
-    private val screenH get() = service.resources.displayMetrics.heightPixels
+
+    /*
+     * The overlay windows fit inside the system bars and the display cutout
+     * (see [FIT]), so their coordinates start below the status bar. Bounds
+     * are that usable area, not the raw display, so a dragged or restored
+     * bubble can never sit under the status bar or the gesture area.
+     */
+    private val usable: android.graphics.Point
+        get() {
+            val m = wm.currentWindowMetrics
+            val ins = m.windowInsets.getInsetsIgnoringVisibility(FIT)
+            return android.graphics.Point(
+                (m.bounds.width() - ins.left - ins.right).coerceAtLeast(1),
+                (m.bounds.height() - ins.top - ins.bottom).coerceAtLeast(1),
+            )
+        }
+    private val screenW get() = usable.x
+    private val screenH get() = usable.y
 
     private var bubble: BubbleView? = null
     private var message: TextView? = null
@@ -94,7 +110,10 @@ class BubbleOverlay(
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT,
-                ).apply { gravity = Gravity.TOP or Gravity.START }
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    fitInsetsTypes = FIT
+                }
         view.setOnTouchListener(DragHandler(params))
 
         val pill =
@@ -119,7 +138,10 @@ class BubbleOverlay(
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSLUCENT,
-                ).apply { gravity = Gravity.TOP or Gravity.START }
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    fitInsetsTypes = FIT
+                }
 
         bubble = view
         bubbleParams = params
@@ -326,5 +348,6 @@ class BubbleOverlay(
         private const val GAP_DP = 4
         private const val KEY_SIDE_END = "bubble_side_end"
         private const val KEY_Y_PERMILLE = "bubble_y_permille"
+        private val FIT = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
     }
 }

@@ -305,6 +305,10 @@ object SettingsBackup {
                     v !is String -> rejected += Rejected(key, "expected a string")
                     IDENTITY_KEYS.contains(key) && !providerNamesValid(v) ->
                         rejected += Rejected(key, "contains an unknown provider name")
+                    // Only a model the app knows how to download; anything else
+                    // would name a directory the engine then tries to load.
+                    key == "model_name" && v.isNotEmpty() && MODEL_CATALOG.none { it.archive == v } ->
+                        rejected += Rejected(key, "not a known on-device model")
                     else -> acceptMain(key, v)
                 }
                 continue

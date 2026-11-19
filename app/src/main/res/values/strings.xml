@@ -645,6 +645,9 @@
     <string name="tile_subtitle_off">Turn on Verbatide first</string>
     <string name="tile_cd_running">Start or stop dictation</string>
     <string name="tile_cd_off">Open Verbatide to turn it on</string>
+    <string name="tile_subtitle_recording">Recording · tap to stop</string>
+    <string name="tile_subtitle_working">Transcribing…</string>
+    <string name="tile_cd_recording">Recording. Tap to stop dictation</string>
 
     <!-- While dictating (service messages) -->
     <string name="service_mic_off">Microphone access is off. Open Verbatide to allow it.</string>
@@ -672,6 +675,7 @@
     <string name="service_cleaning">Cleaning up…</string>
     <string name="service_outcome_copied">You left the field, so it\'s on the clipboard. Paste it where you want it.</string>
     <string name="service_outcome_no_field">No text field was selected. It\'s on the clipboard.</string>
+    <string name="service_outcome_refused">That field is now a password field, so nothing was inserted or copied.</string>
     <string name="service_inserted">Inserted</string>
     <string name="dictation_reason_unavailable">unavailable</string>
     <string name="dictation_reason_empty">returned nothing</string>

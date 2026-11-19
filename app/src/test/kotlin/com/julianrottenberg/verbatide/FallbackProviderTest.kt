@@ -177,6 +177,10 @@ class FallbackProviderTest {
         assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("401 Unauthorized"))
         assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("invalid api key"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("429 too many requests"))
+        // MiniMax codes count only as whole numbers, not inside a request id.
+        assertEquals(ProviderHealth.Failure.QUOTA, ProviderHealth.classify("{\"base_resp\":{\"status_code\":1008}}"))
+        assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("status_code 1004"))
+        assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("HTTP 500 trace 7a10084f req 210041"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("503 overloaded"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify(null))
     }

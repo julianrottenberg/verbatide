@@ -645,6 +645,9 @@
     <string name="tile_subtitle_off">Schalte zuerst Verbatide ein</string>
     <string name="tile_cd_running">Diktat starten oder stoppen</string>
     <string name="tile_cd_off">Verbatide öffnen, um es einzuschalten</string>
+    <string name="tile_subtitle_recording">Aufnahme · tippen zum Stoppen</string>
+    <string name="tile_subtitle_working">Wird transkribiert…</string>
+    <string name="tile_cd_recording">Aufnahme läuft. Tippen, um das Diktat zu beenden</string>
 
     <!-- While dictating (service messages) -->
     <string name="service_mic_off">Der Mikrofonzugriff ist aus. Öffne Verbatide, um ihn zu erlauben.</string>
@@ -672,6 +675,7 @@
     <string name="service_cleaning">Wird aufgeräumt…</string>
     <string name="service_outcome_copied">Du hast das Feld verlassen, der Text liegt in der Zwischenablage. Füge ihn dort ein, wo du ihn haben willst.</string>
     <string name="service_outcome_no_field">Es war kein Textfeld ausgewählt. Der Text liegt in der Zwischenablage.</string>
+    <string name="service_outcome_refused">Das Feld ist jetzt ein Passwortfeld. Es wurde nichts eingefügt oder kopiert.</string>
     <string name="service_inserted">Eingefügt</string>
     <string name="dictation_reason_unavailable">nicht verfügbar</string>
     <string name="dictation_reason_empty">hat nichts zurückgegeben</string>

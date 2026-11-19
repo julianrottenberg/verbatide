@@ -16,22 +16,35 @@ class DictationTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         val tile = qsTile ?: return
-        val running = WhisperAccessibilityService.instance != null
-        tile.state = Tile.STATE_INACTIVE
+        val service = WhisperAccessibilityService.instance
+        val state = service?.currentState
+        // Active (highlighted) while a dictation is running, so the tile
+        // itself shows that the microphone is on.
+        tile.state = if (state == null || state == WhisperAccessibilityService.State.IDLE) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
         tile.label = getString(R.string.qs_tile_label)
         tile.subtitle =
-            if (running) {
-                getString(R.string.tile_subtitle_running)
-            } else {
-                getString(R.string.tile_subtitle_off)
+            when (state) {
+                null -> getString(R.string.tile_subtitle_off)
+                WhisperAccessibilityService.State.IDLE -> getString(R.string.tile_subtitle_running)
+                WhisperAccessibilityService.State.RECORDING -> getString(R.string.tile_subtitle_recording)
+                WhisperAccessibilityService.State.TRANSCRIBING -> getString(R.string.tile_subtitle_working)
             }
         tile.contentDescription =
-            if (running) {
-                getString(R.string.tile_cd_running)
-            } else {
-                getString(R.string.tile_cd_off)
+            when (state) {
+                null -> getString(R.string.tile_cd_off)
+                WhisperAccessibilityService.State.RECORDING -> getString(R.string.tile_cd_recording)
+                else -> getString(R.string.tile_cd_running)
             }
         tile.updateTile()
+    }
+
+    companion object {
+        /** Asks the system to re-read the tile (it calls onStartListening if it is visible). */
+        fun refresh(ctx: android.content.Context) {
+            runCatching {
+                requestListeningState(ctx, android.content.ComponentName(ctx, DictationTileService::class.java))
+            }
+        }
     }
 
     override fun onClick() {

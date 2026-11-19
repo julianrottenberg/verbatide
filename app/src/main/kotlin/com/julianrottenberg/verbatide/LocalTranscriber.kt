@@ -63,6 +63,21 @@ class LocalTranscriber private constructor(
             return modelsDir.listFiles()?.filter { it.isDirectory }?.map { it.name } ?: emptyList()
         }
 
+        /**
+         * The model the app will use: the one chosen in settings if it is
+         * installed, else the first installed model in catalog order. Every
+         * place that names "the on-device model" (the engine, Home, history)
+         * resolves it here, so they cannot disagree after a delete or import.
+         */
+        fun resolveModel(ctx: Context): String {
+            val installed = availableModels(ctx)
+            if (installed.isEmpty()) return ""
+            val chosen = AppPrefs.of(ctx).getString("model_name", "").orEmpty()
+            return chosen.takeIf { it in installed }
+                ?: MODEL_CATALOG.map { it.archive }.firstOrNull { it in installed }
+                ?: installed.first()
+        }
+
         /** Create a LocalTranscriber for the given model directory name. Returns null on failure. */
         fun create(ctx: Context, modelName: String): LocalTranscriber? {
             val modelDir = File(ctx.filesDir, "models/$modelName")

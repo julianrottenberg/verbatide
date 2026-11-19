@@ -176,4 +176,12 @@ class FalTranscriberTest {
             org.junit.Assert.assertNull(bad, FalTranscriber.trustedQueueUrl(bad))
         }
     }
+
+    @org.junit.Test fun `storage URLs must be https without credentials`() {
+        val signed = "https://v3.fal.media/files/upload/abc?X-Amz-Signature=x%2By"
+        org.junit.Assert.assertEquals(signed, FalTranscriber.httpsUrl(signed))
+        org.junit.Assert.assertNull(FalTranscriber.httpsUrl("http://v3.fal.media/files/upload/abc"))
+        org.junit.Assert.assertNull(FalTranscriber.httpsUrl("https://user:pw@v3.fal.media/x"))
+        org.junit.Assert.assertNull(FalTranscriber.httpsUrl(""))
+    }
 }

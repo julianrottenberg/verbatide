@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.LocalEngine
+import com.julianrottenberg.verbatide.LocalTranscriber
 import com.julianrottenberg.verbatide.DownloadState
 import com.julianrottenberg.verbatide.LogStore
 import com.julianrottenberg.verbatide.MODEL_CATALOG
@@ -121,7 +123,21 @@ class TranscriptionViewModel(
 
     fun delete(model: Model) {
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { ModelDownloader.delete(getApplication(), model) }
+            val app = getApplication<Application>()
+            val ok =
+                withContext(Dispatchers.IO) {
+                    val deleted = ModelDownloader.delete(app, model)
+                    // Deleting the model in use moves the choice to another
+                    // installed one (or none), and the engine follows, so the
+                    // next dictation and the Home status agree.
+                    val prefs = AppPrefs.of(app)
+                    if (prefs.getString("model_name", "") == model.archive) {
+                        val next = LocalTranscriber.resolveModel(app).takeIf { it != model.archive }.orEmpty()
+                        prefs.edit().putString("model_name", next).apply()
+                    }
+                    if (LocalEngine.loadedModel == model.archive) LocalEngine.reload(app)
+                    deleted
+                }
             _progress.update { it - model.archive }
             refreshInstalled()
             _messages.trySend(

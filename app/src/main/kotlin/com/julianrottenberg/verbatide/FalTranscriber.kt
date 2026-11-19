@@ -216,6 +216,14 @@ object FalTranscriber {
     private const val QUEUE_HOST = "queue.fal.run"
     private val REQUEST_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
 
+    /** The URL if it is https without embedded credentials, else null. */
+    internal fun httpsUrl(raw: String?): String? {
+        val t = raw?.trim().orEmpty()
+        val u = t.toHttpUrlOrNull() ?: return null
+        // The raw string is returned: a signed URL must reach OkHttp as fal wrote it.
+        return if (u.scheme == "https" && u.username.isEmpty() && u.password.isEmpty()) t else null
+    }
+
     /** The URL if it is https://queue.fal.run/… on the default port without credentials, else null. */
     internal fun trustedQueueUrl(raw: String?): String? {
         val u = raw?.trim()?.toHttpUrlOrNull() ?: return null
@@ -384,7 +392,16 @@ private class OkHttpFalApi(
                         return null
                     }
                     val obj = JSONObject(body)
-                    Pair(obj.getString("upload_url"), obj.getString("file_url"))
+                    // The upload host is fal's choice (its CDN or a cloud bucket),
+                    // so it is not pinned, but the audio only ever goes over https
+                    // and never to a URL that carries credentials.
+                    val up = FalTranscriber.httpsUrl(obj.optString("upload_url"))
+                    val file = FalTranscriber.httpsUrl(obj.optString("file_url"))
+                    if (up == null || file == null) {
+                        runCatching { Log.e("FalTranscriber", "storage initiate returned a non-https URL") }
+                        return null
+                    }
+                    Pair(up, file)
                 }
             } catch (e: Exception) {
                 runCatching { Log.e("FalTranscriber", "storage initiate failed", e) }

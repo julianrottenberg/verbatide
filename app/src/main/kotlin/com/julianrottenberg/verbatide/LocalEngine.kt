@@ -25,10 +25,15 @@ object LocalEngine {
 
     val ready: Boolean get() = transcriber != null
 
+    /** Directory name of the loaded model, or "" when none is loaded. */
+    @Volatile var loadedModel: String = ""
+        private set
+
     /*
      * The model (100-500 MB of native memory) is not kept resident in the
-     * always-on service: it loads when a recording starts (in parallel with
-     * the user speaking) and is released after [IDLE_RELEASE_MS] without use.
+     * always-on service: it loads when the service connects and when a
+     * recording starts (in parallel with the user speaking), and is released
+     * after [IDLE_RELEASE_MS] without use.
      */
     private const val IDLE_RELEASE_MS = 10 * 60 * 1000L
 
@@ -55,18 +60,17 @@ object LocalEngine {
         }
     }
 
-    /** (Re)loads the model chosen in settings, or the first installed one. Blocking. */
+    /** (Re)loads the model [LocalTranscriber.resolveModel] picks. Blocking. */
     fun reload(ctx: Context) {
         touch()
         synchronized(loadLock) {
             val app = ctx.applicationContext
-            val prefs = AppPrefs.of(app)
-            val chosen = prefs.getString("model_name", "").orEmpty()
-            val name = chosen.ifBlank { LocalTranscriber.availableModels(app).firstOrNull().orEmpty() }
+            val name = LocalTranscriber.resolveModel(app)
             val created = if (name.isBlank()) null else LocalTranscriber.create(app, name)
             synchronized(decodeLock) {
                 val old = transcriber
                 transcriber = created
+                loadedModel = if (created != null) name else ""
                 old?.release()
             }
             Log.i(TAG, if (created != null) "Loaded $name" else "No on-device model loaded")

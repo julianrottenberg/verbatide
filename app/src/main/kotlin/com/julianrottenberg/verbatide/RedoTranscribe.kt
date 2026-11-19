@@ -66,7 +66,7 @@ object RedoTranscribe {
         }
         val pcm = if (wav.size > WAV_HEADER) wav.copyOfRange(WAV_HEADER, wav.size) else ByteArray(0)
         val text = runCatching { LocalEngine.transcribe(pcm) }.getOrNull()
-        val model = prefs.getString("model_name", "").orEmpty()
+        val model = LocalEngine.loadedModel.ifBlank { LocalTranscriber.resolveModel(ctx) }
         onDone(
             Outcome(
                 text = text?.takeIf { it.isNotBlank() },

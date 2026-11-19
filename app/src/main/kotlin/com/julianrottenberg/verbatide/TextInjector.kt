@@ -47,6 +47,9 @@ class TextInjector(
 
         /** No field was captured at all; the text is on the clipboard. */
         NO_FIELD,
+
+        /** The field became a password field: nothing inserted, nothing copied. */
+        REFUSED,
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -105,7 +108,7 @@ class TextInjector(
         val node = target.node
         if (node.isPassword) {
             // Never paste dictation into a password field, not even via clipboard.
-            return Outcome.NO_FIELD
+            return Outcome.REFUSED
         }
         val outcome =
             when {

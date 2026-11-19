@@ -48,9 +48,8 @@ data class SetupStatus(
         fun read(context: Context): SetupStatus {
             val prefs = AppPrefs.of(context)
             val useLocal = prefs.getBoolean("use_local", true)
-            val selected = prefs.getString("model_name", "").orEmpty()
-            val installed = MODEL_CATALOG.filter { ModelDownloader.isInstalled(context, it) }
-            val active = installed.firstOrNull { it.archive == selected } ?: installed.firstOrNull()
+            val resolved = LocalTranscriber.resolveModel(context)
+            val active = MODEL_CATALOG.firstOrNull { it.archive == resolved }
             val sttUsable =
                 ProviderHealth
                     .sttChain(prefs)
@@ -65,8 +64,8 @@ data class SetupStatus(
                 micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
                 serviceOn = WhisperAccessibilityService.instance != null || isServiceEnabled(context),
                 useLocal = useLocal,
-                modelInstalled = active != null || LocalTranscriber.availableModels(context).isNotEmpty(),
-                modelName = active?.name,
+                modelInstalled = resolved.isNotEmpty(),
+                modelName = active?.name ?: resolved.takeIf { it.isNotEmpty() },
                 cloudReady = sttUsable.isNotEmpty(),
                 cloudSummary = context.getString(R.string.engine_cloud_ready, sttUsable.joinToString(" → ") { it.displayName }),
                 cleanupOn = prefs.getBoolean("use_post_processing", false),

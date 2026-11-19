@@ -233,4 +233,13 @@ class BackupPlanTest {
         assertEquals(1, plan.endpoints.size)
         assertTrue(plan.clearSecrets.contains(SecurePrefs.sttKeyFor(Provider.CUSTOM)))
     }
+
+    @Test
+    fun `an unknown on-device model name is refused, a catalog one is taken`() {
+        val bad = SettingsBackup.plan(FakePrefs(mainInitial), null, """{"backup_version":4,"values":{"model_name":"../../shared_prefs"}}""")
+        assertTrue(bad.rejected.any { it.key == "model_name" })
+        val known = MODEL_CATALOG.first().archive
+        val good = SettingsBackup.plan(FakePrefs(mainInitial), null, """{"backup_version":4,"values":{"model_name":"$known"}}""")
+        assertEquals(known, good.rawValues["model_name"])
+    }
 }
