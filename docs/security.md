@@ -192,6 +192,7 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 - Build failure logs are scrubbed of secret values and key-shaped strings before being posted as an issue.
 - A weekly workflow lists newer stable releases of every pinned dependency in one issue, so updates are prompted rather than remembered.
 - No SBOM or build attestation yet; the release notes carry the APK hash, and the dependency set is the one pinned in `verification-metadata.xml`.
+- Known vulnerabilities: every push checks the modules the APK ships (`:app:osvLockfile`, the resolved release runtime classpath) against osv.dev with a SHA-256-pinned osv-scanner, and fails on a finding. Build-time dependencies (the Android Gradle Plugin, lint, Robolectric) never ship; they are scanned weekly and reported in the "Dependency updates available" issue.
 
 ## Residual risks
 

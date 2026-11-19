@@ -190,6 +190,39 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// The release APK's resolved runtime dependencies in Gradle lockfile format,
+// for the vulnerability scan in CI (osv-scanner reads this format). Only what
+// ships to users is listed; build tools (the Android Gradle Plugin, lint,
+// Robolectric) are scanned separately, from gradle/verification-metadata.xml,
+// by the weekly dependency check.
+tasks.register("osvLockfile") {
+    val out = layout.buildDirectory.file("osv/gradle.lockfile")
+    val root = configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent }
+    outputs.file(out)
+    doLast {
+        val modules = sortedSetOf<String>()
+        val seen = mutableSetOf<org.gradle.api.artifacts.result.ResolvedComponentResult>()
+        val queue = ArrayDeque(listOf(root.get()))
+        while (queue.isNotEmpty()) {
+            val c = queue.removeFirst()
+            if (!seen.add(c)) continue
+            (c.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.let {
+                modules += "${it.group}:${it.module}:${it.version}"
+            }
+            c.dependencies
+                .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
+                .forEach { queue.addLast(it.selected) }
+        }
+        val file = out.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "# Resolved releaseRuntimeClasspath, for osv-scanner. Generated; not a lock.\n" +
+                modules.joinToString("") { "$it=releaseRuntimeClasspath\n" } + "empty=\n",
+        )
+        println("osvLockfile: ${modules.size} runtime modules -> ${file.relativeTo(rootDir)}")
+    }
+}
+
 dependencies {
     // sherpa-onnx: the Kotlin API (classes.jar) and the native libraries ship in
     // this vendored AAR. Its SHA-256 is pinned in app/libs/SHA256SUMS and CI

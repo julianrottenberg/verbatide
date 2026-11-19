@@ -1,7 +1,8 @@
 name: Dependency updates
 
 # Every Monday, compare gradle/libs.versions.toml, the Gradle wrapper and the
-# vendored sherpa-onnx AAR with the newest stable releases. When something is
+# vendored sherpa-onnx AAR with the newest stable releases, and check the
+# build-time dependencies against osv.dev. When something is
 # behind, one issue titled "Dependency updates available" lists it (created
 # or updated in place); when everything is current again, that issue is
 # closed. Updating stays a reviewed change: bump, regenerate
@@ -40,6 +41,31 @@ jobs:
           set -euo pipefail
           ./scripts/check-dependency-updates.sh > /tmp/updates.md
           cat /tmp/updates.md
+
+      - name: Known vulnerabilities in the build tools
+        shell: bash
+        # Everything Gradle resolves, build tools included, from
+        # gradle/verification-metadata.xml. What the APK ships is gated on
+        # every push (build.yml); this only reports, through the same issue.
+        env:
+          OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64
+          OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/osv-scanner "$OSV_URL"
+          echo "$OSV_SHA256  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          code=0
+          /tmp/osv-scanner scan source --format markdown --lockfile gradle/verification-metadata.xml > /tmp/osv.raw || code=$?
+          # Drop the scanner's progress lines; keep the summary and the table.
+          grep -v -E '^(Starting filesystem walk|Scanned |End status:)' /tmp/osv.raw > /tmp/osv.md || true
+          cat /tmp/osv.md
+          if [ "$code" = 1 ]; then
+            { printf '\n### Known vulnerabilities in build-time dependencies\n\nNone of these ships in the APK (that is checked on every push). Fixed by updating the tool that pulls them in.\n\n'
+              cat /tmp/osv.md; } >> /tmp/updates.md
+          elif [ "$code" != 0 ]; then
+            echo "::warning::osv-scanner failed (exit $code); build-tool vulnerabilities not checked this week"
+          fi
 
       - name: Open, update or close the tracking issue
         shell: bash
