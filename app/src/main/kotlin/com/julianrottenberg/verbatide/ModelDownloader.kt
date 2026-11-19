@@ -183,9 +183,29 @@ object ModelDownloader {
         val freeBytes = { dir: File ->
             runCatching { storage.getAllocatableBytes(storage.getUuidForPath(dir)) }.getOrDefault(-1L)
         }
-        download(model, modelsDir(ctx), ctx.cacheDir, onState, async = true, freeBytes = freeBytes) { url, dest, progress ->
-            downloadFile(url, dest, progress, jobs[model.archive])
+        val started =
+            download(model, modelsDir(ctx), ctx.cacheDir, onState, async = true, freeBytes = freeBytes) { url, dest, progress ->
+                downloadFile(url, dest, progress, jobs[model.archive])
+            }
+        // Keep the process alive until it is done, even if the user leaves.
+        if (started) ModelDownloadService.start(ctx.applicationContext, model)
+    }
+
+    /**
+     * Listens to a download already running, receiving its current state at
+     * once. False when there is none (it finished or never started).
+     */
+    fun attach(
+        model: Model,
+        onState: (DownloadState) -> Unit,
+    ): Boolean {
+        val running = synchronized(jobsLock) { jobs[model.archive] } ?: return false
+        val snapshot = synchronized(running) {
+            running.listeners += onState
+            running.last
         }
+        runCatching { onState(snapshot) }
+        return true
     }
 
     /**

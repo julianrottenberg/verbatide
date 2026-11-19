@@ -283,6 +283,8 @@
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
     <string name="transcription_model_subtitle_download">%1$s · %2$d MB herunterladen</string>
     <string name="transcription_retry">Erneut versuchen</string>
+    <string name="download_channel_name">Modell-Downloads</string>
+    <string name="download_notification_title">%1$s wird heruntergeladen</string>
     <string name="download_error_space" tools:ignore="PluralsCandidate">Nicht genug Speicher: Es braucht etwa %1$d MB, frei sind %2$d MB.</string>
     <string name="download_error_cancelled">Abgebrochen.</string>
     <string name="download_error_verify">Der Download stimmte nicht mit der veröffentlichten Datei überein und wurde deshalb nicht installiert.</string>

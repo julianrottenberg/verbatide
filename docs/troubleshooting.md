@@ -104,6 +104,8 @@ In every failure case the raw transcript is inserted. Cleanup never costs you th
 
 ## A model download fails
 
+A download keeps going while you use other apps; a notification shows its progress (if notifications are allowed for Verbatide). If it stops anyway, tap Retry: it continues where it stopped instead of starting over.
+
 - Check free space: models are 100 to 465 MB before extraction.
 - Each archive is checked against a SHA-256 and size pinned in the app. A mismatch is refused before anything is extracted, and the partial download is deleted; retry from the model row.
 - The app fetches from `github.com/k2-fsa/sherpa-onnx/releases`. A blocked GitHub or a captive portal will fail here even when your provider works.

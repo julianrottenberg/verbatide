@@ -89,7 +89,7 @@ It is off by default and runs only after the user turns it on in Diagnostics. Th
 
 ### Other egress
 
-- **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive's SHA-256 and size are pinned in `ModelDownloader.kt` and verified before extraction; a mismatch is refused.
+- **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive's SHA-256 and size are pinned in `ModelDownloader.kt` and verified before extraction; a mismatch is refused. While a download runs, `ModelDownloadService` (a `dataSync` foreground service, the reason for the `FOREGROUND_SERVICE` permissions) keeps the process alive and stops when the download ends. Its progress notification is the only use of `POST_NOTIFICATIONS`, which the app never asks for: the notification appears only if you allow it.
 - **Benchmark:** sends kept audio to tested transcription providers and text to tested cleanup providers, after an on-screen confirmation.
 - **Re-transcribe / re-run cleanup:** sends the kept WAV or the selected transcript through the configured chain.
 

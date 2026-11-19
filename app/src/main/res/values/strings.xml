@@ -283,6 +283,8 @@
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
     <string name="transcription_model_subtitle_download">%1$s · %2$d MB download</string>
     <string name="transcription_retry">Retry</string>
+    <string name="download_channel_name">Model downloads</string>
+    <string name="download_notification_title">Downloading %1$s</string>
     <string name="download_error_space" tools:ignore="PluralsCandidate">Not enough free space: it needs about %1$d MB and %2$d MB are free.</string>
     <string name="download_error_cancelled">Cancelled.</string>
     <string name="download_error_verify">The download did not match the published file, so it was not installed.</string>
