@@ -77,9 +77,9 @@ Everything except fal.ai speaks the same OpenAI-compatible contract: multipart `
 
 Model names can be overridden per provider. Keys are stored per provider and per half of the pipeline, so transcription and cleanup can live on different accounts.
 
-**Fallback:** a request moves to the next chain entry on 402 (out of quota) or 401/403 (key rejected), and that provider is parked for 24 hours even if it was the last entry. An empty answer tries the next entry without parking anything. Rate limits (429), server errors and network failures do not switch, because they are transient. Cleanup follows the same rules.
+**Fallback:** if a provider fails for any reason (empty answer, rate limit, server or network error, time-out), the next chain entry is tried. Only 402 (out of quota) and 401/403 (key rejected) park a provider for 24 hours, even if it was the last entry; parked providers move to the back of the chain. Cleanup follows the same rules.
 
-**Daily usage check:** at most once every 24 hours, the app sends one tiny chat request (the message is literally `ok`, at most 8 tokens) to every provider that has a cleanup key in either chain. It runs when the service starts and whenever a recording starts; **Diagnostics › Check usage now** runs it on demand. It carries no audio or transcript, and the probe runs on its own thread, so it never blocks recording or transcription.
+**Daily usage check:** at most once every 24 hours, the app sends one tiny chat request (the message is literally `ok`, at most 8 tokens) to the providers in the chains you actually use (none in on-device mode with cleanup off). It runs when the service starts and whenever a recording starts, can be switched off in **Diagnostics**, and **Diagnostics › Check usage now** runs it on demand. It carries no audio or transcript, and the probe runs on its own thread, so it never blocks recording or transcription.
 
 ## On-device models
 

@@ -36,11 +36,11 @@ A model name can be overridden per provider for each half. Overrides are stored 
 | 402, "insufficient balance", "quota", "credit", "billing" | yes if another entry exists | yes, also for the last entry |
 | 401, 403, "unauthorized", "invalid api key", "authentication" | yes if another entry exists | yes, also for the last entry |
 | Empty transcript | yes, if another entry exists | no |
-| 429, 5xx, network error, HTML interstitial, timeout | no | no |
+| 429, 5xx, other 4xx, network error, HTML interstitial, timeout | yes, if another entry exists | no |
 
 The classification lives in `ProviderHealth.classify`. It matches `\b402\b` and `\b40[13]\b` so digits inside IDs and timings do not trigger a switch.
 
-An empty transcript is treated as "a quiet room looks the same as an ASR that dropped the audio": try the next entry, but do not park the provider. A quota or auth failure parks even the last provider, so a dry account stops paying for one doomed request per dictation.
+Any failure tries the next entry; only quota and auth failures park a provider. An empty transcript is treated as "a quiet room looks the same as an ASR that dropped the audio": try the next entry, but do not park the provider. Transient failures (rate limits, server errors, network errors, an attempt that exceeds its time budget) also move on without parking, so an outage at one provider doesn't cost the dictation. A quota or auth failure parks even the last provider, so a dry account stops paying for one doomed request per dictation. Parked providers are not removed from the chain: they move to the back and are still tried as a last resort. The chain logic is `ProviderChain.kt`, shared by live dictation, re-transcribe and re-cleanup.
 
 ### Daily usage check
 

@@ -84,13 +84,13 @@ The bubble shows a short error and the diagnostic log has the full attempt:
 | `Add an API key in Verbatide › Transcription.` | No provider in the STT chain has a key | Add a key, or add a provider |
 | `HTTP 401` / `HTTP 403`, "Key rejected" | Key wrong, revoked, or lacks access | Replace the key for that provider |
 | `HTTP 402`, "Out of credit" | Account empty | Top up, or let the chain use the next provider |
-| `HTTP 429`, "Rate limited" | Too many requests | Wait; the app does not switch providers for this |
-| `HTTP 5xx`, "Provider error" | Provider-side failure | Retry; no 24-hour block is set |
-| `timeout after Ns` | The whole-call budget expired (45 to 180 s, scaled to audio length) | Retry, or try a faster provider |
+| `HTTP 429`, "Rate limited" | Too many requests | The next provider is tried; add one to the fallback order |
+| `HTTP 5xx`, "Provider error" | Provider-side failure | The next provider is tried; no 24-hour block is set |
+| `timeout` | One attempt exceeded its budget (45 to 180 s, scaled to audio length) | The next provider is tried; if it was the last, retry or add a faster provider |
 | `No speech detected` | The provider returned an empty transcript | Check the mic, speak closer, or try another provider |
 | `Audio too large` | Over 25 MB | Record a shorter clip |
 
-**Fallback order:** the chain is tried top to bottom. It switches on 402 or 401/403, and on an empty transcript. It does **not** switch on 429, 5xx or a network error. A provider that returned 402 or 401/403 is parked for 24 hours, even if it was the last entry; the daily usage check clears the chat side earlier if a top-up landed. An empty transcript tries the next entry without parking anything. Cleanup follows the same rules.
+**Fallback order:** the chain is tried top to bottom, and any failure moves to the next entry. A provider that returned 402 or 401/403 is parked for 24 hours, even if it was the last entry; parked providers go to the back of the order, and the daily usage check clears the chat side earlier if a top-up landed. Cleanup follows the same rules.
 
 `Diagnostics › Check usage now` shows what the probe saw. `Diagnostics › Diagnostic log` shows each attempt with status and timing.
 
