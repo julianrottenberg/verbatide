@@ -23,6 +23,11 @@ object LocalEngine {
 
     @Volatile private var transcriber: LocalTranscriber? = null
 
+    // Bumped by [release]. A load that started before a release does not
+    // install its model when it finishes: a shutdown during a load would
+    // otherwise leave 100-500 MB resident until the idle timer.
+    @Volatile private var releases = 0
+
     val ready: Boolean get() = transcriber != null
 
     /** Directory name of the loaded model, or "" when none is loaded. */
@@ -64,6 +69,7 @@ object LocalEngine {
     fun reload(ctx: Context) {
         touch()
         synchronized(loadLock) {
+            val generation = releases
             val app = ctx.applicationContext
             val name = LocalTranscriber.resolveModel(app)
             // Free the current model first: building the new one next to it
@@ -76,6 +82,12 @@ object LocalEngine {
             }
             val created = if (name.isBlank()) null else LocalTranscriber.create(app, name)
             synchronized(decodeLock) {
+                if (releases != generation) {
+                    // Released while this load ran: the release wins.
+                    created?.release()
+                    Log.i(TAG, "Dropped $name: the engine was released while it loaded")
+                    return
+                }
                 transcriber = created
                 loadedModel = if (created != null) name else ""
             }
@@ -125,6 +137,7 @@ object LocalEngine {
 
     fun release() {
         synchronized(decodeLock) {
+            releases++
             transcriber?.release()
             transcriber = null
             loadedModel = ""

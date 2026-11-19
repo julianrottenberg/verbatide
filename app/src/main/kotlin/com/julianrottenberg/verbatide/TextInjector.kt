@@ -59,10 +59,11 @@ class TextInjector(
     private val clipboard get() = service.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     // Last text inserted, so "delete that" can remove it. Scoped to the app and
-    // a time window, because the field may have been edited since.
-    private var lastText = ""
-    private var lastPackage = ""
-    private var lastAt = 0L
+    // a time window, because the field may have been edited since. Written and
+    // read on the pipeline's worker threads.
+    @Volatile private var lastText = ""
+    @Volatile private var lastPackage = ""
+    @Volatile private var lastAt = 0L
 
     /**
      * The focused, text-capable node in the active window, or null. A focused
@@ -121,8 +122,9 @@ class TextInjector(
         runCatching { service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isPassword == true }.getOrDefault(false)
 
     /**
-     * Inserts [text] into [target]. Never moves focus to another node. Must
-     * run on the main thread (accessibility actions and the clipboard).
+     * Inserts [text] into [target]. Never moves focus to another node. Called
+     * on a worker thread: accessibility actions and the clipboard are IPC, and
+     * the delayed clipboard clear is posted to the main thread.
      */
     override fun insert(
         target: Target?,

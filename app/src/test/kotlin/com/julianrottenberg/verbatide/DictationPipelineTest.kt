@@ -406,6 +406,15 @@ class DictationPipelineTest {
         assertEquals(listOf("service_inserted" to 1200L), ui.finished)
     }
 
+    @Test fun `text refused because the field became a password field is not kept in history`() {
+        field.outcome = TextInjector.Outcome.REFUSED
+        dictate()
+        assertEquals("the insert was attempted", 1, field.inserts.size)
+        assertTrue("no history entry", recording.recorded.isEmpty())
+        assertEquals("its kept audio is deleted too", listOf("rec-1"), recording.discarded)
+        assertEquals(listOf("service_outcome_refused" to 5000L), ui.finished)
+    }
+
     @Test fun `without kept audio the entry has no recording`() {
         recording.keep = false
         dictate()
@@ -540,8 +549,9 @@ class DictationPipelineTest {
         field.outcome = outcome
         dictate()
         assertEquals(listOf(message to durationMs), ui.finished)
-        // The entry is recorded whatever happened to the text: it is on the clipboard or nowhere.
-        assertEquals(1, recording.recorded.size)
+        // The entry is recorded when the text went somewhere (the field, or the
+        // clipboard); text refused for a password field is not kept at all.
+        assertEquals(if (outcome == TextInjector.Outcome.REFUSED) 0 else 1, recording.recorded.size)
     }
 
     @Test fun `copied outcome tells the user to paste`() = assertOutcomeMessage(TextInjector.Outcome.COPIED, "service_outcome_copied", 5000)

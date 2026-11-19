@@ -20,7 +20,11 @@ interface DictationThreads {
     ): Cancellable
 }
 
-/** The text field side of dictation; [insert] and [deleteLast] run on the main thread. Production: [TextInjector]. */
+/**
+ * The text field side of dictation. [insert] and [deleteLast] are IPC into the
+ * foreground app and run on a worker thread, so a slow app cannot freeze the
+ * bubble. Production: [TextInjector].
+ */
 interface FieldWriter<F> {
     fun insert(
         target: F?,
@@ -428,8 +432,10 @@ class DictationPipeline<F>(
             when {
                 o.timedOut -> strings.get(R.string.service_timeout, o.provider.displayName, budgetMs / 1000)
                 o.error == null -> strings.get(R.string.service_no_speech)
-                // The provider's own wording (English, often technical) is in
-                // the diagnostic log; the user gets the reason in their language.
+                // The provider's own wording (English, often technical, and it
+                // can echo request details) is neither shown nor logged: the
+                // log keeps the status and a fixed reason (SafeError.summary),
+                // and the user gets that reason in their language.
                 else -> strings.get(R.string.service_transcription_failed, FailureText.describe(SafeError.summary(o.error), strings))
             }
         finish(token, message, if (o.timedOut) 4000 else 5000)
@@ -498,8 +504,8 @@ class DictationPipeline<F>(
             }
             TranscriptProcessor.Prepared.DeleteLast -> {
                 recording.discard(token)
-                threads.post {
-                    if (token != attemptToken) return@post
+                threads.background("verbatide-insert") {
+                    if (token != attemptToken) return@background
                     val ok = field.deleteLast()
                     finish(
                         token,
@@ -610,22 +616,41 @@ class DictationPipeline<F>(
         entry: HistoryEntry?,
         message: String?,
     ) {
-        threads.post {
-            if (token != attemptToken) return@post
+        threads.background("verbatide-insert") {
+            if (token != attemptToken) return@background
             val keep = prefs.getBoolean(AppPrefs.KEY_KEEP_CLIPBOARD, false)
+            // Accessibility actions and the clipboard are IPC into the
+            // foreground app; off the main thread, a slow app cannot freeze
+            // the bubble while it answers.
             val outcome = field.insert(pendingTarget, text, keep)
-            entry?.let { recording.record(it.copy(ts = clock.nowMs()), startEpoch) }
-            val outcomeText =
-                when (outcome) {
-                    TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
-                    TextInjector.Outcome.COPIED -> strings.get(R.string.service_outcome_copied)
-                    TextInjector.Outcome.NO_FIELD -> strings.get(R.string.service_outcome_no_field)
-                    TextInjector.Outcome.REFUSED -> strings.get(R.string.service_outcome_refused)
-                }
-            val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
-            pendingNotice = null
-            finish(token, full.ifBlank { strings.get(R.string.service_inserted) }, if (full.isBlank()) 1200 else 5000)
+            threads.post { report(token, outcome, entry, message) }
         }
+    }
+
+    /** Main thread: history and the message for an insertion that already happened. */
+    private fun report(
+        token: Long,
+        outcome: TextInjector.Outcome,
+        entry: HistoryEntry?,
+        message: String?,
+    ) {
+        if (outcome == TextInjector.Outcome.REFUSED) {
+            // The field turned into a password field: the text went
+            // nowhere, and it does not go into history either.
+            recording.discard(token)
+        } else {
+            entry?.let { recording.record(it.copy(ts = clock.nowMs()), startEpoch) }
+        }
+        val outcomeText =
+            when (outcome) {
+                TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
+                TextInjector.Outcome.COPIED -> strings.get(R.string.service_outcome_copied)
+                TextInjector.Outcome.NO_FIELD -> strings.get(R.string.service_outcome_no_field)
+                TextInjector.Outcome.REFUSED -> strings.get(R.string.service_outcome_refused)
+            }
+        val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
+        pendingNotice = null
+        finish(token, full.ifBlank { strings.get(R.string.service_inserted) }, if (full.isBlank()) 1200 else 5000)
     }
 
     private companion object {
