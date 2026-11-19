@@ -211,6 +211,12 @@ class QuotaCheckerTest {
     }
 
     @Test
+    fun `a server error stays inconclusive even when its page mentions credit or billing`() {
+        val api = serve(503, """<html><body>Service unavailable. Check our credit and billing status page.</body></html>""")
+        assertEquals(QuotaChecker.Probe(QuotaChecker.Verdict.UNKNOWN, "HTTP 503"), QuotaChecker.probe(api.url, "m", "k"))
+    }
+
+    @Test
     fun `probe still rejects a key by status when the 403 body is an HTML page`() {
         val api = serve(403, "<!DOCTYPE html><html><body>Access denied</body></html>")
         assertEquals(QuotaChecker.Probe(QuotaChecker.Verdict.BLOCKED, "key rejected"), QuotaChecker.probe(api.url, "m", "k"))

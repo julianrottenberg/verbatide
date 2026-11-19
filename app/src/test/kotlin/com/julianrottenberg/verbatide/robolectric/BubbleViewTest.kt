@@ -131,6 +131,11 @@ class BubbleViewTest {
     }
 
     @Test
+    fun `a move with nothing listening is not reported as done`() {
+        assertFalse(bubble().performAccessibilityAction(R.id.action_move_up, null))
+    }
+
+    @Test
     fun `an action the bubble does not own falls through to View`() {
         // Long-click is View's to answer, and the bubble never enables it.
         assertFalse(

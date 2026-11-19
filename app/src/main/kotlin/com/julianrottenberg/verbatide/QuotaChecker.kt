@@ -330,7 +330,10 @@ object QuotaChecker {
         return try {
             client.newCall(request).execute().use { response ->
                 val text = runCatching { HttpBodies.readCapped(response) }.getOrDefault("")
-                val failure = ProviderHealth.classify(text.ifBlank { "HTTP ${response.code}" })
+                // The status goes in with the body, so classify()'s rule that a
+                // 5xx is never "out of quota" applies: a 503 page that mentions
+                // "credit" must not park a working account for a day.
+                val failure = ProviderHealth.classify("HTTP ${response.code} $text")
                 when {
                     response.isSuccessful -> {
                         Probe(Verdict.OK, "OK")

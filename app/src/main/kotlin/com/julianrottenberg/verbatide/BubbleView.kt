@@ -156,7 +156,9 @@ class BubbleView(
                 else -> null
             }
         if (move != null) {
-            onMove?.invoke(move)
+            // Only report success when something actually moved the bubble.
+            val handler = onMove ?: return false
+            handler(move)
             return true
         }
         return super.performAccessibilityAction(action, arguments)
