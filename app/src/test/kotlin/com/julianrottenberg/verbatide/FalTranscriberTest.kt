@@ -161,5 +161,19 @@ class FalTranscriberTest {
         assertEquals("Cancelled", out.await().error)
         assertEquals(1, out.calls.get())
     }
-}
 
+    @Test fun `only https queue urls on fal's host are trusted with the key`() {
+        val ok = "https://queue.fal.run/fal-ai/wizper/requests/abc-123/status"
+        org.junit.Assert.assertEquals(ok, FalTranscriber.trustedQueueUrl(ok))
+        for (bad in listOf(
+            "http://queue.fal.run/fal-ai/wizper/requests/abc/status",
+            "https://evil.example/fal-ai/wizper/requests/abc/status",
+            "https://queue.fal.run.evil.example/x",
+            "https://user:pw@queue.fal.run/x",
+            "https://queue.fal.run:8443/x",
+            "",
+        )) {
+            org.junit.Assert.assertNull(bad, FalTranscriber.trustedQueueUrl(bad))
+        }
+    }
+}

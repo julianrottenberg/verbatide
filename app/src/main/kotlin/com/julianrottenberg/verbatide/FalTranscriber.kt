@@ -1,6 +1,7 @@
 package com.julianrottenberg.verbatide
 
 import android.util.Log
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -196,19 +197,30 @@ object FalTranscriber {
                 return Result(null, "fal.ai: invalid JSON (${e.message})")
             }
 
-        val requestId = obj.optString("request_id", "").ifBlank { null }
-        val statusUrl = obj.optString("status_url", "").ifBlank { null }
-        val responseUrl = obj.optString("response_url", "").ifBlank { null }
-
-        // Some fal SDK variants return request_id without the URL helpers — build them.
-        val resolvedStatusUrl = statusUrl ?: requestId?.let { "https://queue.fal.run/fal-ai/wizper/requests/$it/status" }
-        val resolvedResponseUrl = responseUrl ?: requestId?.let { "https://queue.fal.run/fal-ai/wizper/requests/$it" }
+        val requestId = obj.optString("request_id", "").ifBlank { null }?.takeIf { REQUEST_ID.matches(it) }
+        // The follow-up requests carry the API key, so the server-supplied
+        // helper URLs are only used when they point at fal's queue over HTTPS;
+        // otherwise they are rebuilt from a validated request id.
+        val statusUrl = trustedQueueUrl(obj.optString("status_url", ""))
+        val responseUrl = trustedQueueUrl(obj.optString("response_url", ""))
+        val resolvedStatusUrl = statusUrl ?: requestId?.let { "https://$QUEUE_HOST/fal-ai/wizper/requests/$it/status" }
+        val resolvedResponseUrl = responseUrl ?: requestId?.let { "https://$QUEUE_HOST/fal-ai/wizper/requests/$it" }
 
         if (resolvedStatusUrl == null || resolvedResponseUrl == null) {
             return Result(null, "fal.ai: missing request_id/status_url in response")
         }
 
         return pollAndFetch(api, job, apiKey, resolvedStatusUrl, resolvedResponseUrl, lang)
+    }
+
+    private const val QUEUE_HOST = "queue.fal.run"
+    private val REQUEST_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
+
+    /** The URL if it is https://queue.fal.run/… on the default port without credentials, else null. */
+    internal fun trustedQueueUrl(raw: String?): String? {
+        val u = raw?.trim()?.toHttpUrlOrNull() ?: return null
+        val ok = u.scheme == "https" && u.host == QUEUE_HOST && u.port == 443 && u.username.isEmpty() && u.password.isEmpty()
+        return if (ok) u.toString() else null
     }
 
     private fun pollAndFetch(

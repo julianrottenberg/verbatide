@@ -120,7 +120,7 @@ object RedoCleanup {
                         ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE),
                         provider,
                         ProviderConfig.Purpose.CHAT,
-                        error,
+                        SafeError.summary(error),
                     )
                 }
                 // A rejected key or a dry account is worth trying elsewhere; a

@@ -65,7 +65,8 @@ class HistoryTest {
         // A file written newest-first by an older build is sorted on the next write.
         val reversed = JSONArray().put(entryJson(entry(ts(3), "e3"))).put(entryJson(entry(ts(1), "e1")))
         file.writeText(reversed.toString())
-        store.removeByTs(ts(99))
+        // (Removing an id that isn't there writes nothing, so use a real write.)
+        store.replace(ts(1), entry(ts(1), "e1"))
         assertEquals(listOf(ts(1), ts(3)), order())
 
         file.parentFile.deleteRecursively()
@@ -107,5 +108,29 @@ class HistoryTest {
         assertTrue(files.contains(main))
         assertTrue(files.contains(File(main.parentFile, "transcription_history.json.corrupt")))
         assertTrue(files.contains(File(main.parentFile, "transcription_history.json.tmp")))
+    }
+
+    @Test
+    fun `a redo that finishes after a clear does not resurrect the entry`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        store.append(entry(ts(1), "original"))
+        store.clear()
+        org.junit.Assert.assertFalse(store.replace(ts(1), entry(ts(1), "late redo result")))
+        assertTrue(store.load().isEmpty())
+    }
+
+    @Test
+    fun `a failed write is reported, not treated as saved`() {
+        // A read-only directory makes every write fail.
+        val dir = Files.createTempDirectory("history-ro").toFile()
+        val store = HistoryManager.HistoryStore(dir.resolve("history.json"), FakePrefs())
+        dir.setWritable(false)
+        try {
+            org.junit.Assume.assumeFalse("running as root, cannot make a directory read-only", dir.canWrite())
+            org.junit.Assert.assertNull(store.append(entry(ts(1), "lost")))
+        } finally {
+            dir.setWritable(true)
+        }
     }
 }

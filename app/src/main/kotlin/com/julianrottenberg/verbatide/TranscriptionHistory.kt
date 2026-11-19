@@ -118,7 +118,13 @@ object HistoryManager {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
         if (!enabled(prefs)) return
         synchronized(this) {
+            // Prune recordings only against what is actually on disk: if the
+            // write failed, the old list is still the truth.
             val kept = HistoryStore(historyFile(ctx), prefs).append(entry)
+            if (kept == null) {
+                LogStore.add("history", "Couldn't save a dictation to history (storage error)")
+                return
+            }
             syncAudio(ctx, prefs, kept)
         }
     }
@@ -162,21 +168,25 @@ object HistoryManager {
     ) {
         synchronized(this) {
             // JSON first: if the write fails the entry stays and so must its audio.
-            val removed = HistoryStore(historyFile(ctx)).removeByTs(ts)
+            val removed = HistoryStore(historyFile(ctx)).removeByTs(ts) ?: return
             removed.forEach { RecordingStore.delete(ctx, it.recording) }
         }
     }
 
-    /** Replaces the entry whose timestamp matches [ts] — used after a re-run cleanup. */
+    /**
+     * Replaces the entry whose timestamp matches [ts], used after a re-run
+     * cleanup or re-transcription. Returns false and writes nothing when the
+     * entry is gone: a redo that finishes after the user deleted the entry or
+     * cleared history must not bring it back.
+     */
     fun replace(
         ctx: Context,
         ts: Long,
         entry: HistoryEntry,
-    ) {
+    ): Boolean =
         synchronized(this) {
             HistoryStore(historyFile(ctx)).replace(ts, entry)
         }
-    }
 
     /**
      * Keeps the audio directory in sync with the entries that survived retention.
@@ -208,13 +218,13 @@ object HistoryManager {
         private val file: File,
         private val prefs: SharedPreferences? = null,
     ) {
-        /** Appends one entry, applies retention, and returns what survived. */
+        /** Appends one entry, applies retention, and returns what survived, or null if the write failed. */
         fun append(
             entry: HistoryEntry,
             now: Long = System.currentTimeMillis(),
             maxBytes: Long = (prefs?.getInt(KEY_HISTORY_MAX_MB, DEF_MAX_MB) ?: DEF_MAX_MB) * 1024L * 1024L,
             maxDays: Int = prefs?.getInt(KEY_HISTORY_MAX_DAYS, DEF_MAX_DAYS) ?: DEF_MAX_DAYS,
-        ): List<HistoryEntry> {
+        ): List<HistoryEntry>? {
             synchronized(this) {
                 val cutoff = if (maxDays > 0) now - maxDays * 24L * 3600_000L else Long.MIN_VALUE
                 var kept = (readOldestFirst() + entry).filter { it.ts >= cutoff }.sortedBy { it.ts }
@@ -228,28 +238,31 @@ object HistoryManager {
                     }
                     kept = kept.drop(drop)
                 }
-                write(kept)
-                return kept
+                return if (write(kept)) kept else null
             }
         }
 
         fun load(): List<HistoryEntry> = readOldestFirst().sortedByDescending { it.ts }
 
-        fun removeByTs(ts: Long): List<HistoryEntry> {
+        /** The removed entries, or null if the file could not be written. */
+        fun removeByTs(ts: Long): List<HistoryEntry>? {
             synchronized(this) {
                 val all = readOldestFirst()
                 val removed = all.filter { it.ts == ts }
-                write(all.filter { it.ts != ts })
-                return removed
+                if (removed.isEmpty()) return removed
+                return if (write(all.filter { it.ts != ts })) removed else null
             }
         }
 
+        /** True when an entry with [ts] existed and was replaced. */
         fun replace(
             ts: Long,
             entry: HistoryEntry,
-        ) {
+        ): Boolean {
             synchronized(this) {
-                write(readOldestFirst().filter { it.ts != ts } + entry)
+                val all = readOldestFirst()
+                if (all.none { it.ts == ts }) return false
+                return write(all.filter { it.ts != ts } + entry)
             }
         }
 
@@ -264,18 +277,21 @@ object HistoryManager {
             return (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }.sortedBy { it.ts }
         }
 
-        /** Whole-file rewrite via a temp file, sorted oldest-first. */
-        private fun write(entries: List<HistoryEntry>) {
+        /** Whole-file rewrite via a temp file, sorted oldest-first. True on success. */
+        private fun write(entries: List<HistoryEntry>): Boolean {
             val arr = JSONArray()
             entries.sortedBy { it.ts }.forEach { arr.put(toJson(it)) }
             val tmp = File(file.parentFile, file.name + TEMP_SUFFIX)
-            try {
+            return try {
                 tmp.writeText(arr.toString())
                 if (!tmp.renameTo(file)) {
                     file.writeText(arr.toString())
                     tmp.delete()
                 }
+                true
             } catch (_: Exception) {
+                tmp.delete()
+                false
             }
         }
 

@@ -631,14 +631,14 @@ class WhisperAccessibilityService : AccessibilityService() {
                         attemptStt(wav, usable, index + 1, sttLanguage, token, fromLocalFallback)
                     }
                     is FallbackPolicy.Step.Fail -> {
-                        if (step.parkThisProvider) ProviderHealth.block(prefs(), provider, ProviderConfig.Purpose.STT, error ?: "unusable")
-                        LogStore.add(TAG, "STT ${provider.displayName} failed in ${ms}ms: ${SecurePrefs.redact(error ?: "empty transcript")}")
+                        if (step.parkThisProvider) ProviderHealth.block(prefs(), provider, ProviderConfig.Purpose.STT, SafeError.summary(error))
+                        LogStore.add(TAG, "STT ${provider.displayName} failed in ${ms}ms: ${SafeError.summary(error)}")
                         // Failed dictations still get an entry when the audio was
                         // kept, so the user can retry the recording from history.
                         if (pendingRecordingId != null) {
                             record(
                                 entry("", provider.name.lowercase(), model, null, index, ms)
-                                    .copy(failure = SecurePrefs.redact(error ?: "empty transcript").take(200)),
+                                    .copy(failure = SafeError.summary(error)),
                             )
                         }
                         finish(token, if (error == null) "No speech detected" else "Transcription failed: ${SecurePrefs.redact(error).take(120)}", 5000)
@@ -674,10 +674,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         error: String?,
         ms: Long,
     ) {
-        if (step.parkThisProvider) ProviderHealth.block(prefs(), provider, purpose, error ?: step.reason)
+        if (step.parkThisProvider) ProviderHealth.block(prefs(), provider, purpose, SafeError.summary(error))
         LogStore.add(
             TAG,
-            "Switch: ${provider.displayName} → ${next.displayName} (${step.reason}) after ${ms}ms: ${SecurePrefs.redact(error ?: "empty result")}",
+            "Switch: ${provider.displayName} → ${next.displayName} (${step.reason}) after ${ms}ms: ${SafeError.summary(error)}",
         )
         val why = if (step.parkThisProvider) "unavailable" else "returned nothing"
         showFeedback("${provider.displayName} $why. Trying ${next.displayName}…", 0)
@@ -833,14 +833,14 @@ class WhisperAccessibilityService : AccessibilityService() {
                         }
                         is FallbackPolicy.Step.Fail -> {
                             if (step.parkThisProvider) {
-                                ProviderHealth.block(prefs(), provider, ProviderConfig.Purpose.CHAT, result.error ?: "unusable")
+                                ProviderHealth.block(prefs(), provider, ProviderConfig.Purpose.CHAT, SafeError.summary(result.error))
                             }
                             val reason = SecurePrefs.redact(result.error).take(90).ifBlank { null }
-                            LogStore.add(TAG, "Cleanup ${provider.displayName} failed: ${SecurePrefs.redact(result.error)}")
+                            LogStore.add(TAG, "Cleanup ${provider.displayName} failed: ${SafeError.summary(result.error)}")
                             deliver(
                                 token,
                                 text,
-                                stt.copy(failure = SecurePrefs.redact(result.error ?: "cleanup failed").take(200)),
+                                stt.copy(failure = "cleanup failed: ${SafeError.summary(result.error)}"),
                                 if (reason != null) "Cleanup failed ($reason). Inserted as spoken." else "Cleanup failed. Inserted as spoken.",
                             )
                         }

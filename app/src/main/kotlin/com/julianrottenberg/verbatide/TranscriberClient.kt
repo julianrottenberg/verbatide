@@ -139,7 +139,9 @@ object TranscriberClient {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    val body = runCatching { HttpBodies.readCapped(response) }.getOrElse { "" }
+                    // use{}: an over-cap body throws before it is consumed, and the
+                    // connection must still be released on that path.
+                    val body = response.use { r -> runCatching { HttpBodies.readCapped(r) }.getOrElse { "" } }
                     if (!response.isSuccessful) {
                         // Keep the status code: ProviderHealth.classify() drives the
                         // backup switch from it (402 = out of quota, 401 = bad key),

@@ -289,20 +289,21 @@ object ModelDownloader {
     private fun downloadFile(
         url: String, dest: File, onState: (Float) -> Unit
     ) {
-        val response = client.newCall(Request.Builder().url(url).build()).execute()
-        if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-        val body = response.body ?: throw IOException("Empty response")
-        val total = body.contentLength()
-        var downloaded = 0L
+        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body ?: throw IOException("Empty response")
+            val total = body.contentLength()
+            var downloaded = 0L
 
-        body.byteStream().use { src ->
-            FileOutputStream(dest).use { dst ->
-                val buf = ByteArray(16384)
-                var n: Int
-                while (src.read(buf).also { n = it } != -1) {
-                    dst.write(buf, 0, n)
-                    downloaded += n
-                    if (total > 0) onState(downloaded.toFloat() / total)
+            body.byteStream().use { src ->
+                FileOutputStream(dest).use { dst ->
+                    val buf = ByteArray(16384)
+                    var n: Int
+                    while (src.read(buf).also { n = it } != -1) {
+                        dst.write(buf, 0, n)
+                        downloaded += n
+                        if (total > 0) onState(downloaded.toFloat() / total)
+                    }
                 }
             }
         }

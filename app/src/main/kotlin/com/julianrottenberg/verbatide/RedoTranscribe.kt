@@ -87,7 +87,7 @@ object RedoTranscribe {
             } else {
                 val reason = error ?: "empty transcript"
                 val failure = ProviderHealth.classify(reason)
-                LogStore.add("redo", "Re-transcribe ${provider.displayName} failed: ${SecurePrefs.redact(reason)}")
+                LogStore.add("redo", "Re-transcribe ${provider.displayName} failed: ${SafeError.summary(reason)}")
                 if (failure != ProviderHealth.Failure.OTHER) {
                     ProviderHealth.block(prefs, provider, ProviderConfig.Purpose.STT, reason)
                     if (index + 1 < chain.size) {

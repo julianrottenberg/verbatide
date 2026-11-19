@@ -174,8 +174,8 @@ internal class HistoryViewModel(
                             cleanupMs = outcome.elapsedMs,
                             failure = "",
                         )
-                    withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
-                    _messages.emit("Cleaned up again with ${outcome.provider}")
+                    val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
+                    _messages.emit(if (saved) "Cleaned up again with ${outcome.provider}" else "That entry was deleted, so nothing was saved")
                 }
             } catch (error: Exception) {
                 _messages.emit("Cleanup failed: ${SecurePrefs.redact(error.message ?: error.javaClass.simpleName)}")
@@ -216,8 +216,8 @@ internal class HistoryViewModel(
                             cleanupMs = 0,
                             failure = "",
                         )
-                    withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
-                    _messages.emit("Re-transcribed with ${outcome.provider}")
+                    val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
+                    _messages.emit(if (saved) "Re-transcribed with ${outcome.provider}" else "That entry was deleted, so nothing was saved")
                 }
             } catch (error: Exception) {
                 _messages.emit("Transcription failed: ${SecurePrefs.redact(error.message ?: error.javaClass.simpleName)}")

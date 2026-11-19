@@ -354,9 +354,10 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                     call: Call,
                     response: Response,
                 ) {
+                    // use{}: released on every path, including an over-cap body.
                     val responseBody =
                         try {
-                            HttpBodies.readCapped(response)
+                            response.use { HttpBodies.readCapped(it) }
                         } catch (e: IOException) {
                             callback(Result(null, e.message))
                             return
