@@ -94,7 +94,8 @@
     <string name="cleanup_guard_on">If cleanup changes more of your words than \"%1$s\" allows, your words are inserted instead</string>
     <string name="cleanup_guard_off">Off: whatever the model returns is inserted</string>
     <string name="cleanup_reasoning_title">Reasoning effort</string>
-    <string name="cleanup_behaviour_title">Model behaviour</string>    <string name="cleanup_reasoning_summary">%1$s: %2$s</string>
+    <string name="cleanup_behaviour_title">Model behaviour</string>
+    <string name="cleanup_reasoning_summary">%1$s: %2$s</string>
     <string name="cleanup_custom_prompt_title">Custom prompt</string>
     <string name="cleanup_custom_prompt_support">Sent as the system message. The transcript arrives inside &lt;transcript&gt; tags.</string>
     <string name="cleanup_prompt_too_long">Too long (max %1$d characters)</string>
