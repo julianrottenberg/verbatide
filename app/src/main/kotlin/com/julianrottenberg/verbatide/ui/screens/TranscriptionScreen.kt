@@ -71,7 +71,6 @@ private const val CUSTOM_LANGUAGE = "custom"
 @Composable
 fun TranscriptionScreen(
     nav: AppNav,
-    downloadOnOpen: String? = null,
     vm: TranscriptionViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -91,18 +90,8 @@ fun TranscriptionScreen(
     val progress by vm.progress.collectAsStateWithLifecycle()
     val busy = progress.values.any { it !is ModelProgress.Failed }
 
-    var confirmDownload by remember { mutableStateOf<Model?>(null) }
-    // Opened from Home's "Download …" step: offer that model once (the same
-    // confirmation, with the metered-network warning), never again on rotation.
-    var offeredOnOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(downloadOnOpen) {
-        if (offeredOnOpen || downloadOnOpen == null) return@LaunchedEffect
-        val m = MODEL_CATALOG.firstOrNull { it.archive == downloadOnOpen } ?: return@LaunchedEffect
-        offeredOnOpen = true
-        // Read the disk, not the list: the list may not have loaded yet.
-        val onDisk = withContext(Dispatchers.IO) { ModelDownloader.isInstalled(context, m) }
-        if (!onDisk && vm.progress.value[m.archive] == null) confirmDownload = m
-    }
+    // The model list always asks first: it shows the size and the connection.
+    val downloads = rememberModelDownloadFlow(vm)
     var confirmDelete by remember { mutableStateOf<Model?>(null) }
     var languageDialog by remember { mutableStateOf(false) }
     var customLanguageDialog by remember { mutableStateOf(false) }
@@ -110,40 +99,6 @@ fun TranscriptionScreen(
     val providers = rememberProviderSettingsState(Purpose.STT, onMessage)
     ProviderSettingsDialogs(providers)
 
-    // A download runs in a foreground service with a progress notification.
-    // On Android 13+ that notification needs permission; it is asked for once,
-    // when the first download starts, and the download runs either way.
-    val notificationPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun askForNotificationsOnce() {
-        if (Build.VERSION.SDK_INT < 33) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        val prefs = AppPrefs.of(context)
-        if (prefs.getBoolean(AppPrefs.KEY_ASKED_NOTIFICATIONS, false)) return
-        prefs.edit().putBoolean(AppPrefs.KEY_ASKED_NOTIFICATIONS, true).apply()
-        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-
-    confirmDownload?.let { m ->
-        val metered = remember(m) { isActiveNetworkMetered(context) }
-        ConfirmDialog(
-            title = stringResource(R.string.transcription_download_title, m.name),
-            text =
-                if (metered) {
-                    stringResource(R.string.transcription_download_metered, m.sizeMb)
-                } else {
-                    stringResource(R.string.transcription_download_wifi, m.sizeMb)
-                },
-            confirmLabel = stringResource(R.string.transcription_download),
-            destructive = false,
-            icon = AppIcons.Download,
-            onConfirm = {
-                vm.download(m)
-                askForNotificationsOnce()
-            },
-            onDismiss = { confirmDownload = null },
-        )
-    }
     confirmDelete?.let { m ->
         ConfirmDialog(
             title = stringResource(R.string.transcription_delete_model_title, m.name),
@@ -226,7 +181,7 @@ fun TranscriptionScreen(
                                         modelName = m.archive
                                         LocalEngine.reloadAsync(context)
                                     },
-                                    onDownload = { confirmDownload = m },
+                                    onDownload = { downloads.request(m, alwaysAsk = true) },
                                     onDelete = { confirmDelete = m },
                                     onCancel = { vm.cancel(m) },
                                 )
@@ -349,11 +304,3 @@ private fun languageSummary(
         stringResource(R.string.transcription_language_named, stringResource(SettingsLogic.languageLabelRes(code), code), scope)
     }
 }
-
-/** True when the active network charges by the byte. Cheap and non-blocking. */
-private fun isActiveNetworkMetered(context: Context): Boolean =
-    try {
-        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered == true
-    } catch (_: Exception) {
-        false
-    }

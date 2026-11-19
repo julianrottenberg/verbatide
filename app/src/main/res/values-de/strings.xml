@@ -58,6 +58,10 @@
     <string name="home_history_locked_title">Älterer Verlauf nicht lesbar</string>
     <string name="home_history_locked_body">Der Schlüssel, der deinen gespeicherten Verlauf schützt, ist auf diesem Telefon nicht mehr vorhanden, zum Beispiel nach dem Zurücksetzen des Schlüsselspeichers oder einer Wiederherstellung auf einem anderen Telefon. Die alte Datei blieb unverändert und wurde beiseitegelegt; sie wird mit „Gesamten Verlauf löschen“ unter „Privatsphäre &amp; Daten“ entfernt. Neue Diktate werden ganz normal gespeichert.</string>
     <string name="home_history_locked_dismiss">Ausblenden</string>
+    <string name="home_setup_model_title">Sprachmodell laden</string>
+    <string name="home_setup_model_downloading">%1$s wird heruntergeladen: %2$d%%</string>
+    <string name="home_setup_model_extracting">%1$s wird entpackt …</string>
+    <string name="home_setup_model_hint">Der Download läuft weiter, während du die nächsten Schritte erledigst, auch wenn du die App verlässt.</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
     <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
     <string name="home_restricted_title">Nicht aus einem Store installiert?</string>

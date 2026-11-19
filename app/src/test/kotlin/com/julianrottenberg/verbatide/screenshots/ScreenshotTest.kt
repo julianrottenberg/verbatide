@@ -361,4 +361,36 @@ class ScreenshotTest {
         readyState()
         shoot("13-settings-tablet-wide", true) { VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
     }
+
+    /** The first-run checklist while the speech model downloads and the other steps wait. */
+    private fun withRunningDownload(show: () -> Unit) {
+        val model = com.julianrottenberg.verbatide.recommendedModel(java.util.Locale.getDefault().language)
+        val tmp = kotlin.io.path.createTempDirectory("shot").toFile()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        com.julianrottenberg.verbatide.ModelDownloader.download(model, File(tmp, "models"), File(tmp, "cache").apply { mkdirs() }, { }, async = true) { _, _, progress ->
+            progress(0.42f)
+            entered.countDown()
+            release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            throw java.io.IOException("done")
+        }
+        entered.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        try {
+            show()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test fun homeDownloadingLight() = withRunningDownload { shoot("01-home-downloading", false) { VerbatideApp() } }
+
+    @Test fun homeDownloadingDark() = withRunningDownload { shoot("01-home-downloading", true) { VerbatideApp() } }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun homeDownloadingGerman() = withRunningDownload { shoot("01-home-downloading-de", false) { VerbatideApp() } }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun homeDownloadingLargeFont() = withRunningDownload { shoot("12-home-downloading-font200", false) { VerbatideApp() } }
 }

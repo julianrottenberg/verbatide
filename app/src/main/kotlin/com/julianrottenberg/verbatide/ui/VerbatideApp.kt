@@ -1,6 +1,5 @@
 package com.julianrottenberg.verbatide.ui
 
-import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -39,12 +38,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.components.LocalInDetailPane
 import com.julianrottenberg.verbatide.ui.components.LocalSettingsPane
@@ -66,10 +63,6 @@ object Routes {
     const val HISTORY = "history"
     const val SETTINGS = "settings"
     const val TRANSCRIPTION = "settings/transcription"
-    const val TRANSCRIPTION_PATTERN = "settings/transcription?download={download}"
-
-    /** Transcription, offering to download [archive] right away (with the usual confirmation). */
-    fun transcriptionDownload(archive: String) = "settings/transcription?download=" + Uri.encode(archive)
     const val CLEANUP = "settings/cleanup"
     const val PERSONALIZE = "settings/personalize"
     const val DICTIONARY = "settings/dictionary"
@@ -189,10 +182,7 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.SETTINGS) { if (twoPane) SettingsTwoPane(nav) else SettingsScreen(nav) }
-            composable(
-                Routes.TRANSCRIPTION_PATTERN,
-                arguments = listOf(navArgument("download") { type = NavType.StringType; nullable = true; defaultValue = null }),
-            ) { entry -> TranscriptionScreen(nav, downloadOnOpen = entry.arguments?.getString("download")) }
+            composable(Routes.TRANSCRIPTION) { TranscriptionScreen(nav) }
             composable(Routes.CLEANUP) { CleanupScreen(nav) }
             composable(Routes.PERSONALIZE) { PersonalizeScreen(nav) }
             composable(Routes.DICTIONARY) { DictionaryScreen(nav) }
