@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -47,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.LogStore
 import com.julianrottenberg.verbatide.QuotaChecker
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
@@ -69,6 +71,7 @@ fun DiagnosticsScreen(
     nav: AppNav,
     vm: DiagnosticsViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
     val snackbar = remember { SnackbarHostState() }
@@ -90,26 +93,28 @@ fun DiagnosticsScreen(
 
     var dailyCheck by com.julianrottenberg.verbatide.ui.rememberBooleanPref(QuotaChecker.KEY_DAILY_CHECK, true)
 
-    ScreenScaffold(title = "Diagnostics", onBack = nav::back, snackbarHostState = snackbar) {
+    ScreenScaffold(title = stringResource(R.string.diagnostics_title), onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(
-            title = "Providers",
-            footer =
-                "The daily check sends one tiny request (the word \"ok\") to each provider you use, to notice an empty " +
-                    "account or a revoked key before a dictation fails. It never runs in on-device mode with cleanup off.",
+            title = context.getString(R.string.diagnostics_providers_title),
+            footer = context.getString(R.string.diagnostics_providers_footer),
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         SwitchRow(
-                            "Check usage daily",
-                            if (dailyCheck) "On, only for providers in use" else "Off",
+                            stringResource(R.string.diagnostics_daily_title),
+                            if (dailyCheck) {
+                                stringResource(R.string.diagnostics_daily_on)
+                            } else {
+                                stringResource(R.string.state_off)
+                            },
                             AppIcons.Timer,
                             checked = dailyCheck,
                         ) { dailyCheck = it }
                     },
                     {
                         SettingsRow(
-                            "Check usage now",
-                            if (checking) "Checking…" else usageSummary,
+                            stringResource(R.string.diagnostics_check_now),
+                            if (checking) stringResource(R.string.diagnostics_checking) else usageSummary,
                             icon = AppIcons.DataUsage,
                             enabled = !checking,
                             trailing =
@@ -118,7 +123,7 @@ fun DiagnosticsScreen(
                                         CircularProgressIndicator(
                                             Modifier
                                                 .padding(4.dp)
-                                                .semantics { contentDescription = "Checking usage" },
+                                                .semantics { contentDescription = context.getString(R.string.diagnostics_checking_cd) },
                                             strokeWidth = 2.dp,
                                         )
                                     }
@@ -129,8 +134,12 @@ fun DiagnosticsScreen(
                     },
                     {
                         SettingsRow(
-                            "Benchmark providers",
-                            if (benchActive) "Running. See the progress below" else "Time every key against your own audio",
+                            stringResource(R.string.diagnostics_benchmark),
+                            if (benchActive) {
+                                stringResource(R.string.diagnostics_benchmark_running)
+                            } else {
+                                stringResource(R.string.diagnostics_benchmark_hint)
+                            },
                             icon = AppIcons.Speed,
                             enabled = !benchActive,
                         ) { vm.startBenchmark() }
@@ -146,21 +155,21 @@ fun DiagnosticsScreen(
         }
 
         settingsGroup(
-            title = "Logs and history",
+            title = context.getString(R.string.diagnostics_logs_title),
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         SettingsRow(
-                            "Diagnostic log",
-                            "Provider attempts, timings and errors",
+                            stringResource(R.string.diagnostics_log_row),
+                            stringResource(R.string.diagnostics_log_sub),
                             icon = AppIcons.BugReport,
                             showChevron = true,
                         ) { showLog = true }
                     },
                     {
                         SettingsRow(
-                            "Dictation history",
-                            "See what you dictated, copy it or delete it",
+                            stringResource(R.string.diagnostics_history_row),
+                            stringResource(R.string.diagnostics_history_sub),
                             icon = AppIcons.History,
                             showChevron = true,
                         ) { nav.open(Routes.HISTORY) }
@@ -179,25 +188,23 @@ private fun BenchmarkDialogs(
     vm: DiagnosticsViewModel,
     state: BenchmarkState,
 ) {
+    val context = LocalContext.current
     when (state) {
         BenchmarkState.NoAudio ->
             AlertDialog(
                 onDismissRequest = { vm.dismissPrompt(state) },
-                title = { Text("No audio to test with") },
+                title = { Text(stringResource(R.string.benchmark_no_audio_title)) },
                 text = {
-                    Text(
-                        "The benchmark replays one of your own dictations. Turn on \"Keep audio\" " +
-                            "in Settings, dictate once, then try again.",
-                    )
+                    Text(stringResource(R.string.benchmark_no_audio_body))
                 },
-                confirmButton = { TextButton(onClick = { vm.dismissPrompt(state) }) { Text("OK") } },
+                confirmButton = { TextButton(onClick = { vm.dismissPrompt(state) }) { Text(stringResource(R.string.action_close)) } },
             )
         is BenchmarkState.Confirm -> {
             val p = state.plan
             ConfirmDialog(
-                title = "Benchmark ${p.sttCount + p.chatCount + p.localCount} providers?",
+                title = stringResource(R.string.benchmark_confirm_title, p.sttCount + p.chatCount + p.localCount),
                 text = SettingsLogic.benchmarkConfirmText(p.sttCount, p.chatCount, p.localCount, p.missing.size, p.seconds),
-                confirmLabel = "Run",
+                confirmLabel = stringResource(R.string.benchmark_run),
                 destructive = false,
                 onConfirm = { vm.confirmRun(p) },
                 onDismiss = { vm.dismissPrompt(state) },
@@ -206,21 +213,20 @@ private fun BenchmarkDialogs(
         is BenchmarkState.OfferInstall -> {
             val p = state.plan
             val mb = p.missing.sumOf { it.sizeMb }
-            val names = p.missing.joinToString("\n") { "· ${it.name} (${it.sizeMb} MB)" }
+            val names = p.missing.joinToString("\n") { context.getString(R.string.benchmark_model_line, it.name, it.sizeMb) }
             AlertDialog(
                 onDismissRequest = { vm.dismissPrompt(state) },
-                title = { Text("Install ${p.missing.size} model(s) for the benchmark?") },
+                title = { Text(stringResource(R.string.benchmark_offer_title, p.missing.size)) },
                 text = {
-                    Text(
-                        "$names\n\nWithout them the on-device comparison only covers what is already on the phone. " +
-                            "Total download: $mb MB. Use Wi-Fi if you can.",
-                    )
+                    Text(stringResource(R.string.benchmark_offer_body, names, mb))
                 },
-                confirmButton = { TextButton(onClick = { vm.installThenRun(p) }) { Text("Install ($mb MB)") } },
+                confirmButton = {
+                    TextButton(onClick = { vm.installThenRun(p) }) { Text(stringResource(R.string.benchmark_install, mb)) }
+                },
                 dismissButton = {
                     Row {
-                        TextButton(onClick = { vm.skipInstall(p) }) { Text("Skip") }
-                        TextButton(onClick = { vm.dismissPrompt(state) }) { Text("Cancel") }
+                        TextButton(onClick = { vm.skipInstall(p) }) { Text(stringResource(R.string.benchmark_skip)) }
+                        TextButton(onClick = { vm.dismissPrompt(state) }) { Text(stringResource(R.string.action_cancel)) }
                     }
                 },
             )
@@ -236,29 +242,31 @@ private fun BenchmarkProgressCard(
 ) {
     val (title, message, cancelling) =
         when (state) {
-            is BenchmarkState.Installing -> Triple("Preparing models", state.label, state.cancelling)
-            is BenchmarkState.Running -> Triple("Benchmarking", state.message, state.cancelling)
-            else -> Triple("Getting ready", "Reading your last recording…", false)
+            is BenchmarkState.Installing -> Triple(stringResource(R.string.benchmark_progress_preparing), state.label, state.cancelling)
+            is BenchmarkState.Running -> Triple(stringResource(R.string.benchmark_progress_running), state.message, state.cancelling)
+            else -> Triple(stringResource(R.string.benchmark_progress_ready), stringResource(R.string.benchmark_progress_reading), false)
         }
     Column(Modifier.padding(top = 16.dp)) {
         SettingsPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (cancelling) "Cancelling after the current step…" else message,
+                    if (cancelling) stringResource(R.string.benchmark_cancelling) else message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (state is BenchmarkState.Installing && state.total > 0) {
+                    val installedCd = stringResource(R.string.benchmark_installed_cd, state.done, state.total)
                     LinearProgressIndicator(
                         progress = { state.done.toFloat() / state.total },
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${state.done} of ${state.total} models installed" },
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = installedCd },
                     )
                 } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "In progress" })
+                    val inProgressCd = stringResource(R.string.benchmark_in_progress_cd)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = inProgressCd })
                 }
                 if (state !is BenchmarkState.Preparing) {
-                    OutlinedButton(onClick = onCancel, enabled = !cancelling) { Text("Cancel") }
+                    OutlinedButton(onClick = onCancel, enabled = !cancelling) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         }
@@ -273,7 +281,7 @@ private fun BenchmarkReport(
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     Column {
-        SectionHeader("Benchmark results")
+        SectionHeader(stringResource(R.string.benchmark_results))
         SettingsPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SelectionContainer {
@@ -283,8 +291,8 @@ private fun BenchmarkReport(
                     OutlinedButton(onClick = {
                         copyText(context, "Benchmark", text)
                         copied = true
-                    }) { Text(if (copied) "Copied" else "Copy results") }
-                    TextButton(onClick = onClear) { Text("Clear results") }
+                    }) { Text(if (copied) stringResource(R.string.benchmark_copied) else stringResource(R.string.benchmark_copy_results)) }
+                    TextButton(onClick = onClear) { Text(stringResource(R.string.benchmark_clear_results)) }
                 }
             }
         }
@@ -321,15 +329,15 @@ private fun DiagnosticLogDialog(onClose: () -> Unit) {
 
     if (confirmClear) {
         ConfirmDialog(
-            title = "Clear the diagnostic log?",
-            text = "This deletes every logged line on this phone. New activity will be logged again.",
-            confirmLabel = "Clear log",
+            title = stringResource(R.string.log_clear_title),
+            text = stringResource(R.string.log_clear_body),
+            confirmLabel = stringResource(R.string.log_clear),
             destructive = true,
             onConfirm = {
                 scope.launch {
                     withContext(Dispatchers.IO) { LogStore.clear(context.applicationContext) }
                     version++
-                    snackbar.showSnackbar("Log cleared")
+                    snackbar.showSnackbar(context.getString(R.string.log_cleared))
                 }
             },
             onDismiss = { confirmClear = false },
@@ -343,9 +351,9 @@ private fun DiagnosticLogDialog(onClose: () -> Unit) {
                 snackbarHost = { SnackbarHost(snackbar) },
                 topBar = {
                     TopAppBar(
-                        title = { Text("Diagnostic log") },
+                        title = { Text(stringResource(R.string.log_title)) },
                         navigationIcon = {
-                            IconButton(onClick = onClose) { Icon(AppIcons.Close, contentDescription = "Close the log") }
+                            IconButton(onClick = onClose) { Icon(AppIcons.Close, contentDescription = stringResource(R.string.log_close_cd)) }
                         },
                         actions = {
                             val current = lines.orEmpty()
@@ -353,11 +361,11 @@ private fun DiagnosticLogDialog(onClose: () -> Unit) {
                                 enabled = current.isNotEmpty(),
                                 onClick = {
                                     copyText(context, "Verbatide log", SettingsLogic.newestFirst(current.asReversed()))
-                                    scope.launch { snackbar.showSnackbar("Copied") }
+                                    scope.launch { snackbar.showSnackbar(context.getString(R.string.history_copied)) }
                                 },
-                            ) { Icon(AppIcons.ContentCopy, contentDescription = "Copy the log") }
+                            ) { Icon(AppIcons.ContentCopy, contentDescription = stringResource(R.string.log_copy_cd)) }
                             IconButton(enabled = current.isNotEmpty(), onClick = { confirmClear = true }) {
-                                Icon(AppIcons.Delete, contentDescription = "Clear the log")
+                                Icon(AppIcons.Delete, contentDescription = stringResource(R.string.log_clear_cd))
                             }
                         },
                     )
@@ -369,8 +377,8 @@ private fun DiagnosticLogDialog(onClose: () -> Unit) {
                     current.isEmpty() ->
                         EmptyState(
                             icon = AppIcons.BugReport,
-                            title = "Nothing logged yet",
-                            body = "Dictate once and provider attempts, timings and errors will show up here.",
+                            title = stringResource(R.string.log_empty_title),
+                            body = stringResource(R.string.log_empty_body),
                             modifier = Modifier.padding(inner),
                         )
                     else ->

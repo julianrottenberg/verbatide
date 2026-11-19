@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,7 @@ import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.MODEL_CATALOG
 import com.julianrottenberg.verbatide.Model
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.WhisperAccessibilityService
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
@@ -80,15 +82,14 @@ fun TranscriptionScreen(
     confirmDownload?.let { m ->
         val metered = remember(m) { isActiveNetworkMetered(context) }
         ConfirmDialog(
-            title = "Download ${m.name}?",
+            title = stringResource(R.string.transcription_download_title, m.name),
             text =
-                "${m.sizeMb} MB. " +
-                    if (metered) {
-                        "You are on a metered connection, so this uses your mobile data. Wait for Wi-Fi if you can."
-                    } else {
-                        "Use Wi-Fi if you can."
-                    },
-            confirmLabel = "Download",
+                if (metered) {
+                    stringResource(R.string.transcription_download_metered, m.sizeMb)
+                } else {
+                    stringResource(R.string.transcription_download_wifi, m.sizeMb)
+                },
+            confirmLabel = stringResource(R.string.transcription_download),
             destructive = false,
             icon = AppIcons.Download,
             onConfirm = { vm.download(m) },
@@ -97,9 +98,9 @@ fun TranscriptionScreen(
     }
     confirmDelete?.let { m ->
         ConfirmDialog(
-            title = "Delete ${m.name}?",
-            text = "This frees ${m.sizeMb} MB. You can download it again later.",
-            confirmLabel = "Delete model",
+            title = stringResource(R.string.transcription_delete_model_title, m.name),
+            text = stringResource(R.string.transcription_delete_model_body, m.sizeMb),
+            confirmLabel = stringResource(R.string.transcription_delete_model),
             destructive = true,
             onConfirm = { vm.delete(m) },
             onDismiss = { confirmDelete = null },
@@ -109,10 +110,12 @@ fun TranscriptionScreen(
         val knownCodes = SettingsLogic.languages.map { it.code }
         val options = SettingsLogic.languages.map { it.code } + CUSTOM_LANGUAGE
         ChoiceDialog(
-            title = "Language",
+            title = context.getString(R.string.transcription_language_title),
             options = options,
             selected = if (language in knownCodes) language else CUSTOM_LANGUAGE,
-            label = { c -> if (c == CUSTOM_LANGUAGE) "Other language code…" else SettingsLogic.languageLabel(c) },
+            label = { c ->
+                if (c == CUSTOM_LANGUAGE) context.getString(R.string.transcription_other_language) else SettingsLogic.languageLabel(c)
+            },
             onSelect = { c ->
                 if (c == CUSTOM_LANGUAGE) {
                     customLanguageDialog = true
@@ -125,12 +128,13 @@ fun TranscriptionScreen(
         )
     }
     if (customLanguageDialog) {
+        val invalidCode = stringResource(R.string.transcription_language_invalid)
         TextFieldDialog(
-            title = "Other language code",
+            title = stringResource(R.string.transcription_other_language_title),
             initial = if (language == "auto") "" else language,
-            label = "Language code",
-            placeholder = "ISO 639-1 code, for example uk",
-            validate = { if (SettingsLogic.normalizeLanguageCode(it) == null) "Use two or three letters, like uk" else null },
+            label = stringResource(R.string.transcription_language_code),
+            placeholder = stringResource(R.string.transcription_language_placeholder),
+            validate = { if (SettingsLogic.normalizeLanguageCode(it) == null) invalidCode else null },
             onSave = { raw ->
                 SettingsLogic.normalizeLanguageCode(raw)?.let {
                     language = it
@@ -141,22 +145,22 @@ fun TranscriptionScreen(
         )
     }
 
-    ScreenScaffold(title = "Transcription", onBack = nav::back, snackbarHostState = snackbar) {
+    ScreenScaffold(title = stringResource(R.string.transcription_title), onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(
-            title = "Engine",
+            title = context.getString(R.string.transcription_engine_title),
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         RadioRow(
-                            "On this phone",
-                            "Private, works offline, needs a one-time model download",
+                            stringResource(R.string.transcription_on_phone),
+                            stringResource(R.string.transcription_on_phone_body),
                             selected = useLocal,
                         ) { useLocal = true }
                     },
                     {
                         RadioRow(
-                            "Cloud provider",
-                            "Usually faster and more accurate, sends audio to the provider you choose",
+                            stringResource(R.string.transcription_cloud),
+                            stringResource(R.string.transcription_cloud_body),
                             selected = !useLocal,
                         ) { useLocal = false }
                     },
@@ -165,13 +169,13 @@ fun TranscriptionScreen(
 
         if (useLocal) {
             settingsGroup(
-                title = "On-device model",
+                title = context.getString(R.string.transcription_models_title),
                 key = "models",
                 footer =
                     if (installed.isEmpty()) {
-                        "No model is installed yet. Download one to dictate on this phone."
+                        context.getString(R.string.transcription_no_model)
                     } else {
-                        "Tap an installed model to use it."
+                        context.getString(R.string.transcription_tap_model)
                     },
                 rows =
                     MODEL_CATALOG.map { m ->
@@ -196,12 +200,11 @@ fun TranscriptionScreen(
                 title = null,
                 key = "fallback-switch",
                 rows =
-                    listOf(
+                    listOf<@Composable () -> Unit>(
                         {
                             SwitchRow(
-                                "Use the cloud if the model isn't ready",
-                                "Off: nothing is sent if the on-device model is missing. " +
-                                    "On: audio goes to your cloud provider instead, and Verbatide tells you when that happens.",
+                                stringResource(R.string.transcription_fallback_title),
+                                stringResource(R.string.transcription_fallback_body),
                                 icon = AppIcons.Cloud,
                                 checked = cloudFallback,
                             ) { cloudFallback = it }
@@ -214,25 +217,14 @@ fun TranscriptionScreen(
         val localWhisper = useLocal && modelName.contains("whisper") && !modelName.contains(".en")
         if (!useLocal || cloudFallback || localWhisper) {
             settingsGroup(
-                title = "Language",
+                title = context.getString(R.string.transcription_language_title),
                 key = "language",
                 rows =
-                    listOf(
+                    listOf<@Composable () -> Unit>(
                         {
                             SettingsRow(
-                                "Spoken language",
-                                SettingsLogic.languageLabel(language).let {
-                                    val scope =
-                                        when {
-                                            localWhisper -> "Used by Whisper on this phone and by cloud providers."
-                                            else -> "Applies to cloud transcription."
-                                        }
-                                    if (language == "auto") {
-                                        "Auto-detect. Some providers translate non-English speech, so pick yours to be safe. $scope"
-                                    } else {
-                                        "$it. $scope"
-                                    }
-                                },
+                                stringResource(R.string.transcription_spoken_language),
+                                languageSummary(language, localWhisper),
                                 icon = AppIcons.Language,
                                 showChevron = true,
                             ) { languageDialog = true }
@@ -241,6 +233,25 @@ fun TranscriptionScreen(
             )
             providerSettings(providers)
         }
+    }
+}
+
+/** The "Spoken language" subtitle: the chosen language plus what it affects. */
+@Composable
+private fun languageSummary(
+    code: String,
+    localWhisper: Boolean,
+): String {
+    val scope =
+        if (localWhisper) {
+            stringResource(R.string.transcription_language_scope_whisper)
+        } else {
+            stringResource(R.string.transcription_language_scope_cloud)
+        }
+    return if (code == "auto") {
+        stringResource(R.string.transcription_language_auto, scope)
+    } else {
+        stringResource(R.string.transcription_language_named, SettingsLogic.languageLabel(code), scope)
     }
 }
 
@@ -263,22 +274,23 @@ private fun ModelRow(
     onDownload: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     val working = state is ModelProgress.Downloading || state == ModelProgress.Extracting
     val status =
         when {
-            state is ModelProgress.Downloading -> "Downloading ${(state.fraction * 100).toInt()}%"
-            state == ModelProgress.Extracting -> "Extracting…"
-            state is ModelProgress.Failed -> "Error: ${state.message}"
-            isInstalled && selected -> "Installed, in use"
-            isInstalled -> "Installed"
-            else -> "Not downloaded"
+            state is ModelProgress.Downloading -> stringResource(R.string.transcription_status_downloading, (state.fraction * 100).toInt())
+            state == ModelProgress.Extracting -> stringResource(R.string.transcription_status_extracting)
+            state is ModelProgress.Failed -> stringResource(R.string.transcription_status_error, state.message)
+            isInstalled && selected -> stringResource(R.string.transcription_status_in_use)
+            isInstalled -> stringResource(R.string.transcription_status_installed)
+            else -> stringResource(R.string.transcription_status_not_downloaded)
         }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 RadioRow(
                     title = model.name,
-                    subtitle = "${model.quality} · ${model.sizeMb} MB · $status",
+                    subtitle = stringResource(R.string.transcription_model_subtitle, model.quality, model.sizeMb, status),
                     selected = selected && isInstalled,
                     enabled = !working && (isInstalled || !anyBusy),
                     onSelect = { if (isInstalled) onUse() else onDownload() },
@@ -287,14 +299,14 @@ private fun ModelRow(
             when {
                 working -> Unit
                 state is ModelProgress.Failed ->
-                    TextButton(onClick = onDownload, enabled = !anyBusy) { Text("Retry") }
+                    TextButton(onClick = onDownload, enabled = !anyBusy) { Text(stringResource(R.string.transcription_retry)) }
                 !isInstalled ->
                     IconButton(onClick = onDownload, enabled = !anyBusy) {
-                        Icon(AppIcons.Download, contentDescription = "Download ${model.name}")
+                        Icon(AppIcons.Download, contentDescription = stringResource(R.string.transcription_download_cd, model.name))
                     }
                 !selected ->
                     IconButton(onClick = onDelete) {
-                        Icon(AppIcons.Delete, contentDescription = "Delete ${model.name}")
+                        Icon(AppIcons.Delete, contentDescription = stringResource(R.string.transcription_delete_cd, model.name))
                     }
             }
         }
@@ -306,7 +318,14 @@ private fun ModelRow(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .semantics { contentDescription = "Downloading ${model.name}, ${(state.fraction * 100).toInt()} percent" },
+                            .semantics {
+                                contentDescription =
+                                    context.resources.getString(
+                                        R.string.transcription_downloading_cd,
+                                        model.name,
+                                        (state.fraction * 100).toInt(),
+                                    )
+                            },
                 )
             ModelProgress.Extracting ->
                 LinearProgressIndicator(
@@ -314,7 +333,7 @@ private fun ModelRow(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .semantics { contentDescription = "Extracting ${model.name}" },
+                            .semantics { contentDescription = context.getString(R.string.transcription_extracting_cd, model.name) },
                 )
             else -> Unit
         }

@@ -28,11 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
 import com.julianrottenberg.verbatide.ProviderHealth
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.components.ChoiceDialog
@@ -106,7 +108,9 @@ class ProviderSettingsState internal constructor(
         internal set
     internal var keyVersion by mutableIntStateOf(0)
 
-    val purposeWord: String get() = if (purpose == Purpose.STT) "transcription" else "cleanup"
+    val purposeWord: String
+        get() =
+            appContext.getString(if (purpose == Purpose.STT) R.string.purpose_transcription else R.string.purpose_cleanup)
 
     fun keyInfo(p: Provider): KeyInfo? = keys[p]
 
@@ -149,7 +153,13 @@ class ProviderSettingsState internal constructor(
                 }
             }
             keyVersion++
-            onMessage(if (value.isBlank()) "Removed the ${p.displayName} key" else "Saved the ${p.displayName} key")
+            onMessage(
+                if (value.isBlank()) {
+                    appContext.getString(R.string.providers_msg_removed, p.displayName)
+                } else {
+                    appContext.getString(R.string.providers_msg_saved, p.displayName)
+                },
+            )
         }
     }
 }
@@ -222,8 +232,8 @@ private fun LazyListScope.providerPicker(state: ProviderSettingsState) {
         val providers = if (state.purpose == Purpose.STT) ProviderConfig.sttProviders else ProviderConfig.chatProviders
         val selected = remember(tick) { ProviderConfig.primary(state.prefs, state.purpose) }
         PanelGroup(
-            title = if (state.purpose == Purpose.STT) "Cloud provider" else "Provider",
-            footer = "Pick the provider to use first. Use the key button on a row to set or change its API key.",
+            title = stringResource(if (state.purpose == Purpose.STT) R.string.providers_cloud_title else R.string.providers_pick_title),
+            footer = stringResource(R.string.providers_picker_footer),
             rows =
                 providers.map { p ->
                     {
@@ -245,13 +255,18 @@ internal fun providerSubtitle(
     @Suppress("UNUSED_PARAMETER") tick: Int,
 ): String {
     val stt = state.purpose == Purpose.STT
+    val context = state.appContext
     val d = ProviderConfig.defaultsFor(p)
     val base =
         if (p == Provider.CUSTOM) {
             val url = if (stt) ProviderConfig.customSttUrl(state.prefs) else ProviderConfig.customChatUrl(state.prefs)
             val model = if (stt) ProviderConfig.customSttModel(state.prefs) else ProviderConfig.customChatModel(state.prefs)
             val parts = listOf(SettingsLogic.hostOf(url), model.trim()).filter { it.isNotBlank() }
-            if (parts.isEmpty()) "Your own endpoint · address not set" else "Your own endpoint · " + parts.joinToString(" · ")
+            if (parts.isEmpty()) {
+                context.getString(R.string.providers_custom_empty)
+            } else {
+                context.getString(R.string.providers_custom_set, parts.joinToString(" · "))
+            }
         } else {
             val host = SettingsLogic.hostOf(if (stt) d.sttUrl else d.chatUrl)
             val model = if (stt) d.sttModel else d.chatModel
@@ -261,8 +276,8 @@ internal fun providerSubtitle(
     val keyText =
         when {
             !state.keysLoaded || info == null -> null
-            info.present -> "Key set ${info.masked}".trim()
-            else -> "No key"
+            info.present -> context.getString(R.string.providers_key_set, info.masked).trim()
+            else -> context.getString(R.string.providers_no_key)
         }
     return listOfNotNull(base, keyText).joinToString(" · ")
 }
@@ -284,7 +299,7 @@ private fun ProviderRow(
             )
         }
         IconButton(onClick = { state.dialog = ProviderDialog.Key(provider) }) {
-            Icon(AppIcons.Key, contentDescription = "Set ${provider.displayName} key")
+            Icon(AppIcons.Key, contentDescription = stringResource(R.string.providers_set_key_cd, provider.displayName))
         }
     }
 }
@@ -303,21 +318,21 @@ private fun LazyListScope.customEndpoint(state: ProviderSettingsState) {
             val model = remember(tick) { if (stt) ProviderConfig.customSttModel(state.prefs) else ProviderConfig.customChatModel(state.prefs) }
             val example = if (stt) "https://api.example.com/v1/audio/transcriptions" else "https://api.example.com/v1/chat/completions"
             PanelGroup(
-                title = "Custom endpoint",
-                footer = "Needs an https:// address (http:// works only for localhost). Custom is skipped until an address is set.",
+                title = stringResource(R.string.providers_custom_title),
+                footer = stringResource(R.string.providers_custom_footer),
                 rows =
-                    listOf(
+                    listOf<@Composable () -> Unit>(
                         {
                             SettingsRow(
-                                "Address",
-                                url.ifBlank { "Not set. For example $example" },
+                                stringResource(R.string.providers_address),
+                                url.ifBlank { stringResource(R.string.providers_address_unset, example) },
                                 icon = AppIcons.Language,
                             ) { state.dialog = ProviderDialog.CustomUrl }
                         },
                         {
                             SettingsRow(
-                                "Model name",
-                                model.ifBlank { "Not set. For example ${if (stt) "whisper-large-v3" else "llama-3.3-70b-versatile"}" },
+                                stringResource(R.string.providers_model_name),
+                                model.ifBlank { stringResource(R.string.providers_address_unset, if (stt) "whisper-large-v3" else "llama-3.3-70b-versatile") },
                                 icon = AppIcons.Tune,
                             ) { state.dialog = ProviderDialog.CustomModel }
                         },
@@ -352,17 +367,17 @@ private fun LazyListScope.modelOverride(state: ProviderSettingsState) {
             val default = defaultModel(state, primary)
             val subtitle =
                 if (current == default) {
-                    "Default ($default). Tap to use another model"
+                    stringResource(R.string.providers_model_default, default)
                 } else {
-                    "$current. Tap to change (default is $default)"
+                    stringResource(R.string.providers_model_current, current, default)
                 }
             PanelGroup(
                 title = null,
                 rows =
-                    listOf(
+                    listOf<@Composable () -> Unit>(
                         {
                             SettingsRow(
-                                "Model for ${primary.displayName}",
+                                stringResource(R.string.providers_model_row, primary.displayName),
                                 subtitle,
                                 icon = AppIcons.Tune,
                             ) { state.dialog = ProviderDialog.ModelOverride }
@@ -393,17 +408,19 @@ private fun LazyListScope.fallbackOrder(state: ProviderSettingsState) {
         rows +=
             {
                 SettingsRow(
-                    "Add a provider",
-                    if (addable.isEmpty()) "Every provider is already in the list" else "Add another one to try if the first fails",
+                    stringResource(R.string.providers_add),
+                    if (addable.isEmpty()) {
+                        stringResource(R.string.providers_add_all_present)
+                    } else {
+                        stringResource(R.string.providers_add_hint)
+                    },
                     icon = AppIcons.Add,
                     enabled = addable.isNotEmpty(),
                 ) { state.dialog = ProviderDialog.AddToChain }
             }
         PanelGroup(
-            title = "Fallback order",
-            footer =
-                "If a ${state.purposeWord} request fails, Verbatide tries the next provider down. " +
-                    "A provider that has run out of credit is paused for a day and skipped.",
+            title = stringResource(R.string.providers_fallback_title),
+            footer = stringResource(R.string.providers_fallback_footer, state.purposeWord),
             rows = rows,
         )
     }
@@ -426,12 +443,13 @@ private fun ChainEntryRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            val entry = stringResource(R.string.providers_chain_entry, index + 1, name)
             Text(
-                "${index + 1}. $name" + if (paused) " (paused: no usage)" else "",
+                if (paused) stringResource(R.string.providers_chain_paused, entry) else entry,
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                if (index == 0) "Tried first" else "Tried if the one above fails",
+                if (index == 0) stringResource(R.string.providers_chain_first) else stringResource(R.string.providers_chain_next),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -439,15 +457,15 @@ private fun ChainEntryRow(
         IconButton(
             onClick = { ProviderConfig.moveInChain(state.prefs, state.purpose, provider, -1) },
             enabled = index > 0,
-        ) { Icon(AppIcons.ArrowUpward, contentDescription = "Move $name up") }
+        ) { Icon(AppIcons.ArrowUpward, contentDescription = stringResource(R.string.providers_move_up_cd, name)) }
         IconButton(
             onClick = { ProviderConfig.moveInChain(state.prefs, state.purpose, provider, 1) },
             enabled = index < size - 1,
-        ) { Icon(AppIcons.ArrowDownward, contentDescription = "Move $name down") }
+        ) { Icon(AppIcons.ArrowDownward, contentDescription = stringResource(R.string.providers_move_down_cd, name)) }
         IconButton(
             onClick = { ProviderConfig.removeFromChain(state.prefs, state.purpose, provider) },
             enabled = size > 1,
-        ) { Icon(AppIcons.Close, contentDescription = "Remove $name from the fallback order") }
+        ) { Icon(AppIcons.Close, contentDescription = stringResource(R.string.providers_remove_cd, name)) }
     }
 }
 
@@ -478,30 +496,29 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
         is ProviderDialog.Key -> {
             val p = d.provider
             val info = state.keyInfo(p)
+            val usedFor = state.purposeWord
+            val support =
+                when {
+                    info != null && info.present && !keysEncrypted ->
+                        stringResource(R.string.providers_key_current_warn, info.masked, usedFor)
+                    info != null && info.present -> stringResource(R.string.providers_key_current, info.masked, usedFor)
+                    !keysEncrypted -> stringResource(R.string.providers_key_used_for_warn, usedFor)
+                    else -> stringResource(R.string.providers_key_used_for, usedFor)
+                }
+            val keyBlank = stringResource(R.string.providers_key_blank)
+            val keySpaces = stringResource(R.string.providers_key_spaces)
             TextFieldDialog(
-                title = "${p.displayName} API key",
+                title = stringResource(R.string.providers_key_title, p.displayName),
                 initial = "",
-                label = "API key",
+                label = stringResource(R.string.providers_api_key),
                 placeholder = keyPlaceholder(p),
-                supportingText =
-                    (
-                        if (info?.present == true) {
-                            "Current key: ${info.masked}. Paste a new one to replace it. Used for ${state.purposeWord}."
-                        } else {
-                            "Used for ${state.purposeWord}. Stored on this phone only."
-                        }
-                    ) +
-                        if (!keysEncrypted) {
-                            " Warning: this phone's keystore isn't working, so the key will be stored without encryption."
-                        } else {
-                            ""
-                        },
+                supportingText = support,
                 secret = true,
-                saveLabel = "Save key",
+                saveLabel = stringResource(R.string.providers_save_key),
                 validate = { v ->
                     when {
-                        v.isBlank() -> "Paste your API key"
-                        v.any { it.isWhitespace() } -> "An API key has no spaces"
+                        v.isBlank() -> keyBlank
+                        v.any { it.isWhitespace() } -> keySpaces
                         else -> null
                     }
                 },
@@ -511,7 +528,7 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                     if (info?.present == true) {
                         {
                             TextButton(onClick = { state.dialog = ProviderDialog.RemoveKey(p) }) {
-                                Text("Remove key", color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.providers_remove_key), color = MaterialTheme.colorScheme.error)
                             }
                         }
                     } else {
@@ -521,21 +538,21 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
         }
         is ProviderDialog.RemoveKey ->
             ConfirmDialog(
-                title = "Remove the ${d.provider.displayName} key?",
-                text = "Verbatide will stop using ${d.provider.displayName} for ${state.purposeWord} until you add a key again.",
-                confirmLabel = "Remove key",
+                title = stringResource(R.string.providers_remove_key_title, d.provider.displayName),
+                text = stringResource(R.string.providers_remove_key_text, d.provider.displayName, state.purposeWord),
+                confirmLabel = stringResource(R.string.providers_remove_key),
                 destructive = true,
                 onConfirm = { state.saveKey(d.provider, "") },
                 onDismiss = { state.closeIf(d) },
             )
         ProviderDialog.CustomUrl ->
             TextFieldDialog(
-                title = "Custom ${state.purposeWord} address",
+                title = stringResource(R.string.providers_custom_url_title, state.purposeWord),
                 initial = if (stt) ProviderConfig.customSttUrl(state.prefs) else ProviderConfig.customChatUrl(state.prefs),
-                label = "Address",
+                label = stringResource(R.string.providers_address),
                 placeholder =
                     if (stt) "https://api.example.com/v1/audio/transcriptions" else "https://api.example.com/v1/chat/completions",
-                supportingText = "Leave empty to clear. https:// only (http:// works for localhost).",
+                supportingText = stringResource(R.string.providers_custom_url_support),
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
                 validate = { SettingsLogic.validateEndpoint(it) },
                 onSave = {
@@ -545,9 +562,9 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
             )
         ProviderDialog.CustomModel ->
             TextFieldDialog(
-                title = "Custom ${state.purposeWord} model",
+                title = stringResource(R.string.providers_custom_model_title, state.purposeWord),
                 initial = if (stt) ProviderConfig.customSttModel(state.prefs) else ProviderConfig.customChatModel(state.prefs),
-                label = "Model name",
+                label = stringResource(R.string.providers_model_name),
                 placeholder = if (stt) "whisper-large-v3" else "llama-3.3-70b-versatile",
                 onSave = {
                     if (stt) ProviderConfig.saveCustom(state.prefs, sttModel = it) else ProviderConfig.saveCustom(state.prefs, chatModel = it)
@@ -563,11 +580,14 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                 if (stt) ProviderConfig.saveSttModelOverride(state.prefs, value) else ProviderConfig.saveChatModelOverride(state.prefs, value)
             }
             TextFieldDialog(
-                title = "Model for ${primary.displayName}",
+                title = stringResource(R.string.providers_model_row, primary.displayName),
                 initial = effectiveModel(state, primary),
-                label = "Model name",
-                placeholder = if (stt) "e.g. voxtral-mini-2602" else "e.g. mistral-small-latest",
-                supportingText = "The default is $default.",
+                label = stringResource(R.string.providers_model_name),
+                placeholder =
+                    stringResource(
+                        if (stt) R.string.providers_model_placeholder_stt else R.string.providers_model_placeholder_chat,
+                    ),
+                supportingText = stringResource(R.string.providers_default_is, default),
                 onSave = save,
                 onDismiss = { state.closeIf(d) },
                 extraButton = {
@@ -576,7 +596,7 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                             save("")
                             state.dialog = null
                         },
-                    ) { Text("Use the default") }
+                    ) { Text(stringResource(R.string.providers_use_default)) }
                 },
             )
         }
@@ -584,15 +604,21 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
             val chain = ProviderConfig.chain(state.prefs, state.purpose)
             val options = state.purpose.eligible().filter { it !in chain }
             if (options.isEmpty()) {
-                state.onMessage("Every provider is already in the list")
+                state.onMessage(state.appContext.getString(R.string.providers_add_all_present))
                 state.dialog = null
             } else {
                 ChoiceDialog(
-                    title = "Add a ${state.purposeWord} provider",
+                    title = stringResource(R.string.providers_add_dialog_title, state.purposeWord),
                     options = options,
                     selected = null,
                     label = { it.displayName },
-                    description = { if (state.hasKey(it)) "Key set" else "No key yet. You will be asked for one." },
+                    description = {
+                        if (state.hasKey(it)) {
+                            state.appContext.getString(R.string.providers_key_set_desc)
+                        } else {
+                            state.appContext.getString(R.string.providers_no_key_yet)
+                        }
+                    },
                     onSelect = { p ->
                         ProviderConfig.appendToChain(state.prefs, state.purpose, p)
                         // Without a key the entry could never work: ask for it straight away.

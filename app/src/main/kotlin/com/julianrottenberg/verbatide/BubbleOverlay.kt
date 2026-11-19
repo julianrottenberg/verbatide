@@ -194,9 +194,14 @@ class BubbleOverlay(
         placeFromPrefs()
         bubble?.announceForAccessibility(
             when (direction) {
-                BubbleView.Move.OTHER_SIDE -> if (endSide) "Moved to the left edge" else "Moved to the right edge"
-                BubbleView.Move.UP -> "Moved up"
-                BubbleView.Move.DOWN -> "Moved down"
+                BubbleView.Move.OTHER_SIDE ->
+                    if (endSide) {
+                        service.getString(R.string.bubble_moved_left)
+                    } else {
+                        service.getString(R.string.bubble_moved_right)
+                    }
+                BubbleView.Move.UP -> service.getString(R.string.bubble_moved_up)
+                BubbleView.Move.DOWN -> service.getString(R.string.bubble_moved_down)
             },
         )
     }

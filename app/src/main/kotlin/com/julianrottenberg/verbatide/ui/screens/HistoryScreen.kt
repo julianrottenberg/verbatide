@@ -51,6 +51,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -66,6 +68,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.HistoryEntry
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.TextDiff
 import com.julianrottenberg.verbatide.TextDiffKind
 import com.julianrottenberg.verbatide.TextDiffPart
@@ -116,16 +119,16 @@ fun HistoryScreen(nav: AppNav) {
     BackHandler(enabled = selectedEntry != null, onBack = closeDetails)
 
     ScreenScaffold(
-        title = "History",
+        title = stringResource(R.string.tab_history),
         onBack = null,
         snackbarHostState = snackbarHostState,
         actions = {
             IconButton(onClick = { showOverflow = true }) {
-                Icon(AppIcons.MoreVert, contentDescription = "History options")
+                Icon(AppIcons.MoreVert, contentDescription = stringResource(R.string.history_options_cd))
             }
             DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
                 DropdownMenuItem(
-                    text = { Text("Clear all history") },
+                    text = { Text(stringResource(R.string.history_clear_all)) },
                     leadingIcon = { Icon(AppIcons.Delete, contentDescription = null) },
                     enabled = state.totalCount > 0,
                     onClick = {
@@ -141,13 +144,13 @@ fun HistoryScreen(nav: AppNav) {
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 singleLine = true,
-                label = { Text("Search history") },
+                label = { Text(stringResource(R.string.history_search)) },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                 trailingIcon =
                     if (query.isNotEmpty()) {
                         {
                             IconButton(onClick = { query = "" }) {
-                                Icon(AppIcons.Close, contentDescription = "Clear search")
+                                Icon(AppIcons.Close, contentDescription = stringResource(R.string.history_clear_search_cd))
                             }
                         }
                     } else {
@@ -165,7 +168,7 @@ fun HistoryScreen(nav: AppNav) {
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         CircularProgressIndicator()
-                        Text("Loading history…")
+                        Text(stringResource(R.string.history_loading))
                     }
                 }
             }
@@ -174,16 +177,16 @@ fun HistoryScreen(nav: AppNav) {
                 item(key = "empty") {
                     EmptyState(
                         icon = AppIcons.History,
-                        title = "No transcriptions yet",
+                        title = stringResource(R.string.history_empty_title),
                         body =
                             if (state.historyEnabled) {
-                                "Your dictated text will appear here, newest first. Open an entry to copy, share, listen or run it again."
+                                stringResource(R.string.history_empty_body)
                             } else {
-                                "History saving is turned off, so new dictations are not being kept."
+                                stringResource(R.string.history_empty_body_off)
                             },
                         action =
                             if (!state.historyEnabled) {
-                                { Button(onClick = { nav.open(Routes.PRIVACY) }) { Text("Open privacy settings") } }
+                                { Button(onClick = { nav.open(Routes.PRIVACY) }) { Text(stringResource(R.string.history_open_privacy)) } }
                             } else {
                                 null
                             },
@@ -195,8 +198,8 @@ fun HistoryScreen(nav: AppNav) {
                 item(key = "no-matches") {
                     EmptyState(
                         icon = AppIcons.Search,
-                        title = "No matches",
-                        body = "Try another word, provider or model name.",
+                        title = stringResource(R.string.history_no_matches),
+                        body = stringResource(R.string.history_no_matches_body),
                     )
                 }
             }
@@ -226,11 +229,9 @@ fun HistoryScreen(nav: AppNav) {
 
     if (confirmClear) {
         ConfirmDialog(
-            title = "Clear all history?",
-            text =
-                "Delete all ${state.totalCount} ${if (state.totalCount == 1) "entry" else "entries"} " +
-                    "and their recordings? This cannot be undone.",
-            confirmLabel = "Delete all",
+            title = stringResource(R.string.history_confirm_clear_title),
+            text = pluralStringResource(R.plurals.history_confirm_clear_text, state.totalCount, state.totalCount),
+            confirmLabel = stringResource(R.string.history_delete_all),
             destructive = true,
             onConfirm = {
                 closeDetails()
@@ -249,7 +250,7 @@ fun HistoryScreen(nav: AppNav) {
                 snackbarHostState = snackbarHostState,
                 onCopy = {
                     com.julianrottenberg.verbatide.SensitiveClip.copy(context, selectedEntry!!.text)
-                    scope.launch { snackbarHostState.showSnackbar("Copied") }
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.history_copied)) }
                 },
                 onShare = { shareTranscription(context, selectedEntry!!) },
                 onPlay = { viewModel.togglePlayback(selectedEntry!!) },
@@ -300,7 +301,7 @@ private fun HistoryRow(
                     }
                     if (entry.cleanupChanged()) {
                         StatusPill(
-                            text = "Cleaned",
+                            text = stringResource(R.string.history_badge_cleaned),
                             container = VerbatideThemeExt.colors.successContainer,
                             content = VerbatideThemeExt.colors.onSuccessContainer,
                             icon = AppIcons.AutoFixHigh,
@@ -308,7 +309,7 @@ private fun HistoryRow(
                     }
                     if (entry.recording.isNotBlank()) {
                         StatusPill(
-                            text = "Audio",
+                            text = stringResource(R.string.history_badge_audio),
                             container = MaterialTheme.colorScheme.tertiaryContainer,
                             content = MaterialTheme.colorScheme.onTertiaryContainer,
                             icon = AppIcons.PlayArrow,
@@ -318,7 +319,7 @@ private fun HistoryRow(
             }
             if (entry.failure.isNotBlank()) {
                 Text(
-                    text = "Issue: ${entry.failure}",
+                    text = stringResource(R.string.history_issue, entry.failure),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     maxLines = 2,
@@ -364,7 +365,7 @@ private fun HistoryDetail(
                 .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Transcription", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.transcription_title), style = MaterialTheme.typography.headlineSmall)
         Text(
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.ts)),
             style = MaterialTheme.typography.bodyMedium,
@@ -374,16 +375,16 @@ private fun HistoryDetail(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Text(
                 when {
-                    cleanupBusy -> "Running cleanup again…"
-                    transcribeBusy -> "Transcribing the kept recording again…"
-                    else -> "Another history operation is running…"
+                    cleanupBusy -> stringResource(R.string.history_busy_cleanup)
+                    transcribeBusy -> stringResource(R.string.history_busy_transcribe)
+                    else -> stringResource(R.string.history_busy_other)
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Final text", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.history_final_text), style = MaterialTheme.typography.titleMedium)
             SelectionContainer {
                 Text(entry.text, style = MaterialTheme.typography.bodyLarge)
             }
@@ -391,9 +392,9 @@ private fun HistoryDetail(
 
         if (entry.cleanupChanged()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("What cleanup changed", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.history_diff_title), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Removed words are struck through; added words are highlighted.",
+                    stringResource(R.string.history_diff_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -414,29 +415,45 @@ private fun HistoryDetail(
             }
         }
 
-        DetailSection(title = "Details") {
-            DetailLine("Time", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(entry.ts)))
-            DetailLine("Transcript provider", entry.provider.ifBlank { "—" })
-            DetailLine("Fallback slot", if (entry.fallbackDepth > 0) "#${entry.fallbackDepth + 1}" else "Primary")
-            DetailLine("Transcript model", entry.model.ifBlank { "—" })
-            DetailLine("Language", entry.lang?.ifBlank { "—" } ?: "—")
-            DetailLine("Transcript time", if (entry.sttMs > 0) "${entry.sttMs} ms" else "—")
-            DetailLine("Cleanup", if (entry.cleaned) "On" else "Off")
-            DetailLine("Cleanup provider", entry.cleanupProvider.ifBlank { "—" })
-            DetailLine("Cleanup model", entry.cleanupModel.ifBlank { "—" })
-            DetailLine("Reasoning", entry.reasoning.ifBlank { "—" })
-            DetailLine("Cleanup time", if (entry.cleanupMs > 0) "${entry.cleanupMs} ms" else "—")
-            DetailLine("Failure", entry.failure.ifBlank { "—" })
-            DetailLine("Stored audio", if (entry.recording.isNotBlank()) "Yes (${entry.durMs / 1000}s)" else "No")
+        DetailSection(title = stringResource(R.string.history_details)) {
+            DetailLine(stringResource(R.string.history_label_time), DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(entry.ts)))
+            DetailLine(stringResource(R.string.history_label_provider), entry.provider.ifBlank { "—" })
+            DetailLine(
+                stringResource(R.string.history_label_fallback),
+                if (entry.fallbackDepth > 0) {
+                    stringResource(R.string.history_fallback_slot, entry.fallbackDepth + 1)
+                } else {
+                    stringResource(R.string.history_fallback_primary)
+                },
+            )
+            DetailLine(stringResource(R.string.history_label_model), entry.model.ifBlank { "—" })
+            DetailLine(stringResource(R.string.history_label_language), entry.lang?.ifBlank { "—" } ?: "—")
+            DetailLine(
+                stringResource(R.string.history_label_stt_time),
+                if (entry.sttMs > 0) stringResource(R.string.history_ms, entry.sttMs) else "—",
+            )
+            DetailLine(stringResource(R.string.history_label_cleanup), if (entry.cleaned) stringResource(R.string.state_on) else stringResource(R.string.state_off))
+            DetailLine(stringResource(R.string.history_label_cleanup_provider), entry.cleanupProvider.ifBlank { "—" })
+            DetailLine(stringResource(R.string.history_label_cleanup_model), entry.cleanupModel.ifBlank { "—" })
+            DetailLine(stringResource(R.string.history_label_reasoning), entry.reasoning.ifBlank { "—" })
+            DetailLine(
+                stringResource(R.string.history_label_cleanup_time),
+                if (entry.cleanupMs > 0) stringResource(R.string.history_ms, entry.cleanupMs) else "—",
+            )
+            DetailLine(stringResource(R.string.history_label_failure), entry.failure.ifBlank { "—" })
+            DetailLine(
+                stringResource(R.string.history_label_stored_audio),
+                if (entry.recording.isNotBlank()) stringResource(R.string.history_audio_yes, entry.durMs / 1000) else stringResource(R.string.history_audio_no),
+            )
         }
 
-        Text("Actions", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.history_actions), style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailAction("Copy", AppIcons.ContentCopy, enabled = !state.isBusy, onClick = onCopy)
-            DetailAction("Share", AppIcons.Share, enabled = !state.isBusy, onClick = onShare)
+            DetailAction(stringResource(R.string.action_copy), AppIcons.ContentCopy, enabled = !state.isBusy, onClick = onCopy)
+            DetailAction(stringResource(R.string.history_share), AppIcons.Share, enabled = !state.isBusy, onClick = onShare)
             if (entry.recording.isNotBlank()) {
                 DetailAction(
-                    text = if (playing) "Stop audio" else "Play audio",
+                    text = if (playing) stringResource(R.string.history_stop_audio) else stringResource(R.string.history_play_audio),
                     icon = if (playing) AppIcons.Stop else AppIcons.PlayArrow,
                     enabled = !state.isBusy,
                     onClick = onPlay,
@@ -455,7 +472,7 @@ private fun HistoryDetail(
                     Icon(AppIcons.Refresh, contentDescription = null)
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("Re-transcribe kept audio")
+                Text(stringResource(R.string.history_retranscribe))
             }
         }
         if (entry.rawText.ifBlank { entry.text }.isNotBlank()) {
@@ -470,7 +487,7 @@ private fun HistoryDetail(
                     Icon(AppIcons.AutoFixHigh, contentDescription = null)
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("Re-run cleanup")
+                Text(stringResource(R.string.history_rerun_cleanup))
             }
         }
         TextButton(
@@ -480,16 +497,16 @@ private fun HistoryDetail(
         ) {
             Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(8.dp))
-            Text("Delete entry and recording", color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.history_delete_entry), color = MaterialTheme.colorScheme.error)
         }
         SnackbarHost(hostState = snackbarHostState)
     }
 
     if (confirmDelete) {
         ConfirmDialog(
-            title = "Delete entry?",
+            title = stringResource(R.string.history_delete_entry_title),
             text = entry.text.take(160) + if (entry.text.length > 160) "…" else "",
-            confirmLabel = "Delete entry",
+            confirmLabel = stringResource(R.string.history_confirm_delete_entry),
             destructive = true,
             onConfirm = onDeleted,
             onDismiss = { confirmDelete = false },
@@ -566,7 +583,7 @@ private fun shareTranscription(
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, entry.text)
         }
-    context.startActivity(Intent.createChooser(send, "Share transcription"))
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.history_share_chooser)))
 }
 
 private const val NO_ENTRY = -1L

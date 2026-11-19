@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.AppToneMapping
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.Tone
 import com.julianrottenberg.verbatide.ToneManager
 import com.julianrottenberg.verbatide.ui.AppIcons
@@ -100,9 +103,9 @@ fun TonesScreen(nav: AppNav) {
     ScreenScaffold(
         title =
             when {
-                pickerOpen && selectedTone != null -> "Apps for ${selectedTone.label}"
+                pickerOpen && selectedTone != null -> stringResource(R.string.tones_apps_for, selectedTone.label)
                 selectedTone != null -> selectedTone.label
-                else -> "App tones"
+                else -> stringResource(R.string.tones_title)
             },
         onBack = navigateBack,
         actions = {
@@ -123,14 +126,14 @@ fun TonesScreen(nav: AppNav) {
                                 }
                             }
                         },
-                    ) { Text("Save") }
+                    ) { Text(stringResource(R.string.action_save)) }
                 }
 
                 selectedToneKey == null -> {
                     TextButton(onClick = { showCreateTone = true }) {
                         Icon(AppIcons.Add, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("New tone")
+                        Text(stringResource(R.string.tones_new))
                     }
                 }
             }
@@ -143,13 +146,13 @@ fun TonesScreen(nav: AppNav) {
                         onValueChange = { pickerQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         singleLine = true,
-                        label = { Text("Search apps") },
+                        label = { Text(stringResource(R.string.tones_search)) },
                         leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                         trailingIcon =
                             if (pickerQuery.isNotEmpty()) {
                                 {
                                     IconButton(onClick = { pickerQuery = "" }) {
-                                        Icon(AppIcons.Close, contentDescription = "Clear app search")
+                                        Icon(AppIcons.Close, contentDescription = stringResource(R.string.tones_clear_search_cd))
                                     }
                                 }
                             } else {
@@ -173,7 +176,7 @@ fun TonesScreen(nav: AppNav) {
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         CircularProgressIndicator()
-                        Text("Loading tones…")
+                        Text(stringResource(R.string.tones_loading))
                     }
                 }
             }
@@ -187,19 +190,24 @@ fun TonesScreen(nav: AppNav) {
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             CircularProgressIndicator()
-                            Text("Loading installed apps…")
+                            Text(stringResource(R.string.tones_loading_apps))
                         }
                     }
                 } else if (visibleApps.isEmpty()) {
                     item(key = "apps-empty") {
                         EmptyState(
                             icon = if (pickerQuery.isBlank()) AppIcons.PhoneAndroid else AppIcons.Search,
-                            title = if (pickerQuery.isBlank()) "No launchable apps found" else "No matching apps",
+                            title =
+                                if (pickerQuery.isBlank()) {
+                                    stringResource(R.string.tones_no_apps)
+                                } else {
+                                    stringResource(R.string.tones_no_match)
+                                },
                             body =
                                 if (pickerQuery.isBlank()) {
-                                    "Package Manager returned no apps with a launcher activity."
+                                    stringResource(R.string.tones_no_apps_body)
                                 } else {
-                                    "Try an app name or package name. Hidden selections are kept when you save."
+                                    stringResource(R.string.tones_no_match_body)
                                 },
                         )
                     }
@@ -227,7 +235,7 @@ fun TonesScreen(nav: AppNav) {
                 }
                 item(key = "picker-note") {
                     Text(
-                        "Only Save applies this selection. Back discards changes, and apps hidden by search keep their selection.",
+                        stringResource(R.string.tones_picker_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -246,8 +254,7 @@ fun TonesScreen(nav: AppNav) {
                         Text(tone.description, style = MaterialTheme.typography.bodyLarge)
                         if (isDefault) {
                             Text(
-                                "Default is the fallback for every app without an assigned tone. It adds no style instruction, " +
-                                    "so the cleanup model only fixes grammar and punctuation.",
+                                stringResource(R.string.tones_default_note),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -260,7 +267,7 @@ fun TonesScreen(nav: AppNav) {
                         var instruction by rememberSaveable(tone.key) { mutableStateOf(tone.instruction) }
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
-                                "Instruction sent to the cleanup model",
+                                stringResource(R.string.tones_instruction_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
@@ -269,11 +276,11 @@ fun TonesScreen(nav: AppNav) {
                                 onValueChange = { instruction = it },
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 4,
-                                label = { Text("Tone instruction") },
-                                placeholder = { Text("For example: Rewrite the text in a formal register.") },
+                                label = { Text(stringResource(R.string.tones_instruction_label)) },
+                                placeholder = { Text(stringResource(R.string.tones_instruction_placeholder)) },
                             )
                             Text(
-                                "Back discards unsaved edits. Save stores the instruction for this tone.",
+                                stringResource(R.string.tones_instruction_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -294,7 +301,7 @@ fun TonesScreen(nav: AppNav) {
                             ) {
                                 Icon(AppIcons.Check, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Save instruction")
+                                Text(stringResource(R.string.tones_save_instruction))
                             }
                             if (builtIn != null && builtIn.instruction != tone.instruction) {
                                 OutlinedButton(
@@ -314,7 +321,7 @@ fun TonesScreen(nav: AppNav) {
                                 ) {
                                     Icon(AppIcons.Refresh, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Reset to built-in instruction")
+                                    Text(stringResource(R.string.tones_reset_instruction))
                                 }
                             }
                         }
@@ -322,7 +329,7 @@ fun TonesScreen(nav: AppNav) {
 
                     item(key = "assigned-heading") {
                         Text(
-                            "Assigned apps",
+                            stringResource(R.string.tones_assigned),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
                         )
@@ -330,7 +337,7 @@ fun TonesScreen(nav: AppNav) {
                     if (toneMappings.isEmpty()) {
                         item(key = "assigned-empty") {
                             Text(
-                                "No apps assigned yet.",
+                                stringResource(R.string.tones_no_assigned),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -368,7 +375,7 @@ fun TonesScreen(nav: AppNav) {
                         ) {
                             Icon(AppIcons.Add, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Add apps")
+                            Text(stringResource(R.string.tones_add_apps))
                         }
                     }
 
@@ -381,7 +388,7 @@ fun TonesScreen(nav: AppNav) {
                             ) {
                                 Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Delete custom tone", color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.tones_delete_tone), color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -399,8 +406,7 @@ fun TonesScreen(nav: AppNav) {
                 }
                 item(key = "tones-footer") {
                     Text(
-                        "Apps without an assigned tone use Default. Tone instructions guide cleanup after transcription; " +
-                            "they do not change which words the transcription model hears.",
+                        stringResource(R.string.tones_footer),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -432,9 +438,9 @@ fun TonesScreen(nav: AppNav) {
 
     confirmDeleteTone?.let { tone ->
         ConfirmDialog(
-            title = "Delete ${tone.label}?",
-            text = "Apps assigned to it fall back to Default. Its instruction and all app assignments are deleted.",
-            confirmLabel = "Delete tone",
+            title = stringResource(R.string.tones_confirm_delete_title, tone.label),
+            text = stringResource(R.string.tones_confirm_delete_text),
+            confirmLabel = stringResource(R.string.tones_delete_tone_confirm),
             destructive = true,
             onConfirm = {
                 scope.launch {
@@ -486,12 +492,16 @@ private fun ToneRow(
                     }
                 }
                 Text(
-                    "${assigned.size} assigned ${if (assigned.size == 1) "app" else "apps"}",
+                    pluralStringResource(R.plurals.tones_assigned_count, assigned.size, assigned.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                Text("No apps assigned", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.tones_no_apps_assigned),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -520,7 +530,7 @@ private fun AssignedAppRow(
                 Text(mapping.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onRemove, enabled = enabled) {
-                Icon(AppIcons.Close, contentDescription = "Remove ${mapping.appLabel} from this tone")
+                Icon(AppIcons.Close, contentDescription = stringResource(R.string.tones_remove_cd, mapping.appLabel))
             }
         }
     }
@@ -550,7 +560,7 @@ private fun AppPickerRow(
             Text(app.label, style = MaterialTheme.typography.bodyLarge)
             if (currentTone != null) {
                 Text(
-                    "Currently: $currentTone. Saving moves this app.",
+                    stringResource(R.string.tones_current, currentTone),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -596,14 +606,14 @@ private fun CreateToneDialog(
     val duplicate = existingTones.any { it.label.equals(normalizedLabel, ignoreCase = true) }
     val labelError =
         when {
-            normalizedLabel.isEmpty() -> "Name cannot be empty"
-            duplicate -> "A tone with this name already exists"
+            normalizedLabel.isEmpty() -> stringResource(R.string.tones_name_empty)
+            duplicate -> stringResource(R.string.tones_name_duplicate)
             else -> null
         }
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("New tone") },
+        title = { Text(stringResource(R.string.tones_new)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -615,10 +625,10 @@ private fun CreateToneDialog(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !saving,
                     singleLine = true,
-                    label = { Text("Name") },
-                    placeholder = { Text("For example: Sarcastic") },
+                    label = { Text(stringResource(R.string.tones_name)) },
+                    placeholder = { Text(stringResource(R.string.tones_name_placeholder)) },
                     isError = labelError != null,
-                    supportingText = { Text(labelError ?: "Shown in your tone list") },
+                    supportingText = { Text(labelError ?: stringResource(R.string.tones_name_hint)) },
                 )
                 OutlinedTextField(
                     value = instruction,
@@ -626,11 +636,17 @@ private fun CreateToneDialog(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !saving,
                     minLines = 3,
-                    label = { Text("Instruction") },
-                    placeholder = { Text("Rewrite the text dripping with sarcasm.") },
+                    label = { Text(stringResource(R.string.tones_instruction)) },
+                    placeholder = { Text(stringResource(R.string.tones_instruction_new_placeholder)) },
                     isError = normalizedInstruction.isEmpty(),
                     supportingText = {
-                        Text(if (normalizedInstruction.isEmpty()) "Instruction cannot be empty" else "Sent to the cleanup model for assigned apps")
+                        Text(
+                            if (normalizedInstruction.isEmpty()) {
+                                stringResource(R.string.tones_instruction_empty)
+                            } else {
+                                stringResource(R.string.tones_instruction_sent)
+                            },
+                        )
                     },
                 )
                 if (saving) {
@@ -642,13 +658,13 @@ private fun CreateToneDialog(
             TextButton(
                 enabled = !saving && labelError == null && normalizedInstruction.isNotEmpty(),
                 onClick = { onCreate(normalizedLabel, normalizedInstruction) },
-            ) { Text("Create") }
+            ) { Text(stringResource(R.string.tones_create)) }
         },
         dismissButton = {
             TextButton(
                 enabled = !saving,
                 onClick = onDismiss,
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }

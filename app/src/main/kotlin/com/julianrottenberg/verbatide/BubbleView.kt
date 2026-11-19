@@ -106,15 +106,15 @@ class BubbleView(
     private fun updateAccessibility() {
         contentDescription =
             when (mode) {
-                Mode.IDLE -> "Start dictation"
-                Mode.RECORDING -> "Stop and transcribe"
-                Mode.WORKING -> "Cancel transcription"
+                Mode.IDLE -> context.getString(R.string.bubble_cd_idle)
+                Mode.RECORDING -> context.getString(R.string.bubble_cd_recording)
+                Mode.WORKING -> context.getString(R.string.bubble_cd_working)
             }
         stateDescription =
             when (mode) {
-                Mode.IDLE -> "Ready"
-                Mode.RECORDING -> "Recording"
-                Mode.WORKING -> "Transcribing"
+                Mode.IDLE -> context.getString(R.string.bubble_state_idle)
+                Mode.RECORDING -> context.getString(R.string.bubble_state_recording)
+                Mode.WORKING -> context.getString(R.string.bubble_state_working)
             }
     }
 
@@ -122,11 +122,15 @@ class BubbleView(
         super.onInitializeAccessibilityNodeInfo(info)
         info.className = "android.widget.Button"
         if (mode == Mode.RECORDING) {
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_discard_recording, "Discard recording"))
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(R.id.action_discard_recording, context.getString(R.string.bubble_action_discard)),
+            )
         }
-        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_other_side, "Move to the other side"))
-        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_up, "Move up"))
-        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_down, "Move down"))
+        info.addAction(
+            AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_other_side, context.getString(R.string.bubble_action_move_other_side)),
+        )
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_up, context.getString(R.string.bubble_action_move_up)))
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_move_down, context.getString(R.string.bubble_action_move_down)))
     }
 
     override fun performAccessibilityAction(

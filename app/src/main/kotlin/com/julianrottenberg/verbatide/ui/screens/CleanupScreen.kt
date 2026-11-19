@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ import com.julianrottenberg.verbatide.CleanupGuard
 import com.julianrottenberg.verbatide.CleanupLevel
 import com.julianrottenberg.verbatide.PostProcessor
 import com.julianrottenberg.verbatide.ProviderConfig
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.RedoCleanup
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
@@ -70,19 +72,17 @@ fun CleanupScreen(nav: AppNav) {
         rememberProviderSettingsState(ProviderConfig.Purpose.CHAT) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     ProviderSettingsDialogs(providers)
 
-    ScreenScaffold(title = "Cleanup", onBack = nav::back, snackbarHostState = snackbar) {
+    ScreenScaffold(title = stringResource(R.string.cleanup_title), onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(
             title = null,
             key = "switch",
-            footer =
-                "After transcription, a chat model can tidy the text. It runs on the cleanup provider " +
-                    "below and needs its API key. Off: you get the transcript exactly as recognized.",
+            footer = context.getString(R.string.cleanup_footer),
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         SwitchRow(
-                            "Clean up transcripts",
-                            if (enabled) "On · ${level.title}" else "Off",
+                            stringResource(R.string.cleanup_switch_title),
+                            if (enabled) stringResource(R.string.cleanup_switch_on, stringResource(level.titleRes)) else stringResource(R.string.state_off),
                             AppIcons.AutoFixHigh,
                             checked = enabled,
                         ) { enabled = it }
@@ -91,14 +91,15 @@ fun CleanupScreen(nav: AppNav) {
         )
         if (enabled) {
             settingsGroup(
-                title = "How much to change",
+                title = context.getString(R.string.cleanup_levels_title),
                 key = "levels",
                 rows =
                     CleanupLevel.entries.map<CleanupLevel, @Composable () -> Unit> { l ->
                         {
+                            val title = stringResource(l.titleRes)
                             RadioRow(
-                                title = if (l == CleanupLevel.DEFAULT) "${l.title} (recommended)" else l.title,
-                                subtitle = l.summary,
+                                title = if (l == CleanupLevel.DEFAULT) stringResource(R.string.cleanup_level_recommended, title) else title,
+                                subtitle = stringResource(l.summaryRes),
                                 selected = level == l,
                             ) { levelKey = l.key }
                         }
@@ -107,7 +108,7 @@ fun CleanupScreen(nav: AppNav) {
                             listOf<@Composable () -> Unit>(
                                 {
                                     SettingsRow(
-                                        "Edit custom prompt",
+                                        stringResource(R.string.cleanup_edit_prompt),
                                         remember(tick) { CleanupLevel.promptFor(prefs).lineSequence().firstOrNull()?.take(80) },
                                         AppIcons.Edit,
                                     ) { editingPrompt = true }
@@ -118,17 +119,17 @@ fun CleanupScreen(nav: AppNav) {
                         },
             )
             settingsGroup(
-                title = "Safety",
+                title = context.getString(R.string.cleanup_safety_title),
                 key = "guard",
                 rows =
-                    listOf(
+                    listOf<@Composable () -> Unit>(
                         {
                             SwitchRow(
-                                "Protect my wording",
+                                stringResource(R.string.cleanup_guard_title),
                                 if (guard) {
-                                    "If cleanup changes more of your words than \"${level.title}\" allows, your words are inserted instead"
+                                    stringResource(R.string.cleanup_guard_on, stringResource(level.titleRes))
                                 } else {
-                                    "Off: whatever the model returns is inserted"
+                                    stringResource(R.string.cleanup_guard_off)
                                 },
                                 AppIcons.Shield,
                                 checked = guard,
@@ -137,14 +138,15 @@ fun CleanupScreen(nav: AppNav) {
                     ),
             )
             settingsGroup(
-                title = "Model behaviour",
+                title = context.getString(R.string.cleanup_behaviour_title),
                 key = "reasoning",
                 rows =
-                    listOf(
+                    listOf<@Composable () -> Unit>(
                         {
+                            val reasoning = PostProcessor.Reasoning.fromKey(reasoningKey)
                             SettingsRow(
-                                "Reasoning effort",
-                                PostProcessor.Reasoning.fromKey(reasoningKey).let { "${it.label}: ${it.subtitle}" },
+                                stringResource(R.string.cleanup_reasoning_title),
+                                stringResource(R.string.cleanup_reasoning_summary, reasoning.label, reasoning.subtitle),
                                 AppIcons.Speed,
                             ) { choosingReasoning = true }
                         },
@@ -156,21 +158,22 @@ fun CleanupScreen(nav: AppNav) {
     }
 
     if (editingPrompt) {
+        val tooLong = stringResource(R.string.cleanup_prompt_too_long, PostProcessor.MAX_PROMPT_CHARS)
         TextFieldDialog(
-            title = "Custom prompt",
+            title = stringResource(R.string.cleanup_custom_prompt_title),
             initial = remember { CleanupLevel.promptFor(prefs) },
             singleLine = false,
-            supportingText = "Sent as the system message. The transcript arrives inside <transcript> tags.",
+            supportingText = stringResource(R.string.cleanup_custom_prompt_support),
             onSave = { text ->
                 prefs.edit().putString(CleanupLevel.KEY_CUSTOM_PROMPT, text.ifBlank { CleanupLevel.LIGHT_PROMPT }).apply()
             },
             onDismiss = { editingPrompt = false },
-            validate = { if (it.length > PostProcessor.MAX_PROMPT_CHARS) "Too long (max ${PostProcessor.MAX_PROMPT_CHARS} characters)" else null },
+            validate = { if (it.length > PostProcessor.MAX_PROMPT_CHARS) tooLong else null },
         )
     }
     if (choosingReasoning) {
         ChoiceDialog(
-            title = "Reasoning effort",
+            title = stringResource(R.string.cleanup_reasoning_title),
             options = PostProcessor.Reasoning.entries.toList(),
             selected = PostProcessor.Reasoning.fromKey(reasoningKey),
             label = { it.label },
@@ -197,17 +200,17 @@ private fun TryCleanupCard(level: CleanupLevel) {
     Column(Modifier.padding(top = 24.dp)) {
         SettingsPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Try it", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.cleanup_try_title), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Type or paste a sentence the way a transcript would look, and see what \"${level.title}\" does to it.",
+                    stringResource(R.string.cleanup_try_body, context.getString(level.titleRes)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("Transcript") },
-                    placeholder = { Text("um so i think we should ship it on friday what do you think") },
+                    label = { Text(stringResource(R.string.cleanup_try_label)) },
+                    placeholder = { Text(stringResource(R.string.cleanup_try_placeholder)) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -230,19 +233,23 @@ private fun TryCleanupCard(level: CleanupLevel) {
                                     val pct = (v.changeRatio * 100).toInt()
                                     verdict =
                                         if (v is CleanupGuard.Verdict.Reject) {
-                                            "$pct% of words changed. Protect my wording would keep your original."
+                                            context.getString(R.string.cleanup_verdict_reject, pct)
                                         } else {
-                                            "$pct% of words changed. Within what \"${level.title}\" allows."
+                                            context.getString(R.string.cleanup_verdict_ok, pct, context.getString(level.titleRes))
                                         }
                                 } else {
-                                    verdict = "Cleanup failed: ${outcome.error ?: "unknown error"}"
+                                    verdict =
+                                        context.getString(
+                                            R.string.cleanup_failed,
+                                            outcome.error ?: context.getString(R.string.cleanup_unknown_error),
+                                        )
                                 }
                             }
                         },
                     ) {
                         Icon(AppIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Run cleanup")
+                        Text(stringResource(R.string.cleanup_try_run))
                     }
                     if (running) {
                         Spacer(Modifier.width(16.dp))

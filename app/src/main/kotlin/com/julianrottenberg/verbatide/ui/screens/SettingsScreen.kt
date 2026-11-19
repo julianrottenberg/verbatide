@@ -1,6 +1,8 @@
 package com.julianrottenberg.verbatide.ui.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
@@ -10,54 +12,54 @@ import com.julianrottenberg.verbatide.ui.components.settingsGroup
 
 @Composable
 fun SettingsScreen(nav: AppNav) {
-    ScreenScaffold(title = "Settings", onBack = null) {
+    ScreenScaffold(title = stringResource(R.string.tab_settings), onBack = null) {
         settingsGroup(
             title = null,
             key = "sections",
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         SettingsRow(
-                            "Transcription",
-                            "Engine, language, providers and keys",
+                            stringResource(R.string.transcription_title),
+                            stringResource(R.string.settings_transcription_sub),
                             AppIcons.GraphicEq,
                             showChevron = true,
                         ) { nav.open(Routes.TRANSCRIPTION) }
                     },
                     {
                         SettingsRow(
-                            "Cleanup",
-                            "How much the text is tidied after transcription",
+                            stringResource(R.string.cleanup_title),
+                            stringResource(R.string.settings_cleanup_sub),
                             AppIcons.AutoFixHigh,
                             showChevron = true,
                         ) { nav.open(Routes.CLEANUP) }
                     },
                     {
                         SettingsRow(
-                            "Personalize",
-                            "Dictionary, app tones and voice commands",
+                            stringResource(R.string.personalize_title),
+                            stringResource(R.string.settings_personalize_sub),
                             AppIcons.Tune,
                             showChevron = true,
                         ) { nav.open(Routes.PERSONALIZE) }
                     },
                     {
                         SettingsRow(
-                            "Privacy & data",
-                            "History, recordings, clipboard, export and import",
+                            stringResource(R.string.settings_privacy),
+                            stringResource(R.string.settings_privacy_sub),
                             AppIcons.Shield,
                             showChevron = true,
                         ) { nav.open(Routes.PRIVACY) }
                     },
                     {
                         SettingsRow(
-                            "Diagnostics",
-                            "Logs, benchmark and usage",
+                            stringResource(R.string.settings_diagnostics),
+                            stringResource(R.string.settings_diagnostics_sub),
                             AppIcons.BugReport,
                             showChevron = true,
                         ) { nav.open(Routes.DIAGNOSTICS) }
                     },
                     {
-                        SettingsRow("About", null, AppIcons.Info, showChevron = true) { nav.open(Routes.ABOUT) }
+                        SettingsRow(stringResource(R.string.settings_about), null, AppIcons.Info, showChevron = true) { nav.open(Routes.ABOUT) }
                     },
                 ),
         )

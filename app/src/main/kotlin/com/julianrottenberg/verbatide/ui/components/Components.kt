@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.theme.SectionLabelStyle
 
@@ -103,7 +105,7 @@ fun ScreenScaffold(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(AppIcons.ArrowBack, contentDescription = "Back")
+                            Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
@@ -401,7 +403,7 @@ fun ConfirmDialog(
     destructive: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    dismissLabel: String = "Cancel",
+    dismissLabel: String? = null,
     icon: ImageVector? = if (destructive) AppIcons.Delete else null,
 ) {
     AlertDialog(
@@ -423,7 +425,7 @@ fun ConfirmDialog(
                     },
             ) { Text(confirmLabel) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel ?: stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -444,7 +446,7 @@ fun TextFieldDialog(
     secret: Boolean = false,
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
-    saveLabel: String = "Save",
+    saveLabel: String? = null,
     validate: (String) -> String? = { null },
     extraButton: (@Composable () -> Unit)? = null,
 ) {
@@ -482,7 +484,7 @@ fun TextFieldDialog(
                                 IconButton(onClick = { reveal = !reveal }) {
                                     Icon(
                                         if (reveal) AppIcons.VisibilityOff else AppIcons.Visibility,
-                                        contentDescription = if (reveal) "Hide key" else "Show key",
+                                        contentDescription = if (reveal) stringResource(R.string.dialog_hide_key) else stringResource(R.string.dialog_show_key),
                                     )
                                 }
                             }
@@ -501,9 +503,9 @@ fun TextFieldDialog(
                     onDismiss()
                 },
                 enabled = error == null,
-            ) { Text(saveLabel) }
+            ) { Text(saveLabel ?: stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -537,6 +539,6 @@ fun <T> ChoiceDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     )
 }

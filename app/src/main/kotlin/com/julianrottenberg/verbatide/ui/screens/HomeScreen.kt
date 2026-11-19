@@ -39,12 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SetupStatus
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
@@ -73,7 +75,7 @@ fun HomeScreen(nav: AppNav) {
         value = withContext(Dispatchers.IO) { HistoryManager.load(context.applicationContext).firstOrNull { it.text.isNotBlank() } }
     }
 
-    ScreenScaffold(title = "Verbatide", onBack = null) {
+    ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {
         val s = status
         if (s == null) return@ScreenScaffold
         item(key = "status") {
@@ -94,6 +96,7 @@ private fun ReadyCard(
     s: SetupStatus,
     nav: AppNav,
 ) {
+    val context = LocalContext.current
     val ext = VerbatideThemeExt.colors
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -110,25 +113,24 @@ private fun ReadyCard(
                     Icon(AppIcons.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                 }
                 Spacer(Modifier.width(16.dp))
-                Text("Ready to dictate", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.home_ready_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             }
             Text(
-                "Tap any text field, then tap the round button that appears. Speak, and tap it again. " +
-                    "Your words are typed where you were.",
+                stringResource(R.string.home_ready_body),
                 style = MaterialTheme.typography.bodyLarge,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill(
-                    s.engineSummary,
+                    s.engineSummary(context),
                     MaterialTheme.colorScheme.surfaceContainerLowest,
                     MaterialTheme.colorScheme.onSurface,
                     if (s.useLocal) AppIcons.PhoneAndroid else AppIcons.Cloud,
                 )
                 val cleanup =
                     when {
-                        !s.cleanupOn -> "Cleanup off"
-                        !s.cleanupReady -> "Cleanup: no API key"
-                        else -> "Cleanup: ${s.cleanupLevel.title}"
+                        !s.cleanupOn -> stringResource(R.string.home_cleanup_off)
+                        !s.cleanupReady -> stringResource(R.string.home_cleanup_no_key)
+                        else -> stringResource(R.string.home_cleanup_level, stringResource(s.cleanupLevel.titleRes))
                     }
                 StatusPill(
                     cleanup,
@@ -138,8 +140,8 @@ private fun ReadyCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text("Transcription") }
-                TextButton(onClick = { nav.open(Routes.CLEANUP) }) { Text("Cleanup") }
+                TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text(stringResource(R.string.transcription_title)) }
+                TextButton(onClick = { nav.open(Routes.CLEANUP) }) { Text(stringResource(R.string.cleanup_title)) }
             }
         }
     }
@@ -167,7 +169,7 @@ private fun SetupCard(
 
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "Three steps and you can dictate into any app.",
+            stringResource(R.string.home_setup_title),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
@@ -175,31 +177,35 @@ private fun SetupCard(
             ChecklistRow(
                 number = 1,
                 done = s.micGranted,
-                title = "Allow the microphone",
+                title = stringResource(R.string.home_setup_mic_title),
                 body =
                     when {
-                        s.micGranted -> "Allowed"
-                        micBlocked -> "Android won't ask again. Allow it under Permissions › Microphone in app info."
-                        else -> "Verbatide only records while you dictate."
+                        s.micGranted -> stringResource(R.string.home_setup_mic_allowed)
+                        micBlocked -> stringResource(R.string.home_setup_mic_blocked)
+                        else -> stringResource(R.string.home_setup_mic_body)
                     },
-                action = if (micBlocked) "Open app info" else "Allow",
+                action = if (micBlocked) stringResource(R.string.home_setup_open_app_info) else stringResource(R.string.home_setup_allow),
             ) {
                 if (micBlocked) context.startActivity(SetupStatus.appDetailsIntent(context)) else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
             ChecklistRow(
                 number = 2,
                 done = s.serviceOn,
-                title = "Turn on the dictation service",
+                title = stringResource(R.string.home_setup_service_title),
                 body =
                     if (s.serviceOn) {
-                        "On"
+                        stringResource(R.string.state_on)
                     } else {
-                        "In the list, open Verbatide and switch it on. It's an accessibility service because that's how Android lets an app type into other apps."
+                        stringResource(R.string.home_setup_service_body)
                     },
-                action = "Open settings",
+                action = stringResource(R.string.home_setup_open_settings),
                 secondary =
                     if (!s.serviceOn && SetupStatus.restrictedSettingsApply) {
-                        { TextButton(onClick = { showRestrictedHelp = !showRestrictedHelp }) { Text(if (showRestrictedHelp) "Hide help" else "Switch greyed out?") } }
+                        {
+                            TextButton(onClick = { showRestrictedHelp = !showRestrictedHelp }) {
+                                Text(if (showRestrictedHelp) stringResource(R.string.home_setup_restricted_hide) else stringResource(R.string.home_setup_restricted_show))
+                            }
+                        }
                     } else {
                         null
                     },
@@ -210,14 +216,14 @@ private fun SetupCard(
             ChecklistRow(
                 number = 3,
                 done = s.engineReady,
-                title = "Choose how to transcribe",
+                title = stringResource(R.string.home_setup_engine_title),
                 body =
                     when {
-                        s.engineReady -> s.engineSummary
-                        s.useLocal -> "Download an on-device model (about 100 MB). Private and works offline."
-                        else -> "Add an API key for a cloud provider."
+                        s.engineReady -> s.engineSummary(context)
+                        s.useLocal -> stringResource(R.string.home_setup_engine_local)
+                        else -> stringResource(R.string.home_setup_engine_cloud)
                     },
-                action = "Set up",
+                action = stringResource(R.string.home_setup_set_up),
             ) { nav.open(Routes.TRANSCRIPTION) }
         }
     }
@@ -233,19 +239,18 @@ private fun RestrictedSettingsHelp(context: Context) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Installed from outside a store?",
+            stringResource(R.string.home_restricted_title),
             style = MaterialTheme.typography.titleSmall,
             color = VerbatideThemeExt.colors.onWarningContainer,
         )
         Text(
-            "Android blocks accessibility for apps installed from a browser or file manager until you allow it:\n" +
-                "1. Try to switch Verbatide on once (you'll see \"Restricted setting\").\n" +
-                "2. Open app info, tap ⋮ in the top corner, choose \"Allow restricted settings\" and confirm.\n" +
-                "3. Come back and switch Verbatide on.",
+            stringResource(R.string.home_restricted_body),
             style = MaterialTheme.typography.bodyMedium,
             color = VerbatideThemeExt.colors.onWarningContainer,
         )
-        FilledTonalButton(onClick = { context.startActivity(SetupStatus.appDetailsIntent(context)) }) { Text("Open app info") }
+        FilledTonalButton(onClick = { context.startActivity(SetupStatus.appDetailsIntent(context)) }) {
+            Text(stringResource(R.string.home_setup_open_app_info))
+        }
     }
 }
 
@@ -271,7 +276,7 @@ private fun ChecklistRow(
             contentAlignment = Alignment.Center,
         ) {
             if (done) {
-                Icon(AppIcons.Check, contentDescription = "Done", tint = ext.onSuccessContainer)
+                Icon(AppIcons.Check, contentDescription = stringResource(R.string.state_done), tint = ext.onSuccessContainer)
             } else {
                 Text("$number", style = MaterialTheme.typography.titleMedium)
             }
@@ -297,11 +302,11 @@ private fun ChecklistRow(
 private fun TryItCard() {
     var text by rememberSaveable { mutableStateOf("") }
     Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle("Try it here")
+        SectionTitle(stringResource(R.string.home_try_title))
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            placeholder = { Text("Tap here, then tap the round button and speak") },
+            placeholder = { Text(stringResource(R.string.home_try_placeholder)) },
             minLines = 3,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -315,12 +320,12 @@ private fun LastDictationCard(
     nav: AppNav,
 ) {
     Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle("Last dictation")
+        SectionTitle(stringResource(R.string.home_last_title))
         SettingsPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(entry.text, style = MaterialTheme.typography.bodyLarge, maxLines = 4)
                 Text(
-                    HistoryEntry.age(entry.ts),
+                    rememberAgeText(entry.ts),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -330,23 +335,47 @@ private fun LastDictationCard(
                     }) {
                         Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Copy")
+                        Text(stringResource(R.string.action_copy))
                     }
-                    TextButton(onClick = { nav.openTab(Routes.HISTORY) }) { Text("All history") }
+                    TextButton(onClick = { nav.openTab(Routes.HISTORY) }) { Text(stringResource(R.string.home_all_history)) }
                 }
             }
         }
     }
 }
 
+/** Relative age of a dictation, built from resources so it follows the app language. */
+@Composable
+private fun rememberAgeText(ts: Long): String {
+    val seconds = ((System.currentTimeMillis() - ts) / 1000).coerceAtLeast(0)
+    return when {
+        seconds < 60 -> stringResource(R.string.home_age_seconds, seconds)
+        seconds < 3600 -> stringResource(R.string.home_age_minutes, seconds / 60)
+        seconds < 86_400 -> stringResource(R.string.home_age_hours, seconds / 3600)
+        else -> stringResource(R.string.home_age_days, seconds / 86_400)
+    }
+}
+
 @Composable
 private fun TipsCard(s: SetupStatus) {
     Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle("Other ways to start")
+        SectionTitle(stringResource(R.string.home_tips_title))
         SettingsPanel {
-            Tip(AppIcons.Bolt, "Quick Settings tile", "Add \"Dictate\" to your Quick Settings to start and stop without the bubble.")
-            Tip(AppIcons.Accessibility, "Accessibility shortcut", "Assign Verbatide to the accessibility button or volume-key shortcut in accessibility settings.")
-            Tip(AppIcons.RecordVoiceOver, "Voice commands", "Say \"new paragraph\" while dictating, or only \"delete that\" to undo the last dictation.")
+            Tip(
+                AppIcons.Bolt,
+                stringResource(R.string.home_tip_tile_title),
+                stringResource(R.string.home_tip_tile_body),
+            )
+            Tip(
+                AppIcons.Accessibility,
+                stringResource(R.string.home_tip_shortcut_title),
+                stringResource(R.string.home_tip_shortcut_body),
+            )
+            Tip(
+                AppIcons.RecordVoiceOver,
+                stringResource(R.string.home_tip_voice_title),
+                stringResource(R.string.home_tip_voice_body),
+            )
         }
     }
 }
