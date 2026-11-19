@@ -133,9 +133,9 @@
       <tbody>
         <tr><td>You dictate in cloud mode</td><td>WAV audio, model name, language, and dictionary terms where the endpoint supports a hint</td><td>Your transcription provider</td></tr>
         <tr><td>You dictate with cleanup on</td><td>Transcript inside <code>&lt;transcript&gt;</code> tags, prompt, language note, tone, dictionary spellings</td><td>Your cleanup provider</td></tr>
-        <tr><td>You re-transcribe or re-run cleanup</td><td>The kept WAV, or the selected transcript</td><td>The relevant provider chain</td></tr>
+        <tr><td>You re-transcribe or re-run cleanup (on-device re-transcription sends nothing)</td><td>The kept WAV, or the selected transcript</td><td>The relevant provider chain</td></tr>
         <tr><td>You run a benchmark</td><td>Kept audio and/or text</td><td>Every provider being tested</td></tr>
-        <tr><td>Once per 24 hours, plus on demand</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>Every provider with a cleanup key in either chain</td></tr>
+        <tr><td>Once per 24 hours if the cloud is in use (can be switched off), plus on demand</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
         <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
       </tbody>
     </table>
