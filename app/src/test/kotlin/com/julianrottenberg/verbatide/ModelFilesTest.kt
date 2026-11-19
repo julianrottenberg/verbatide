@@ -62,6 +62,30 @@ class ModelFilesTest {
         assertTrue("cut at $firstCut", firstCut in rate * 25..rate * 25 + rate / 5)
     }
 
+    @Test fun `pcm chunking cuts where float chunking does, and converts exactly`() {
+        val rate = 16_000
+        val s = FloatArray(rate * 70) { 0.5f }
+        for (i in rate * 25 until rate * 25 + rate / 5) s[i] = 0f
+        for (i in rate * 50 until rate * 50 + rate / 5) s[i] = 0f
+        // The same signal as 16-bit little-endian PCM.
+        val pcm = ByteArray(s.size * 2)
+        for (i in s.indices) {
+            val v = (s[i] * 32768f).toInt().coerceIn(-32768, 32767)
+            pcm[i * 2] = (v and 0xFF).toByte()
+            pcm[i * 2 + 1] = (v shr 8).toByte()
+        }
+        val floatCuts = AudioChunker.split(s, rate, maxSeconds = 28).map { it.size }
+        val pcmRanges = AudioChunker.pcmRanges(pcm, rate, maxSeconds = 28)
+        assertEquals(floatCuts, pcmRanges.map { it.last - it.first + 1 })
+        assertEquals(0, pcmRanges.first().first)
+        assertEquals(s.size - 1, pcmRanges.last().last)
+        // Contiguous: every sample in exactly one chunk.
+        pcmRanges.zipWithNext { a, b -> assertEquals(a.last + 1, b.first) }
+        val r = pcmRanges[1]
+        val chunk = AudioChunker.pcmToFloats(pcm, r)
+        org.junit.Assert.assertArrayEquals(s.copyOfRange(r.first, r.last + 1), chunk, 1e-4f)
+    }
+
     @Test fun `whisper language - english models stay english, multilingual ones detect or use the pinned language`() {
         assertEquals("en", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base.en", "de"))
         assertEquals("", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base", "auto"))

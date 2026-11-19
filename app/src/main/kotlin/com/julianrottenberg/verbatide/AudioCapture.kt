@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import java.io.ByteArrayOutputStream
 import kotlin.math.sqrt
 
 /**
@@ -39,7 +38,7 @@ class AudioCapture(
     @Volatile private var running = false
     private var record: AudioRecord? = null
     private var worker: Thread? = null
-    private val pcm = ByteArrayOutputStream(SAMPLE_RATE * 2 * 30)
+    private val pcm = PcmBuffer(SAMPLE_RATE * 2 * 30, maxBytes)
 
     /** Seconds of audio captured so far. Safe to read from any thread. */
     @Volatile var capturedBytes: Int = 0
@@ -145,7 +144,42 @@ class AudioCapture(
         }
         record = null
         worker = null
-        return synchronized(pcm) { pcm.toByteArray().also { pcm.reset() } }
+        return synchronized(pcm) { pcm.take() }
+    }
+
+    /**
+     * The recording so far. Unlike ByteArrayOutputStream (whose reset() keeps
+     * the whole backing array), [take] hands the bytes over and drops the
+     * storage, so a stopped capture that is still referenced while the audio
+     * is decoded does not hold a second copy of a long recording. Grows by
+     * half, never past the size cap.
+     */
+    private class PcmBuffer(
+        initial: Int,
+        private val cap: Int,
+    ) {
+        private var data = ByteArray(minOf(initial, cap))
+        private var count = 0
+
+        fun size(): Int = count
+
+        fun write(
+            src: ByteArray,
+            off: Int,
+            len: Int,
+        ) {
+            val need = count + len
+            if (need > data.size) data = data.copyOf(minOf(maxOf(need, data.size + data.size / 2), maxOf(cap, need)))
+            System.arraycopy(src, off, data, count, len)
+            count = need
+        }
+
+        fun take(): ByteArray {
+            val out = if (count == data.size) data else data.copyOf(count)
+            data = ByteArray(0)
+            count = 0
+            return out
+        }
     }
 
     /** Discards the recording without returning it. */

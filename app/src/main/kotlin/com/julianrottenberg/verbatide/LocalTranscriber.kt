@@ -39,6 +39,28 @@ class LocalTranscriber private constructor(
         return out.toString().trim()
     }
 
+    /**
+     * Like [transcribe], from 16-bit PCM. Whisper audio is split on the PCM
+     * and each chunk converted on its own, so a long recording never exists
+     * as one float array (twice the size of the PCM) on the Java heap; other
+     * models take the whole recording, so they get one conversion.
+     */
+    fun transcribePcm(
+        pcm: ByteArray,
+        sampleRate: Int = 16000,
+        stillWanted: () -> Boolean = { true },
+    ): String {
+        val limit = maxChunkSeconds
+        if (limit == null || pcm.size / 2 <= limit * sampleRate) return decode(AudioChunker.pcmToFloats(pcm), sampleRate)
+        val out = StringBuilder()
+        for (range in AudioChunker.pcmRanges(pcm, sampleRate, maxSeconds = limit - 2)) {
+            if (!stillWanted()) return out.toString().trim()
+            val text = decode(AudioChunker.pcmToFloats(pcm, range), sampleRate)
+            if (text.isNotBlank()) out.append(text).append(' ')
+        }
+        return out.toString().trim()
+    }
+
     private fun decode(samples: FloatArray, sampleRate: Int): String {
         val stream = recognizer.createStream()
         try {

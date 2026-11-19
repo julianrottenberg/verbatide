@@ -107,19 +107,13 @@ object LocalEngine {
         sampleRate: Int = AudioCapture.SAMPLE_RATE,
         stillWanted: () -> Boolean = { true },
     ): String? {
-        val samples = FloatArray(pcm.size / 2)
-        for (i in samples.indices) {
-            val lo = pcm[i * 2].toInt() and 0xFF
-            val hi = pcm[i * 2 + 1].toInt()
-            samples[i] = ((hi shl 8) or lo).toShort().toFloat() / 32768f
-        }
         touch()
         synchronized(decodeLock) {
             // Resolved under the lock release() takes: an instance captured
             // earlier may have been freed by a switch or a shutdown.
             if (!stillWanted()) return null
             val current = transcriber ?: return null
-            return current.transcribe(samples, sampleRate, stillWanted).also { touch() }
+            return current.transcribePcm(pcm, sampleRate, stillWanted).also { touch() }
         }
     }
 
