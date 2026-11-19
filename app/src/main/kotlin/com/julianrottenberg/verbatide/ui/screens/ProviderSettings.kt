@@ -467,6 +467,11 @@ private fun keyPlaceholder(p: Provider): String =
 
 @Composable
 fun ProviderSettingsDialogs(state: ProviderSettingsState) {
+    // Checked when a dialog is open; SecurePrefs caches the keystore handle.
+    val keysEncrypted =
+        androidx.compose.runtime.produceState(true, state.dialog) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SecurePrefs.isEncrypted(state.appContext) }
+        }.value
     val stt = state.purpose == Purpose.STT
     when (val d = state.dialog) {
         null -> Unit
@@ -479,11 +484,18 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                 label = "API key",
                 placeholder = keyPlaceholder(p),
                 supportingText =
-                    if (info?.present == true) {
-                        "Current key: ${info.masked}. Paste a new one to replace it. Used for ${state.purposeWord}."
-                    } else {
-                        "Used for ${state.purposeWord}. Stored on this phone only."
-                    },
+                    (
+                        if (info?.present == true) {
+                            "Current key: ${info.masked}. Paste a new one to replace it. Used for ${state.purposeWord}."
+                        } else {
+                            "Used for ${state.purposeWord}. Stored on this phone only."
+                        }
+                    ) +
+                        if (!keysEncrypted) {
+                            " Warning: this phone's keystore isn't working, so the key will be stored without encryption."
+                        } else {
+                            ""
+                        },
                 secret = true,
                 saveLabel = "Save key",
                 validate = { v ->
