@@ -120,6 +120,16 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
+      - name: Build release APK (R8 check)
+        shell: bash
+        # Unsigned here (no keystore secrets in this job). Catches R8 and
+        # resource-shrinking failures on every push, not first on a release
+        # tag; a dropped transitive dependency once broke minification.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew assembleRelease --stacktrace --no-daemon
+
       - name: Rename APK to verbatide
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
