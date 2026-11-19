@@ -352,9 +352,10 @@ class WhisperAccessibilityService : AccessibilityService() {
             durationMs = 0,
             announce = true,
         )
-        // The field the user dictated into, captured now: the result goes
-        // there and nowhere else, even if they switch apps while waiting.
-        pipeline.start(injector.captureTarget(), notice) { c.stop() }
+        // The field the user dictated into, captured right away (on the
+        // pipeline's worker, it is IPC): the result goes there and nowhere
+        // else, even if they switch apps while waiting.
+        pipeline.start(injector::captureTarget, notice) { c.stop() }
     }
 
     private fun clock(ms: Long): String {

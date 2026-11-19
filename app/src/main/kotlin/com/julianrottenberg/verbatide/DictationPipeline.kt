@@ -199,24 +199,30 @@ class DictationPipeline<F>(
     }
 
     /**
-     * Recording stopped. [target] is the field the result goes to; [notice]
-     * is repeated with the result. [stopAudio] stops the recorder and returns
-     * its PCM; it blocks, so it runs on a worker thread.
+     * Recording stopped. [captureTarget] finds the field the result goes to;
+     * [notice] is repeated with the result. [stopAudio] stops the recorder and
+     * returns its PCM. Both block (the capture is IPC into the foreground
+     * app), so they run on a worker thread, the capture first: the field is
+     * the one focused when the user stopped, not seconds later.
      */
     fun start(
-        target: F?,
+        captureTarget: () -> F?,
         notice: String?,
         stopAudio: () -> ByteArray,
     ) {
         pendingNotice = notice
-        pendingTarget = target
+        pendingTarget = null
         val token = attemptToken
         // Any handle still held belongs to a dictation that was superseded
         // before it reached history; it must not leak into this one.
         recording.discard()
         threads.background("verbatide-stop") {
+            val target = captureTarget()
+            // The recorder is stopped whatever happens next: a cancelled
+            // dictation must not leave the microphone open.
             val pcm = stopAudio()
             if (token != attemptToken) return@background
+            pendingTarget = target
             if (pcm.size < SAMPLE_RATE / 5) { // under 0.1 s
                 finish(token, strings.get(R.string.service_nothing_recorded))
                 return@background

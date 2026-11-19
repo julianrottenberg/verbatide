@@ -223,7 +223,7 @@ class DictationPipelineTest {
         pcm: ByteArray = oneSecond,
     ) {
         pipeline.invalidate()
-        pipeline.start(target, notice) { pcm }
+        pipeline.start({ target }, notice) { pcm }
     }
 
     private fun setPref(
@@ -580,5 +580,21 @@ class DictationPipelineTest {
         answer(chat, 0, "Second.")
         assertEquals("rec-2", recording.recorded.single().recording)
         assertEquals(listOf("com.example.chat" to "Second."), field.inserts)
+    }
+
+    @Test fun `a cancel while the field is being captured still stops the recorder, and nothing else happens`() {
+        var stopped = false
+        pipeline.invalidate()
+        pipeline.start({
+            pipeline.cancel()
+            notes
+        }, null) {
+            stopped = true
+            oneSecond
+        }
+        assertTrue("the microphone must be released even for a cancelled dictation", stopped)
+        assertTrue(field.inserts.isEmpty())
+        assertTrue(recording.recorded.isEmpty())
+        assertEquals(0, local.decodes)
     }
 }
