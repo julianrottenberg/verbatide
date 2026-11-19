@@ -57,4 +57,48 @@ class InsertionRulesTest {
         assertNull(InsertionRules.deletionRange(field, "gone", caret = -1))
         assertNull(InsertionRules.deletionRange(field, "", caret = -1))
     }
+
+    // --- spacing at the caret ---------------------------------------------
+
+    private fun spaced(
+        field: String,
+        caret: Int,
+        text: String,
+    ) = InsertionRules.spacedForCaret(field, caret, caret, text)
+
+    @Test fun `dictation after a word or punctuation gets a space in front`() {
+        assertEquals(" see you", spaced("Thanks,", 7, "see you"))
+        assertEquals(" and then", spaced("We met", 6, "and then"))
+        assertEquals(" Next.", spaced("Done.", 5, "Next."))
+    }
+
+    @Test fun `nothing is added where the space is already there or not wanted`() {
+        assertEquals("see you", spaced("Thanks, ", 8, "see you"))
+        assertEquals("see you", spaced("", 0, "see you"))
+        assertEquals("hello", spaced("(", 1, "hello"))
+        // Dictation that starts with punctuation attaches to the word before.
+        assertEquals(", right?", spaced("That works", 10, ", right?"))
+        // A voice command's line break needs no space either.
+        assertEquals("\n", spaced("Line one", 8, "\n"))
+        // A straight quote could open or close; leave it as it is.
+        assertEquals("quoted", spaced("He said \"", 9, "quoted"))
+    }
+
+    @Test fun `dictation that lands right before a word gets a space after it`() {
+        // Caret in "Dear Ann thanks" between "Dear Ann " and "thanks".
+        assertEquals("see you ", spaced("Dear Ann thanks", 9, "see you"))
+        // Between two words with no gap at all: both sides.
+        assertEquals(" big ", spaced("abc", 1, "big"))
+    }
+
+    @Test fun `scripts written without spaces get none`() {
+        assertEquals("世界", spaced("你好", 2, "世界"))
+        assertEquals("です", spaced("日本語", 3, "です"))
+        assertEquals("ครับ", spaced("สวัสดี", 6, "ครับ"))
+    }
+
+    @Test fun `a selection is replaced with the spacing of its edges`() {
+        // "old" selected in "say old now": spaces already around it.
+        assertEquals("new", InsertionRules.spacedForCaret("say old now", 4, 7, "new"))
+    }
 }

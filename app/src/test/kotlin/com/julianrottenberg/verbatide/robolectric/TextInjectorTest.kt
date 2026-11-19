@@ -90,6 +90,16 @@ class TextInjectorTest {
     }
 
     @Test
+    fun `dictation after existing text gets a space so words do not run together`() {
+        val node = field(text = "Thanks,", selectionStart = 7, selectionEnd = 7)
+        val actions = recordActions(node)
+        makeLive(node)
+
+        assertEquals(TextInjector.Outcome.INSERTED, injector.insert(target(node), "see you", keepOnClipboard = false))
+        assertEquals(listOf("Thanks, see you"), actions.setTextValues())
+    }
+
+    @Test
     fun `selected text is replaced by direct insertion`() {
         val node = field(text = "abc def", selectionStart = 4, selectionEnd = 7)
         val actions = recordActions(node)
@@ -116,7 +126,7 @@ class TextInjectorTest {
         assertEquals(TextInjector.Outcome.PASTED, outcome)
         assertTrue(actions.any { it.id == AccessibilityNodeInfo.ACTION_PASTE })
         assertTrue(actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
-        assertEquals("hello", clipboard.primaryClipText())
+        assertEquals(" hello", clipboard.primaryClipText())  // after "Dear Ann": spaced
         assertTrue(clipboard.primaryClipDescription!!.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
 
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
@@ -165,7 +175,7 @@ class TextInjectorTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
 
         assertEquals(TextInjector.Outcome.PASTED, outcome)
-        assertEquals("more", clipboard.primaryClipText())
+        assertEquals(" more", clipboard.primaryClipText())  // after "existing": spaced
         assertTrue(clipboard.primaryClipDescription!!.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
     }
 

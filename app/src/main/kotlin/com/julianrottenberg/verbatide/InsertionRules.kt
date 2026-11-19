@@ -48,6 +48,64 @@ object InsertionRules {
      * after it. A selection replaces the selected text; an unknown or out of
      * range selection means "at the end".
      */
+    /**
+     * [text] as it should go in at the caret of [current]: with a space in
+     * front when it would otherwise run into the previous word ("Thanks,"
+     * then "see you" must not become "Thanks,see you"), and one after when it
+     * lands right before a word. Nothing is added next to whitespace, before
+     * punctuation the dictation starts with, after an opening bracket or a
+     * straight quote (which could be either), or in scripts written without
+     * spaces (Chinese, Japanese, Thai and their neighbours).
+     */
+    fun spacedForCaret(
+        current: String,
+        selectionStart: Int,
+        selectionEnd: Int,
+        text: String,
+    ): String {
+        if (text.isBlank()) return text
+        val start = selectionStart.takeIf { it in 0..current.length } ?: current.length
+        val end = selectionEnd.takeIf { it in 0..current.length } ?: start
+        val before = current.getOrNull(minOf(start, end) - 1)
+        val after = current.getOrNull(maxOf(start, end))
+        val first = text.first()
+        val last = text.last()
+        val lead =
+            before != null &&
+                (before.isLetterOrDigit() || before in ENDS_A_WORD) &&
+                !first.isWhitespace() &&
+                first !in ENDS_A_WORD &&
+                !unspacedScript(before) &&
+                !unspacedScript(first)
+        val trail =
+            after != null &&
+                after.isLetterOrDigit() &&
+                !last.isWhitespace() &&
+                last !in OPENS &&
+                !unspacedScript(after) &&
+                !unspacedScript(last)
+        return (if (lead) " " else "") + text + (if (trail) " " else "")
+    }
+
+    /** Punctuation that closes a word or sentence: a space goes after it, not before. */
+    private const val ENDS_A_WORD = ".,;:!?)]}\u201D\u2019\u00BB\u2026%"
+
+    /** Opening brackets and quotes: the next word follows without a space. */
+    private const val OPENS = "([{\u201C\u2018\u00AB\u201E/-"
+
+    private val UNSPACED_SCRIPTS =
+        setOf(
+            Character.UnicodeScript.HAN,
+            Character.UnicodeScript.HIRAGANA,
+            Character.UnicodeScript.KATAKANA,
+            Character.UnicodeScript.THAI,
+            Character.UnicodeScript.LAO,
+            Character.UnicodeScript.KHMER,
+            Character.UnicodeScript.MYANMAR,
+        )
+
+    private fun unspacedScript(c: Char): Boolean = runCatching { Character.UnicodeScript.of(c.code) in UNSPACED_SCRIPTS }.getOrDefault(false)
+
     fun insertAtCaret(
         current: String,
         selectionStart: Int,

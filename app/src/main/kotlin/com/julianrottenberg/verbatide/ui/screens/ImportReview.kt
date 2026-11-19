@@ -223,7 +223,7 @@ private fun PlanDetails(p: SettingsBackup.ImportPlan) {
         Section(stringResource(R.string.import_ignored_section, p.rejected.size)) {
             p.rejected.forEach {
                 Text(
-                    "${it.key}: ${it.reason}",
+                    stringResource(R.string.import_rejected_line, settingLabel(context, it.key), rejectReason(context, it.reason)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -309,6 +309,31 @@ private val LABELS =
         "dictionary_enabled" to R.string.import_setting_dictionary_enabled,
         "voice_commands_enabled" to R.string.import_setting_voice_commands_enabled,
     )
+
+/**
+ * The import's reasons are fixed English notes (they are data, like history
+ * failure notes); shown in the user's language. An unknown note is shown as
+ * it is rather than hidden.
+ */
+private fun rejectReason(
+    context: Context,
+    reason: String,
+): String =
+    when (reason) {
+        "no tone prefs supplied" -> R.string.import_reason_no_tones
+        "expected a string" -> R.string.import_reason_string
+        "contains an unknown provider name" -> R.string.import_reason_provider
+        "not a known on-device model" -> R.string.import_reason_model
+        "expected true or false" -> R.string.import_reason_boolean
+        "expected a whole number" -> R.string.import_reason_number
+        "unknown key", "unknown tone key" -> R.string.import_reason_unknown
+        "contains entries without a word or phrase" -> R.string.import_reason_dictionary
+        "not a credential slot" -> R.string.import_reason_slot
+        "key without a provider; add it under Transcription or Cleanup" -> R.string.import_reason_orphan_key
+        "not a valid https endpoint" -> R.string.import_reason_endpoint
+        "cleartext http is only allowed for localhost" -> R.string.import_reason_cleartext
+        else -> null
+    }?.let { context.getString(it) } ?: reason
 
 private fun settingLabel(
     context: Context,

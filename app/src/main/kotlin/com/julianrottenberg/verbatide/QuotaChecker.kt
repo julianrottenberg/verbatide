@@ -374,7 +374,9 @@ object QuotaChecker {
                 }
             }
         } catch (e: Exception) {
-            Probe(Verdict.UNKNOWN, e.message?.take(60) ?: "unreachable")
+            // The class, not the message: it is stored and logged, and a
+            // message can carry the address it failed to reach.
+            Probe(Verdict.UNKNOWN, "unreachable (${e.javaClass.simpleName})")
         }
     }
 

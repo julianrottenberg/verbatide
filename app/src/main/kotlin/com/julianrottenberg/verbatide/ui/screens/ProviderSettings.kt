@@ -331,7 +331,8 @@ internal fun providerSubtitle(
             }
         } else {
             val host = SettingsLogic.hostOf(if (stt) d.sttUrl else d.chatUrl)
-            val model = if (stt) d.sttModel else d.chatModel
+            // The model actually used: an override set below wins over the default.
+            val model = effectiveModel(state, p)
             listOf(host, model).filter { it.isNotBlank() }.joinToString(" · ")
         }
     val info = state.keyInfo(p)

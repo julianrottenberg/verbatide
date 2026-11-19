@@ -140,17 +140,22 @@ class TextInjector(
             // Never paste dictation into a password field, not even via clipboard.
             return Outcome.REFUSED
         }
+        // A space where the dictation would otherwise run into the text
+        // around the caret; see InsertionRules.spacedForCaret.
+        val current = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+        val spaced = InsertionRules.spacedForCaret(current, node.textSelectionStart, node.textSelectionEnd, text)
         val outcome =
             when {
-                tryDirect(node, text) -> Outcome.INSERTED
-                tryPaste(node, text, keepOnClipboard) -> Outcome.PASTED
+                tryDirect(node, spaced) -> Outcome.INSERTED
+                tryPaste(node, spaced, keepOnClipboard) -> Outcome.PASTED
                 else -> {
                     copy(text)
                     Outcome.COPIED
                 }
             }
         if (outcome == Outcome.INSERTED || outcome == Outcome.PASTED) {
-            lastText = text
+            // "Delete that" removes what went in, the added space included.
+            lastText = spaced
             lastPackage = target.packageName
             lastAt = System.currentTimeMillis()
             if (keepOnClipboard && outcome == Outcome.INSERTED) copy(text)
