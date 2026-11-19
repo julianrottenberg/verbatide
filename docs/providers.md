@@ -29,20 +29,22 @@ A model name can be overridden per provider for each half. Overrides are stored 
 
 ### When a chain moves on
 
+`FallbackPolicy.afterAttempt` decides after every attempt, for transcription and cleanup alike.
+
 | Failure | Switch to next? | Block for 24 h? |
 |---|---|---|
-| 402, "insufficient balance", "quota", "credit", "billing" | yes | yes |
-| 401, 403, "unauthorized", "invalid api key", "authentication" | yes | yes |
+| 402, "insufficient balance", "quota", "credit", "billing" | yes if another entry exists | yes, also for the last entry |
+| 401, 403, "unauthorized", "invalid api key", "authentication" | yes if another entry exists | yes, also for the last entry |
 | Empty transcript | yes, if another entry exists | no |
-| 429, 5xx, network error, HTML interstitial | no | no |
+| 429, 5xx, network error, HTML interstitial, timeout | no | no |
 
 The classification lives in `ProviderHealth.classify`. It matches `\b402\b` and `\b40[13]\b` so digits inside IDs and timings do not trigger a switch.
 
-An empty transcript is treated as "a quiet room looks the same as an ASR that dropped the audio": try the next entry, but do not park the provider.
+An empty transcript is treated as "a quiet room looks the same as an ASR that dropped the audio": try the next entry, but do not park the provider. A quota or auth failure parks even the last provider, so a dry account stops paying for one doomed request per dictation.
 
 ### Daily usage check
 
-`QuotaChecker` probes every provider that appears in either chain and has a cleanup key. The probe is a chat completion with the user message `ok`, `max_tokens` 8, temperature 0. It runs at most once per 24 hours from the service, on dictation start, and when the classic settings screen opens; Diagnostics has a manual trigger.
+`QuotaChecker` probes every provider that appears in either chain and has a cleanup key. The probe is a chat completion with the user message `ok`, `max_tokens` 8, temperature 0. It runs at most once per 24 hours from the service: at service start and at the start of every recording. Diagnostics has a manual trigger.
 
 - 402 or quota-shaped body → block the chat side for 24 h.
 - 401/403 → block the chat side.

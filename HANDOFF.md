@@ -27,67 +27,68 @@ Release builds need the CI key and R8; `assembleRelease` without the key produce
 
 ## What the app is now
 
-A single `ComponentActivity` (`MainActivity`) hosting `VerbatideApp()`, plus one `AccessibilityService` (`WhisperAccessibilityService`) that does the actual work while another app is in front. The service owns the bubble, recording, transcription, cleanup, insertion and history. Compose handles settings; a set of legacy View activities still handles the screens that have not been ported.
+A single `ComponentActivity` (`MainActivity`) hosting `VerbatideApp()`, plus one `AccessibilityService` (`WhisperAccessibilityService`) that does the actual work while another app is in front. The service owns the bubble, recording, transcription, cleanup, insertion and history, and is split into `BubbleOverlay` (overlay windows, drag, position, messages), `BubbleView`, `AudioCapture`, `TextInjector` and `FallbackPolicy`. Every screen is Compose; no View-based activities remain.
 
 Detailed map: [docs/architecture.md](docs/architecture.md).
 
 ## Current state, honestly
 
-The Compose migration is half done. Do not document or assume otherwise.
+All screens are Compose, and settings import is reviewed before it is applied.
 
 | Area | State |
 |---|---|
 | Dictate / Home | Compose, working |
+| History tab | Compose, working: day grouping, search, detail sheet, diff, clear-all |
 | Settings root | Compose, working |
 | Transcription | Compose, working: engine switch, model manager, language, provider chain |
 | Cleanup | Compose, working: switch, levels, guard, reasoning, chain, "Try it" |
-| Personalize | Compose hub, working; its two child screens are not |
+| Personalize | Compose hub, working; Dictionary and App tones are Compose children |
+| Dictionary | Compose, working: toggle, add/edit/delete with undo |
+| App tones | Compose, working: built-in and custom tones, per-app assignment, staged edits |
 | Privacy & data | Compose, working for history/recording/clipboard/key status and export |
+| Settings export | Compose screen: keyless plain JSON, or password-encrypted with keys; includes tones and dictionary |
+| Import review | Working: `SettingsBackup.plan` describes, `apply` writes only after confirmation |
 | Diagnostics | Compose, working: usage check, benchmark, log viewer |
 | About | Compose, working |
-| History tab | **Placeholder.** Working screen is `HistoryActivity` via Settings › All settings (old screen) |
-| Dictionary screen | **Placeholder.** Working screen is `DictionaryActivity`, same route |
-| App tones screen | **Placeholder.** Working screen is `TonesActivity`, same route |
-| Import review | **Placeholder.** `ImportReviewDialog` applies nothing |
-| Classic settings | `LegacySettingsActivity`, still the full old UI, still has plaintext key export and immediate import |
-| Settings export | Compose screen: keyless plain JSON, or password-encrypted with keys |
 | Provider chains / health / daily check | Working |
 | fal.ai, MiniMax, Mistral quirks | Working, see providers doc |
+| Model downloads | Working: pinned SHA-256 and size, staging directory, completion marker |
 
 ## Invariants: do not break these casually
 
 1. **Target captured at stop.** `pendingTarget = injector.captureTarget()` in `stopAndTranscribe`, and `TextInjector.stillThere` before insertion. No window-wide search at delivery time.
 2. **Password fields are never targets.** `TextInjector.isTextInput` rejects them; the bubble uses the same predicate.
 3. **On-device fails closed.** No audio leaves the phone when the model is missing unless `KEY_LOCAL_CLOUD_FALLBACK` is on, and the user is told when it is used.
-4. **Cleanup is off by default; Light is the default level.** The transcript is framed in `<transcript>` tags. `CleanupGuard` rejects over-editing and the original words are inserted.
-5. **Keys are per provider and per purpose.** The `_owner` stamp on the shared slot is load-bearing. Do not remove it.
+4. **Cleanup is off by default; Light is the default level.** The transcript is framed in `<transcript>` tags. `CleanupGuard` rejects over-editing and the original words are inserted. Numbers the speaker said must all still appear, the count of hard negations must be unchanged, and a filler-only transcript may only come back empty. Re-running cleanup from History uses the same check.
+5. **Keys are per provider and per purpose.** The `_owner` stamp on the shared slot is load-bearing. Do not remove it. Imports never write a shared slot or an `_owner` stamp.
 6. **Accessibility events stay narrow.** No text-change or selection-change subscriptions. Adding them changes the privacy story and needs a docs update.
 7. **Backup exclusion is two files.** `backup_rules.xml` and `data_extraction_rules.xml` must list the same exclusions; one silently drifted before.
 8. **No analytics, ads, accounts or crash reporting.**
 9. **No personal email address in the repo.** The contact point is the issue tracker.
 10. **Forgejo is canonical, GitHub is a mirror.**
 11. **`versionCode` increases monotonically.** Android rejects an in-place update otherwise.
+12. **Model archives are pinned by SHA-256 and size.** A catalog entry without both is a bug, not a fallback.
 
 ## Legacy names that are not bugs
 
 - The plain prefs file is still `phonewhisper`. Renaming it without a migration loses every setting.
 - The encrypted prefs file is `phonewhisper_secure`, and the keys are `stt_api_key_*` / `chat_api_key_*`.
-- Some unit tests still live under `com.kafkasl.phonewhisper`; they test current code.
 - The fal storage upload names files `phonewhisper-<timestamp>.wav`. It is a server-side filename, not branding.
 
 ## Common changes
 
 - **Provider:** `ProviderConfig.kt` (enum, defaults, `fromString`, URL/model resolvers), then the client if it is not OpenAI-compatible, then [docs/providers.md](docs/providers.md).
 - **Cleanup behaviour:** `CleanupLevel.kt` prompts and `maxChange`, `CleanupGuard.kt`, `PostProcessor.kt` (`withTone`, `withLanguageGuard`, `withKeepTerms`, `applyReasoning`).
+- **Failover:** `FallbackPolicy.kt` holds the accept / try-next / fail rules for both transcription and cleanup; `ProviderHealth.classify` decides which errors park a provider.
 - **Insertion:** `TextInjector.kt` only. Read the class comment first; each rule fixes a real failure.
-- **Settings export/import:** `SettingsBackup.kt` allowlists. If a new pref affects privacy, add it or a restore will silently change behaviour.
+- **Settings export/import:** `SettingsBackup.kt` allowlists and the `plan`/`apply` split. A new pref that affects privacy must be added to the export or a restore silently changes behaviour; a new secret slot needs the same URL/host treatment.
 - **UI:** routes in `ui/VerbatideApp.kt`, screens in `ui/screens/`, shared components in `ui/components/`.
-- **Model catalog:** `ModelDownloader.kt`; keep the archive names identical to the sherpa-onnx release assets.
+- **Model catalog:** `ModelDownloader.kt`; keep the archive names identical to the sherpa-onnx release assets, and give every entry its real `sha256` and `sizeBytes`.
 
 ## Testing notes
 
-- `CleanupTest`, `PostProcessorTest`, `VoiceCommandsTest`, `DictionaryTest`, `ModelDownloaderTest`, `TranscriberClientTest`, `RetentionAndBackupTest`, `ToneManagerTest` cover the pure logic.
-- `CleanupGuard` and `BackupCrypto` have dedicated tests.
+- `CleanupTest`, `PostProcessorTest`, `VoiceCommandsTest`, `DictionaryTest`, `ModelDownloaderTest`, `ModelFilesTest`, `TranscriberClientTest`, `RetentionAndBackupTest`, `ToneManagerTest`, `HistoryTest`, `TextDiffTest`, `FallbackPolicyTest`, `FallbackProviderTest`, `HttpBodiesTest` and `SettingsLogicTest` cover the pure logic.
+- `CleanupGuard`, `BackupCrypto` and the import planner (`BackupPlanTest`) have dedicated tests.
 - Screenshot tests need `-Pverbatide.screenshots` and more memory than the 2 GiB CI container.
 - There is no instrumentation test suite; the accessibility service is verified by hand.
 
@@ -103,11 +104,9 @@ The Compose migration is half done. Do not document or assume otherwise.
 
 ## Open threads
 
-- Port History, Dictionary and App tones to Compose, then remove the duplicate View activities and the "All settings (old screen)" row.
-- Finish `ImportReviewDialog` against a planned `SettingsBackup.plan/apply` API; until then, import from the Compose screen does nothing.
-- Decide what to do with the classic screen's plaintext key export. The safe end state is to remove it, not to document it.
-- Model downloads are not checksum-verified.
 - Add a `LICENSE` file. Until then the README says "ask before redistributing" and that is the honest position.
+- No instrumentation suite; the accessibility service and the overlay are checked by hand.
+- The landing page and docs are static HTML, so a UI change that affects user-visible flow needs them edited by hand.
 
 ## Credit and license
 

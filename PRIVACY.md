@@ -11,7 +11,7 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 - **On-device mode:** audio and text stay on the phone. No request is made to transcribe anything.
 - **Cloud mode:** the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.
 - **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.
-- **Two scheduled requests exist:** model downloads from GitHub when you ask for one, and a daily usage check that sends the word `ok` to providers you configured.
+- **Two kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, and a daily usage check that sends the word `ok` to providers you configured.
 
 ## What exists, and where it lives
 
@@ -60,7 +60,7 @@ The text produced by transcription is used locally: dictionary replacements, voi
 1. **Cleanup is on.** The transcript is sent to your cleanup provider's `/v1/chat/completions` endpoint, wrapped in `<transcript>` tags, together with your cleanup prompt, an optional language note, optional per-app tone instructions, and the spellings from your dictionary. It is not sent if cleanup is off.
 2. **You re-run cleanup** from history or the Cleanup screen's "Try it" card. The transcript you selected is sent to the cleanup chain.
 3. **You run a benchmark.** Your kept audio goes to every transcription provider being tested, and the resulting text goes to every cleanup provider being tested. The Diagnostics screen asks before it starts.
-4. **You press Copy** in history or on the Home screen. The text goes to the Android clipboard, where other apps may read it. The clipboard is not a Verbatide server, but it is shared with the system.
+4. **You press Copy or Share** in History or on the Home screen. Copy puts the text on the Android clipboard, where other apps may read it. Share hands it to whichever app you choose from the system share sheet. Neither is a Verbatide server, but both are shared with the system.
 
 Cleanup providers are the same list as above, minus fal.ai, which has no chat endpoint. A Custom cleanup endpoint is whatever URL you entered.
 
@@ -74,8 +74,6 @@ If this phone cannot provide a working keystore, the app falls back to plain app
 
 Keys are excluded from Android backup. A settings export without keys never contains them. A settings export with keys is encrypted with a password you choose before it is written (PBKDF2-HMAC-SHA256, 310,000 iterations, AES-256-GCM). There is no way to recover that password.
 
-One caveat: the classic settings screen (**Settings › All settings (old screen)**) still has an older export that can write a **plaintext** file containing keys. The new **Privacy & data** screen does not. Use the new one.
-
 ## Diagnostic log
 
 The log is there to answer "why did that dictation fail". It records provider names, model names, attempt numbers, timings, character counts, cleanup verdicts, HTTP status codes and error messages. Error text is passed through a redaction step that removes API keys by value and by common key patterns (`sk-…`, JWT-shaped strings, and so on).
@@ -88,12 +86,12 @@ Settings live in app-private preferences: the provider chains, custom endpoints 
 
 Android backup is disabled app-wide (`allowBackup="false"`). The backup and device-transfer rules also exclude the plain settings file, the encrypted key file, the history file, the recordings directory and the diagnostic log.
 
-Settings can be exported to a file you choose:
+Settings can be exported to a file you choose. The file also carries your tones and dictionary:
 
-- **Without keys:** plain JSON. It contains no credentials, but it still contains your endpoints, model names and prompts.
+- **Without keys:** plain JSON. It contains no credentials, but it still contains your endpoints, model names, prompts, tones and dictionary.
 - **With keys:** only available through the password-encrypted envelope described above. The password is never stored.
 
-Import from **Privacy & data** is currently a placeholder and changes nothing. The classic screen's import applies immediately after validating URLs and provider names; it does not show a diff first.
+Import from **Privacy & data** decrypts the file if needed and shows a review before anything is written. The review leads with server changes and any key slots the file would replace or clear; a Custom endpoint whose scheme, host or port changes clears that Custom key slot unless the file supplies a new key. Below that it lists every setting change and every entry it will ignore, such as a malformed dictionary section or an old unscoped key slot. **Apply** is the only step that writes.
 
 ## Network requests, in full
 

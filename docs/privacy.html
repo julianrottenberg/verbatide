@@ -14,12 +14,16 @@
   <header class="site-nav">
     <div class="wrap nav-inner">
       <a class="brand" href="index.html" aria-label="Verbatide home">
-        <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-          <rect width="40" height="40" rx="10" fill="#1F6F64" />
-          <rect x="16" y="8" width="8" height="14" rx="4" fill="#fff" />
-          <path d="M11 20c0 4.97 4.03 9 9 9s9-4.03 9-9" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" />
-          <line x1="20" y1="29" x2="20" y2="34" stroke="#fff" stroke-width="2" stroke-linecap="round" />
-          <line x1="15" y1="34" x2="25" y2="34" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+        <svg viewBox="0 0 108 108" aria-hidden="true" focusable="false">
+          <rect width="108" height="108" rx="24" fill="#1F6F64" />
+          <g stroke="#fff" stroke-width="6" stroke-linecap="round">
+            <path d="M33 48v12" />
+            <path d="M43 40v28" />
+            <path d="M53 45v18" />
+          </g>
+          <g stroke="#fff" stroke-width="5" stroke-linecap="round">
+            <path d="M70 36v36M63 36h14M63 72h14" />
+          </g>
         </svg>
         <span>Verbatide</span>
       </a>
@@ -47,7 +51,7 @@
       <li><strong>On-device mode:</strong> audio and text stay on the phone. No request is made to transcribe anything.</li>
       <li><strong>Cloud mode:</strong> the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.</li>
       <li><strong>Everything else:</strong> history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.</li>
-      <li><strong>Two scheduled requests exist:</strong> model downloads from GitHub when you ask for one, and a daily usage check that sends the word <code>ok</code> to providers you configured.</li>
+      <li><strong>Two kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, and a daily usage check that sends the word <code>ok</code> to providers you configured.</li>
     </ul>
 
     <h2>What exists, and where it lives</h2>
@@ -98,7 +102,7 @@
       <li><strong>Cleanup is on.</strong> The transcript is sent to your cleanup provider's <code>/v1/chat/completions</code> endpoint, wrapped in <code>&lt;transcript&gt;</code> tags, together with your cleanup prompt, an optional language note, optional per-app tone instructions, and the spellings from your dictionary. It is not sent if cleanup is off.</li>
       <li><strong>You re-run cleanup</strong> from history or the Cleanup screen's "Try it" card. The transcript you selected is sent to the cleanup chain.</li>
       <li><strong>You run a benchmark.</strong> Your kept audio goes to every transcription provider being tested, and the resulting text goes to every cleanup provider being tested. The Diagnostics screen asks before it starts.</li>
-      <li><strong>You press Copy</strong> in history or on the Home screen. The text goes to the Android clipboard, where other apps may read it. The clipboard is not a Verbatide server, but it is shared with the system.</li>
+      <li><strong>You press Copy or Share</strong> in History or on the Home screen. Copy puts the text on the Android clipboard, where other apps may read it. Share hands it to whichever app you choose from the system share sheet. Neither is a Verbatide server, but both are shared with the system.</li>
     </ol>
     <p>Cleanup providers are the same list as above, minus fal.ai, which has no chat endpoint. A Custom cleanup endpoint is whatever URL you entered.</p>
     <p>If cleanup fails, the raw transcript is inserted and the failure is noted. A cleanup that changes more words than your level allows is rejected, and your original words are inserted.</p>
@@ -107,7 +111,6 @@
     <p>Keys are stored per provider and per pipeline stage (transcription or cleanup) in <code>EncryptedSharedPreferences</code> backed by the Android Keystore (AES-256-GCM values, AES-256-SIV keys). They are used only in the <code>Authorization</code> header of requests to the provider they belong to.</p>
     <p>If this phone cannot provide a working keystore, the app falls back to plain app-private storage so dictation still works. <strong>Privacy &amp; data › API keys</strong> shows which state you are in: "Keys are encrypted" or "Keys are NOT encrypted on this phone".</p>
     <p>Keys are excluded from Android backup. A settings export without keys never contains them. A settings export with keys is encrypted with a password you choose before it is written (PBKDF2-HMAC-SHA256, 310,000 iterations, AES-256-GCM). There is no way to recover that password.</p>
-    <p>One caveat: the classic settings screen (<strong>Settings › All settings (old screen)</strong>) still has an older export that can write a <strong>plaintext</strong> file containing keys. The new <strong>Privacy &amp; data</strong> screen does not. Use the new one.</p>
 
     <h2>Diagnostic log</h2>
     <p>The log is there to answer "why did that dictation fail". It records provider names, model names, attempt numbers, timings, character counts, cleanup verdicts, HTTP status codes and error messages. Error text is passed through a redaction step that removes API keys by value and by common key patterns (<code>sk-…</code>, JWT-shaped strings, and so on).</p>
@@ -116,12 +119,12 @@
     <h2>Settings and backups</h2>
     <p>Settings live in app-private preferences: the provider chains, custom endpoints and model names, prompts, cleanup level, language, per-app tones, dictionary switch, history and recording limits. They contain no transcript text.</p>
     <p>Android backup is disabled app-wide (<code>allowBackup="false"</code>). The backup and device-transfer rules also exclude the plain settings file, the encrypted key file, the history file, the recordings directory and the diagnostic log.</p>
-    <p>Settings can be exported to a file you choose:</p>
+    <p>Settings can be exported to a file you choose. The file also carries your tones and dictionary:</p>
     <ul>
-      <li><strong>Without keys:</strong> plain JSON. It contains no credentials, but it still contains your endpoints, model names and prompts.</li>
+      <li><strong>Without keys:</strong> plain JSON. It contains no credentials, but it still contains your endpoints, model names, prompts, tones and dictionary.</li>
       <li><strong>With keys:</strong> only available through the password-encrypted envelope described above. The password is never stored.</li>
     </ul>
-    <p>Import from <strong>Privacy &amp; data</strong> is currently a placeholder and changes nothing. The classic screen's import applies immediately after validating URLs and provider names; it does not show a diff first.</p>
+    <p>Import from <strong>Privacy &amp; data</strong> decrypts the file if needed and shows a review before anything is written. The review leads with server changes and any key slots the file would replace or clear; a Custom endpoint whose scheme, host or port changes clears that Custom key slot unless the file supplies a new key. Below that it lists every setting change and every entry it will ignore, such as a malformed dictionary section or an old unscoped key slot. <strong>Apply</strong> is the only step that writes.</p>
 
     <h2>Network requests, in full</h2>
     <p>Verbatide makes a network request only in these situations:</p>

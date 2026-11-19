@@ -28,7 +28,7 @@ The `Makefile` still points `JAVA_HOME` and `ANDROID_HOME` at macOS Homebrew pat
 ./gradlew testDebugUnitTest
 ```
 
-Some tests live under `com.kafkasl.phonewhisper` because they were written before the package move; they still run against the current code. Screenshot tests render Compose screens with Robolectric and are excluded by default because they need more memory than CI has:
+Some tests exercise pure logic with a `FakePrefs`; screenshot tests render Compose screens with Robolectric and are excluded by default because they need more memory than CI has:
 
 ```bash
 ./gradlew testDebugUnitTest -Pverbatide.screenshots --tests '*Screenshot*'
@@ -43,13 +43,13 @@ Everything is in `app/src/main/kotlin/com/julianrottenberg/verbatide/`.
 | Area | Files |
 |---|---|
 | Entry and UI shell | `MainActivity.kt`, `ui/VerbatideApp.kt`, `ui/screens/*`, `ui/components/*`, `ui/theme/*` |
-| Dictation service | `WhisperAccessibilityService.kt`, `BubbleView.kt`, `AudioCapture.kt`, `TextInjector.kt` |
-| Transcription | `LocalTranscriber.kt`, `TranscriberClient.kt`, `FalTranscriber.kt`, `ModelDownloader.kt` |
+| Dictation service | `WhisperAccessibilityService.kt`, `BubbleOverlay.kt`, `BubbleView.kt`, `AudioCapture.kt`, `TextInjector.kt`, `FallbackPolicy.kt` |
+| Transcription | `LocalTranscriber.kt`, `TranscriberClient.kt`, `FalTranscriber.kt`, `ModelDownloader.kt`, `ModelFiles.kt`, `HttpBodies.kt` |
 | Cleanup | `CleanupLevel.kt`, `CleanupGuard.kt`, `PostProcessor.kt`, `AppTones.kt` |
 | Providers | `ProviderConfig.kt`, `ProviderHealth.kt`, `QuotaChecker.kt` |
 | Local data | `TranscriptionHistory.kt`, `RecordingStore.kt`, `Dictionary.kt`, `Diagnostics.kt`, `SecurePrefs.kt` |
-| Backups | `BackupCrypto.kt`, `SettingsBackup.kt` |
-| Legacy View screens | `LegacySettingsActivity.kt`, `HistoryActivity.kt`, `DictionaryActivity.kt`, `TonesActivity.kt` |
+| History UI | `ui/screens/HistoryScreen.kt`, `ui/screens/HistoryViewModel.kt`, `TextDiff.kt` |
+| Backups | `BackupCrypto.kt`, `SettingsBackup.kt`, `ui/screens/ImportReview.kt` |
 | Post-hoc runs | `RedoTranscribe.kt`, `RedoCleanup.kt`, `BenchmarkRunner.kt` |
 
 Resources that matter: `res/xml/accessibility_service_config.xml`, `network_security_config.xml`, `backup_rules.xml`, `data_extraction_rules.xml`.
@@ -60,7 +60,9 @@ Resources that matter: `res/xml/accessibility_service_config.xml`, `network_secu
 
 **A new cleanup level or prompt.** Add the enum entry in `CleanupLevel.kt` with its `maxChange`, then update `CleanupScreen`. Keep the `<transcript>` framing: it is what stops a dictated instruction from being executed by the model. Add a `CleanupGuard` test for the new ratio.
 
-**A new pref.** Decide whether it belongs in `SettingsBackup`'s allowlists. If it affects privacy (retention, history, audio), it must be exported or the restore silently changes behaviour.
+**A new pref.** Decide whether it belongs in `SettingsBackup`'s allowlists. If it affects privacy (retention, history, audio), it must be exported or the restore silently changes behaviour. The import review shows it as a normal change unless it needs a warning of its own.
+
+**A new model.** Add it to `MODEL_CATALOG` with the sherpa-onnx archive name, its real `sha256` and `sizeBytes`, and make sure `ModelFiles.looksComplete` accepts its file layout.
 
 **A new screen.** Add a route in `ui/VerbatideApp.kt`, build it from `ScreenScaffold` and the shared components, and use `remember*Pref` helpers rather than reading prefs directly in composition.
 
@@ -87,4 +89,4 @@ Before tagging, bump `versionCode` and `versionName` in `app/build.gradle.kts`. 
 
 ## Documentation
 
-Docs describe the code as it is, not as it is planned. If a screen is a placeholder, say so. If a claim cannot be checked in `app/src/main`, leave it out. Do not add a license or a sponsor link that the project does not have.
+Docs describe the code as it is, not as it is planned. Name the file where a claim can be checked. If a claim cannot be checked in `app/src/main`, leave it out. Do not add a license or a sponsor link that the project does not have.

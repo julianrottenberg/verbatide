@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" width="128" height="128" alt="Verbatide logo: a microphone on a sea-green tile">
+  <img src="docs/logo.svg" width="128" height="128" alt="Verbatide logo: three level bars flowing into a text cursor on a sea-green tile">
 </p>
 
 # Verbatide
@@ -17,13 +17,13 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 
 - **A dictation button, not a keyboard.** The bubble appears only while a non-password text field has focus, and while a dictation is running. It never replaces your keyboard.
 - **Three ways to start.** Tap the bubble, add the **Dictate** Quick Settings tile, or assign Verbatide to the accessibility button or shortcut.
-- **On-device transcription.** Four sherpa-onnx models, downloaded once, then used offline. If the model is missing or still loading, nothing is sent anywhere unless you turn on "Use the cloud if the model isn't ready". That switch is off by default, and the app tells you when it is used.
+- **On-device transcription.** Five sherpa-onnx models, downloaded once, then used offline. If the model is missing or still loading, nothing is sent anywhere unless you turn on "Use the cloud if the model isn't ready". That switch is off by default, and the app tells you when it is used.
 - **Cloud transcription.** OpenAI, Groq, OpenRouter, Together AI, Venice AI, Mistral, NanoGPT, MiniMax, fal.ai (transcription only) and a Custom OpenAI-compatible endpoint. Requests go from your phone straight to the provider with your key.
-- **Provider chains.** Transcription and cleanup each have their own ordered list, so a dry account rolls over to the next one instead of losing the dictation. A provider that returned 402 or 401/403 is skipped for 24 hours.
-- **Cleanup with limits.** Optional, off by default. Exact, Light (the default when enabled), Standard, Polished or your own prompt. "Protect my wording" rejects a cleanup that changed more words than the level allows and inserts your original words instead.
-- **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed on the classic App tones screen.
+- **Provider chains.** Transcription and cleanup each have their own ordered list, so a dry account rolls over to the next one instead of losing the dictation. A provider that returned 402 or 401/403 is parked for 24 hours, even when it was the last one in the chain.
+- **Cleanup with limits.** Optional, off by default. Exact, Light (the default when enabled), Standard, Polished or your own prompt. "Protect my wording" rejects a cleanup that changed more words than the level allows, and always rejects one that drops a number or a negation the speaker said. Your original words go in instead.
+- **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed under **Personalize › App tones**.
 - **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph", "new line", or only "delete that" to remove the last insertion.
-- **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default). Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
+- **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default), grouped by day and searchable. Open an entry to copy, share, play its recording, re-transcribe it, re-run cleanup or see what cleanup changed. Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
 - **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors, plus a benchmark that times your providers against your own audio.
 
 ## Install
@@ -77,19 +77,20 @@ Everything except fal.ai speaks the same OpenAI-compatible contract: multipart `
 
 Model names can be overridden per provider. Keys are stored per provider and per half of the pipeline, so transcription and cleanup can live on different accounts.
 
-**Fallback:** a request moves to the next chain entry on 402 (out of quota), 401/403 (key rejected), or an empty transcript. Rate limits (429) and server errors do not switch, because they are transient. Empty results switch without parking the provider.
+**Fallback:** a request moves to the next chain entry on 402 (out of quota) or 401/403 (key rejected), and that provider is parked for 24 hours even if it was the last entry. An empty answer tries the next entry without parking anything. Rate limits (429), server errors and network failures do not switch, because they are transient. Cleanup follows the same rules.
 
-**Daily usage check:** at most once every 24 hours, the app sends one tiny chat request (the message is literally `ok`, at most 8 tokens) to every provider that has a cleanup key in either chain. It runs when the service starts, when a dictation starts, and when the classic all-settings screen opens; **Diagnostics › Check usage now** runs it on demand. It carries no audio or transcript, and the probe runs on its own thread, so it never blocks recording or transcription.
+**Daily usage check:** at most once every 24 hours, the app sends one tiny chat request (the message is literally `ok`, at most 8 tokens) to every provider that has a cleanup key in either chain. It runs when the service starts and whenever a recording starts; **Diagnostics › Check usage now** runs it on demand. It carries no audio or transcript, and the probe runs on its own thread, so it never blocks recording or transcription.
 
 ## On-device models
 
-Models live in app-private storage under `files/models/` and are downloaded from the [k2-fsa/sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases) on GitHub.
+Models live in app-private storage under `files/models/` and are downloaded from the [k2-fsa/sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases) on GitHub. Each archive's SHA-256 and size are pinned in `ModelDownloader.kt`; a file that does not match is refused before it is extracted.
 
 | Model | Download | Notes |
 |---|---:|---|
 | Parakeet 110M | 100 MB | Recommended |
-| Whisper Base | 199 MB | Solid baseline |
-| Parakeet 0.6B | 465 MB | Best quality |
+| Parakeet 0.6B v3 | 465 MB | 25 European languages · best quality |
+| Whisper Base | 198 MB | 99 languages, detected automatically |
+| Whisper Base (English) | 199 MB | English only |
 | Moonshine Tiny | 103 MB | Fastest |
 
 ## Privacy
@@ -129,7 +130,7 @@ CI lives in `.github/workflows/build.yml` and runs on Forgejo; tags matching `v*
 
 ## Current state
 
-The UI is moving from View-based screens to Compose. Dictate, Settings and its subscreens (Transcription, Cleanup, Personalize, Privacy & data, Diagnostics, About) are Compose screens. The **History** tab, **Dictionary** and **App tones** screens are placeholders in the new UI; the working versions are still reachable from **Settings › All settings (old screen)**. Import from **Privacy & data** is a placeholder too: it currently changes nothing.
+The UI is Compose throughout. Dictate, History, Settings and its screens (Transcription, Cleanup, Personalize with its Dictionary and App tones children, Privacy & data, Diagnostics, About) are all Compose. Settings import is reviewed before it is applied: the review leads with server changes and key replacements, then lists every setting change and every ignored entry, and nothing is written before **Apply**.
 
 ## Docs
 

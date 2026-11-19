@@ -1,9 +1,13 @@
-<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="128" height="128" rx="28" fill="#1F6F64"/>
-  <g transform="translate(10, 10) scale(1.0)">
-    <path d="M54 20C46.27 20 40 26.27 40 34V52C40 59.73 46.27 66 54 66C61.73 66 68 59.73 68 52V34C68 26.27 61.73 20 54 20Z" fill="white"/>
-    <path d="M30 52C30 65.25 40.75 76 54 76C67.25 76 78 65.25 78 52" stroke="white" stroke-width="6" stroke-linecap="round"/>
-    <path d="M54 76V88" stroke="white" stroke-width="6" stroke-linecap="round"/>
-    <path d="M42 90H66" stroke="white" stroke-width="6" stroke-linecap="round"/>
+<svg width="128" height="128" viewBox="0 0 108 108" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Verbatide: three level bars flowing into a text cursor">
+  <rect width="108" height="108" rx="24" fill="#1F6F64"/>
+  <g stroke="#ffffff" stroke-width="6" stroke-linecap="round">
+    <path d="M33 48v12"/>
+    <path d="M43 40v28"/>
+    <path d="M53 45v18"/>
+  </g>
+  <g stroke="#ffffff" stroke-width="5" stroke-linecap="round">
+    <path d="M70 36v36"/>
+    <path d="M63 36h14"/>
+    <path d="M63 72h14"/>
   </g>
 </svg>

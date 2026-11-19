@@ -48,9 +48,11 @@ The fail-closed behaviour is deliberate: an on-device setup should not quietly u
 Cleanup ran, but the answer changed more of your words than the selected level allows, so the guard threw it away and inserted your original transcript.
 
 - This is the guard doing its job. **Cleanup › Protect my wording** is on by default.
+- The guard measures weighted word changes. A respelling of a word (`their` → `there`) costs a quarter of an edit, and any other word change costs a full edit, so a one-word dictation cannot be swapped for another word for free.
+- Some things are rejected at every level: every number the speaker said must still appear, and the number of negations (`not`, `never`, `n't`, `nicht`, `kein`…) must be unchanged.
 - If the level is too strict for what you want, move up one step: Exact → Light → Standard → Polished.
 - If a per-app tone is assigned, the allowance rises to at most 60% for that app, because an email tone adds a greeting and sign-off.
-- The history entry records the rejection and the percentage.
+- The history entry records the rejection and the percentage. If cleanup later succeeds on the same entry, **History** shows "What cleanup changed" with a word diff of the before and after text.
 - **Cleanup › Try it** lets you run a sentence through the current level and see the percentage before you dictate.
 
 Turning **Protect my wording** off inserts whatever the model returns. That is the only way to get an unconstrained rewrite.
@@ -88,7 +90,7 @@ The bubble shows a short error and the diagnostic log has the full attempt:
 | `No speech detected` | The provider returned an empty transcript | Check the mic, speak closer, or try another provider |
 | `Audio too large` | Over 25 MB | Record a shorter clip |
 
-**Fallback order:** the chain is tried top to bottom. It switches on 402, 401/403, or an empty transcript. It does **not** switch on 429 or 5xx. A provider that returned 402 or 401/403 is skipped for 24 hours; the daily usage check clears the chat side earlier if a top-up landed.
+**Fallback order:** the chain is tried top to bottom. It switches on 402 or 401/403, and on an empty transcript. It does **not** switch on 429, 5xx or a network error. A provider that returned 402 or 401/403 is parked for 24 hours, even if it was the last entry; the daily usage check clears the chat side earlier if a top-up landed. An empty transcript tries the next entry without parking anything. Cleanup follows the same rules.
 
 `Diagnostics › Check usage now` shows what the probe saw. `Diagnostics › Diagnostic log` shows each attempt with status and timing.
 
@@ -103,10 +105,10 @@ In every failure case the raw transcript is inserted. Cleanup never costs you th
 ## A model download fails
 
 - Check free space: models are 100 to 465 MB before extraction.
-- A failed download deletes its partial directory, so retry from the model row.
+- Each archive is checked against a SHA-256 and size pinned in the app. A mismatch is refused before anything is extracted, and the partial download is deleted; retry from the model row.
 - The app fetches from `github.com/k2-fsa/sherpa-onnx/releases`. A blocked GitHub or a captive portal will fail here even when your provider works.
 - On a metered connection the app warns before starting.
-- If extraction fails, the same retry applies; the extractor rejects paths that escape the model directory.
+- Extraction runs in a staging directory and is only moved into `files/models/` after every file the recognizer needs is present; a failed extraction leaves no half-installed model to load. The extractor also rejects paths that escape the model directory.
 
 ## "Voice commands" ate words I dictated
 
@@ -119,9 +121,9 @@ If you dictate those exact phrases literally, turn **Personalize › Voice comma
 ## History is empty, or a recording cannot be re-transcribed
 
 - **History off:** **Privacy & data › Save dictations** must be on. Turning it off stops new entries; it does not delete old ones.
-- **No audio:** a recording exists only if **Keep recordings** was on *and* history was on when you dictated. Without a WAV, History's re-transcribe action cannot run.
+- **No audio:** a recording exists only if **Keep recordings** was on *and* history was on when you dictated. Without a WAV, the detail sheet has no Play or Re-transcribe action.
 - **Retention:** history drops the oldest entries at the size or age limit, and their WAVs go with them.
-- **Wrong screen:** the new **History** tab is a placeholder in this build. Use **Settings › All settings (old screen) › Browse history**.
+- **Search:** the History tab filters on the text, the raw pre-cleanup text and the provider or model name. Clear the search field if old entries seem to have disappeared.
 
 ## Where to report a problem
 
