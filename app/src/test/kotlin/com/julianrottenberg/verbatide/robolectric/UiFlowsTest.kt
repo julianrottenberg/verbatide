@@ -141,7 +141,9 @@ class UiFlowsTest {
     @Test fun `use a cloud service opens a picker of services without Custom`() {
         shadowOf(ctx as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
         show { VerbatideApp() }
-        idleIo()
+        // Home reads its setup state on Dispatchers.IO; wait for it rather
+        // than for a fixed time.
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Use a cloud service").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Use a cloud service").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Transcribe with a cloud service").assertIsDisplayed()
@@ -170,8 +172,14 @@ class UiFlowsTest {
             ) { _, _, key -> if (key.startsWith("gsk_")) QuotaChecker.KeyCheck.WORKS else QuotaChecker.KeyCheck.REJECTED }
         state.onKeyChecked = { p, check -> results += p to check }
         state.saveKey(Provider.GROQ, "gsk_test_key_1234567890")
-        idleIo()
-        idleIo()
+        // The save and the check run on Dispatchers.IO and report on the main
+        // thread: pump the main looper until they have, instead of sleeping a
+        // fixed time that a slow CI runner can overrun.
+        val deadline = System.currentTimeMillis() + 15_000
+        while (results.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
         assertEquals(listOf(Provider.GROQ to QuotaChecker.KeyCheck.WORKS), results)
         assertEquals("gsk_test_key_1234567890", SecurePrefs.getSttApiKey(ctx, Provider.GROQ))
     }

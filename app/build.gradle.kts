@@ -169,6 +169,13 @@ plugins.withType<JacocoPlugin> {
     }
 }
 tasks.withType<Test>().configureEach {
+    // A failing test is named in the build output with its stack trace, so a
+    // red CI run says which test broke without the HTML report.
+    testLogging {
+        events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStackTraces = true
+    }
     if (robolectric && !screenshots) exclude("**/screenshots/**")
     if (robolectric) {
         maxHeapSize = providers.gradleProperty("verbatide.testHeap").orNull ?: "2g"
