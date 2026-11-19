@@ -1,40 +1,23 @@
 package com.julianrottenberg.verbatide.ui.screens
 
-import android.Manifest
-import android.content.Context
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,14 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -67,23 +46,16 @@ import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.LocalData
-import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.ProviderConfig
-import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
-import com.julianrottenberg.verbatide.SensitiveClip
 import com.julianrottenberg.verbatide.SetupStatus
-import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
-import com.julianrottenberg.verbatide.ui.components.RadioRow
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
-import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.StatusPill
 import com.julianrottenberg.verbatide.ui.theme.VerbatideThemeExt
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -268,181 +240,6 @@ private fun ReadyCard(
                 OutlinedButton(onClick = { nav.open(Routes.CLEANUP) }, colors = colors, border = border) {
                     Text(stringResource(R.string.cleanup_title))
                 }
-            }
-        }
-    }
-}
-
-/**
- * The last step of setup and the first real use of the app. When setup has
- * just been finished here, the field takes focus, which brings up the
- * keyboard and, with the service on, the round dictation button.
- */
-@Composable
-private fun TryItCard(
-    focusOnShow: Boolean,
-    onFocused: () -> Unit,
-) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(focusOnShow) {
-        if (focusOnShow) {
-            runCatching { focus.requestFocus() }
-            onFocused()
-        }
-    }
-    Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle(stringResource(R.string.home_try_title))
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            placeholder = { Text(stringResource(R.string.home_try_placeholder)) },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-        )
-    }
-}
-
-@Composable
-private fun LastDictationCard(
-    entry: HistoryEntry,
-    context: Context,
-    nav: AppNav,
-) {
-    Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle(stringResource(R.string.home_last_title))
-        SettingsPanel {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(entry.text, style = MaterialTheme.typography.bodyLarge, maxLines = 4)
-                Text(
-                    rememberAgeText(entry.ts),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = {
-                        SensitiveClip.copy(context, entry.text)
-                    }) {
-                        Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_copy))
-                    }
-                    TextButton(onClick = { nav.openTab(Routes.HISTORY) }) { Text(stringResource(R.string.home_all_history)) }
-                }
-            }
-        }
-    }
-}
-
-/** Relative age of a dictation, built from resources so it follows the app language. */
-@Composable
-private fun rememberAgeText(ts: Long): String {
-    val seconds = ((System.currentTimeMillis() - ts) / 1000).coerceAtLeast(0)
-    return when {
-        seconds < 60 -> stringResource(R.string.home_age_seconds, seconds)
-        seconds < 3600 -> stringResource(R.string.home_age_minutes, seconds / 60)
-        seconds < 86_400 -> stringResource(R.string.home_age_hours, seconds / 3600)
-        else -> stringResource(R.string.home_age_days, seconds / 86_400)
-    }
-}
-
-@Composable
-private fun TipsCard(s: SetupStatus) {
-    Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle(stringResource(R.string.home_tips_title))
-        SettingsPanel {
-            Tip(
-                AppIcons.Bolt,
-                stringResource(R.string.home_tip_tile_title),
-                stringResource(R.string.home_tip_tile_body),
-            )
-            Tip(
-                AppIcons.Accessibility,
-                stringResource(R.string.home_tip_shortcut_title),
-                stringResource(R.string.home_tip_shortcut_body),
-            )
-            Tip(
-                AppIcons.RecordVoiceOver,
-                stringResource(R.string.home_tip_voice_title),
-                stringResource(R.string.home_tip_voice_body),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Tip(
-    icon: ImageVector,
-    title: String,
-    body: String,
-) {
-    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() },
-    )
-}
-
-/**
- * Once, when the key that protects stored history is gone (a reset keystore, app
- * data restored onto another phone): the old file is set aside unread, so say
- * so instead of letting History look empty without a reason.
- */
-@Composable
-private fun HistoryLockedCard(onDismiss: () -> Unit) {
-    val ext = VerbatideThemeExt.colors
-    Surface(
-        color = ext.warningContainer,
-        contentColor = ext.onWarningContainer,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_history_locked_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.home_history_locked_body), style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_history_locked_dismiss)) }
-            }
-        }
-    }
-}
-
-/**
- * Shown while [SecurePrefs.KEY_KEYS_NEED_REENTRY] is set: keys saved by a
- * version before 0.12 were in the deprecated key store and could not be carried
- * over, so the next cloud dictation would fail without a reason. Dismissing
- * clears the flag; "Add keys" opens Settings › Transcription.
- */
-@Composable
-private fun KeysReentryCard(
-    onOpen: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val ext = VerbatideThemeExt.colors
-    Surface(
-        color = ext.warningContainer,
-        contentColor = ext.onWarningContainer,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_keys_reentry_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.home_keys_reentry_body), style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpen) { Text(stringResource(R.string.home_keys_reentry_open)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_keys_reentry_dismiss)) }
             }
         }
     }

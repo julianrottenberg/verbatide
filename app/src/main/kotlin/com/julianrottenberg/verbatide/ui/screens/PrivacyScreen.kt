@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,14 +61,17 @@ fun PrivacyScreen(nav: AppNav) {
 
     var advanced by rememberShowAdvanced()
     var historyOn by rememberBooleanPref(HistoryManager.KEY_HISTORY_ENABLED, HistoryManager.DEF_HISTORY_ENABLED)
-    var maxDays by rememberIntPref(HistoryManager.KEY_HISTORY_MAX_DAYS, HistoryManager.DEF_MAX_DAYS)
-    var maxMb by rememberIntPref(HistoryManager.KEY_HISTORY_MAX_MB, HistoryManager.DEF_MAX_MB)
-    var keepAudio by rememberBooleanPref(RecordingStore.KEY_KEEP_AUDIO, RecordingStore.DEF_KEEP_AUDIO)
-    var audioCap by rememberIntPref(RecordingStore.KEY_KEEP_MAX, RecordingStore.DEF_KEEP_MAX)
+    val maxDaysState = rememberIntPref(HistoryManager.KEY_HISTORY_MAX_DAYS, HistoryManager.DEF_MAX_DAYS)
+    val maxMbState = rememberIntPref(HistoryManager.KEY_HISTORY_MAX_MB, HistoryManager.DEF_MAX_MB)
+    val keepAudioState = rememberBooleanPref(RecordingStore.KEY_KEEP_AUDIO, RecordingStore.DEF_KEEP_AUDIO)
+    val audioCapState = rememberIntPref(RecordingStore.KEY_KEEP_MAX, RecordingStore.DEF_KEEP_MAX)
+    val maxDays by maxDaysState
+    val maxMb by maxMbState
+    var keepAudio by keepAudioState
+    val audioCap by audioCapState
     var keepClip by rememberBooleanPref(AppPrefs.KEY_KEEP_CLIPBOARD, false)
-    var dialog by remember { mutableStateOf<PrivacyDialog?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var pendingPassword by remember { mutableStateOf<CharArray?>(null) }
+    // The open dialog, the limits it edits and what it asks the screen to do.
+    val dialogs = remember { PrivacyDialogState(app, maxDaysState, maxMbState, audioCapState, keepAudioState, ::say) }
     // A parsed backup waiting for the user to review it in ImportReviewDialog.
     var importJson by remember { mutableStateOf<String?>(null) }
 
@@ -82,7 +84,7 @@ fun PrivacyScreen(nav: AppNav) {
     var backupHistory by rememberBooleanPref(CloudBackup.KEY_INCLUDE_HISTORY, false)
     var backupAuto by rememberBooleanPref(CloudBackup.KEY_AUTO, false)
     // Reads the Keystore: off the main thread, again after each change.
-    val cloudSetup by produceState(CloudSetup(), cloud.version, tick, refresh) {
+    val cloudSetup by produceState(CloudSetup(), cloud.version, tick, dialogs.refresh) {
         value =
             withContext(Dispatchers.IO) {
                 CloudSetup(
@@ -94,7 +96,7 @@ fun PrivacyScreen(nav: AppNav) {
             }
     }
 
-    val storage by produceState<Storage?>(null, tick, refresh) {
+    val storage by produceState<Storage?>(null, tick, dialogs.refresh) {
         value =
             withContext(Dispatchers.IO) {
                 Storage(
@@ -117,8 +119,8 @@ fun PrivacyScreen(nav: AppNav) {
         }
     val exportEncrypted =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            val pw = pendingPassword
-            pendingPassword = null
+            val pw = dialogs.pendingPassword
+            dialogs.pendingPassword = null
             if (uri != null && pw != null) {
                 scope.launch {
                     val r =
@@ -149,7 +151,7 @@ fun PrivacyScreen(nav: AppNav) {
                     val text = withContext(Dispatchers.IO) { runCatching { readText(app, uri) }.getOrNull() }
                     when {
                         text == null -> say(resources.getString(R.string.privacy_couldnt_read))
-                        BackupCrypto.isEncrypted(text) -> dialog = PrivacyDialog.ImportPassword(text)
+                        BackupCrypto.isEncrypted(text) -> dialogs.show(PrivacyDialog.ImportPassword(text))
                         else -> startImport(text)
                     }
                 }
@@ -218,7 +220,7 @@ fun PrivacyScreen(nav: AppNav) {
                             stringResource(R.string.privacy_export_sub),
                             AppIcons.FileUpload,
                         ) {
-                            dialog = PrivacyDialog.ExportChoice
+                            dialogs.show(PrivacyDialog.ExportChoice)
                         }
                     },
                     {
@@ -280,7 +282,7 @@ fun PrivacyScreen(nav: AppNav) {
                             },
                             AppIcons.Timer,
                             enabled = historyOn,
-                        ) { dialog = PrivacyDialog.HistoryDays }
+                        ) { dialogs.show(PrivacyDialog.HistoryDays) }
                     },
                     *advancedOnly(advanced) {
                         SettingsRow(
@@ -289,7 +291,7 @@ fun PrivacyScreen(nav: AppNav) {
                             AppIcons.Storage,
                             enabled = historyOn,
                         ) {
-                            dialog = PrivacyDialog.HistorySize
+                            dialogs.show(PrivacyDialog.HistorySize)
                         }
                     },
                     {
@@ -305,7 +307,7 @@ fun PrivacyScreen(nav: AppNav) {
                             AppIcons.Delete,
                             destructive = true,
                             enabled = (s?.historyCount ?: 0) > 0,
-                        ) { dialog = PrivacyDialog.ClearHistory }
+                        ) { dialogs.show(PrivacyDialog.ClearHistory) }
                     },
                 ),
         )
@@ -326,7 +328,7 @@ fun PrivacyScreen(nav: AppNav) {
                             AppIcons.Mic,
                             checked = keepAudio,
                         ) { on ->
-                            if (!on && (s?.recordings ?: 0) > 0) dialog = PrivacyDialog.StopKeepingAudio else keepAudio = on
+                            if (!on && (s?.recordings ?: 0) > 0) dialogs.show(PrivacyDialog.StopKeepingAudio) else keepAudio = on
                         }
                     },
                     *advancedOnly(advanced) {
@@ -336,7 +338,7 @@ fun PrivacyScreen(nav: AppNav) {
                             AppIcons.Inventory2,
                             enabled = keepAudio,
                         ) {
-                            dialog = PrivacyDialog.AudioCap
+                            dialogs.show(PrivacyDialog.AudioCap)
                         }
                     },
                     {
@@ -350,7 +352,7 @@ fun PrivacyScreen(nav: AppNav) {
                             AppIcons.Delete,
                             destructive = true,
                             enabled = (s?.recordings ?: 0) > 0,
-                        ) { dialog = PrivacyDialog.DeleteRecordings }
+                        ) { dialogs.show(PrivacyDialog.DeleteRecordings) }
                     },
                 ),
         )
@@ -372,25 +374,10 @@ fun PrivacyScreen(nav: AppNav) {
         )
     }
 
-    PrivacyDialogs(
-        dialog = dialog,
-        onDialog = { dialog = it },
-        storage = storage,
-        maxDays = maxDays,
-        onMaxDays = { maxDays = it },
-        maxMb = maxMb,
-        onMaxMb = { maxMb = it },
-        audioCap = audioCap,
-        onAudioCap = { audioCap = it },
-        onKeepAudio = { keepAudio = it },
-        app = app,
-        onRefresh = { refresh++ },
-        onPendingPassword = { pendingPassword = it },
-        exportPlain = exportPlain,
-        exportEncrypted = exportEncrypted,
-        say = ::say,
-        onImportJson = ::startImport,
-    )
+    dialogs.launchExportPlain = { exportPlain.launch("verbatide-settings.json") }
+    dialogs.launchExportEncrypted = { exportEncrypted.launch("verbatide-settings-with-keys.json") }
+    dialogs.onImportJson = ::startImport
+    PrivacyDialogs(dialogs, storage)
 
     cloud.Dialogs()
     importJson?.let { json ->
@@ -399,7 +386,7 @@ fun PrivacyScreen(nav: AppNav) {
             onMessage = ::say,
             onDismiss = {
                 importJson = null
-                refresh++
+                dialogs.refresh++
             },
         )
     }

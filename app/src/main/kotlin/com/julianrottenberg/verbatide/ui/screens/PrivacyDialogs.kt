@@ -1,8 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
 import android.content.Context
-import android.net.Uri
-import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +11,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,26 +58,52 @@ internal sealed interface PrivacyDialog {
     ) : PrivacyDialog
 }
 
+/**
+ * What the Privacy dialogs read and change, in one place: the dialog that is
+ * open, the limits they edit, and the few things the screen does for them
+ * (opening the file pickers, importing, refreshing what the screen counts).
+ */
+@Stable
+internal class PrivacyDialogState(
+    val app: Context,
+    val maxDays: MutableState<Int>,
+    val maxMb: MutableState<Int>,
+    val audioCap: MutableState<Int>,
+    val keepAudio: MutableState<Boolean>,
+    val say: (String) -> Unit,
+) {
+    var dialog by mutableStateOf<PrivacyDialog?>(null)
+
+    /** Bumped when stored data changed, so the screen counts it again. */
+    var refresh by mutableIntStateOf(0)
+
+    /** The password chosen for an encrypted export, kept until the file picker answers. */
+    var pendingPassword: CharArray? = null
+
+    // Set by the screen, which owns the file pickers and the import review.
+    var launchExportPlain: () -> Unit = {}
+    var launchExportEncrypted: () -> Unit = {}
+    var onImportJson: (String) -> Unit = {}
+
+    fun show(d: PrivacyDialog) {
+        dialog = d
+    }
+
+    fun dismiss() {
+        dialog = null
+    }
+}
+
 @Composable
 internal fun PrivacyDialogs(
-    dialog: PrivacyDialog?,
-    onDialog: (PrivacyDialog?) -> Unit,
+    state: PrivacyDialogState,
     storage: Storage?,
-    maxDays: Int,
-    onMaxDays: (Int) -> Unit,
-    maxMb: Int,
-    onMaxMb: (Int) -> Unit,
-    audioCap: Int,
-    onAudioCap: (Int) -> Unit,
-    onKeepAudio: (Boolean) -> Unit,
-    app: Context,
-    onRefresh: () -> Unit,
-    onPendingPassword: (CharArray?) -> Unit,
-    exportPlain: ActivityResultLauncher<String>,
-    exportEncrypted: ActivityResultLauncher<String>,
-    say: (String) -> Unit,
-    onImportJson: (String) -> Unit,
 ) {
+    val app = state.app
+    val say = state.say
+    val dialog = state.dialog
+    val onDialog: (PrivacyDialog?) -> Unit = { state.dialog = it }
+    val onRefresh = { state.refresh++ }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     when (val d = dialog) {
@@ -83,7 +111,7 @@ internal fun PrivacyDialogs(
             ChoiceDialog(
                 title = stringResource(R.string.privacy_dialog_keep_history),
                 options = listOf(7, 30, 90, 365, 0),
-                selected = maxDays,
+                selected = state.maxDays.value,
                 label = {
                     if (it == 0) {
                         resources.getString(R.string.privacy_dialog_until_delete)
@@ -91,26 +119,26 @@ internal fun PrivacyDialogs(
                         resources.getQuantityString(R.plurals.privacy_keep_days, it, it)
                     }
                 },
-                onSelect = { onMaxDays(it) },
+                onSelect = { state.maxDays.value = it },
                 onDismiss = { onDialog(null) },
             )
         PrivacyDialog.HistorySize ->
             ChoiceDialog(
                 title = stringResource(R.string.privacy_dialog_history_size),
                 options = listOf(10, 25, 50, 100, 250),
-                selected = maxMb,
+                selected = state.maxMb.value,
                 label = { "$it MB" },
-                onSelect = { onMaxMb(it) },
+                onSelect = { state.maxMb.value = it },
                 onDismiss = { onDialog(null) },
             )
         PrivacyDialog.AudioCap ->
             ChoiceDialog(
                 title = stringResource(R.string.privacy_dialog_audio_cap),
                 options = listOf(10, 25, 50, 100, 250, RecordingStore.MAX_KEEP),
-                selected = audioCap,
+                selected = state.audioCap.value,
                 label = { resources.getQuantityString(R.plurals.privacy_recordings_count, it, it) },
                 description = { resources.getString(R.string.privacy_dialog_audio_cap_desc, it * 2) },
-                onSelect = { onAudioCap(it) },
+                onSelect = { state.audioCap.value = it },
                 onDismiss = { onDialog(null) },
             )
         PrivacyDialog.StopKeepingAudio ->
@@ -125,7 +153,7 @@ internal fun PrivacyDialogs(
                 confirmLabel = stringResource(R.string.privacy_delete_recordings),
                 destructive = true,
                 onConfirm = {
-                    onKeepAudio(false)
+                    state.keepAudio.value = false
                     scope.launch {
                         val cleared = withContext(Dispatchers.IO) { RecordingStore.clear(app) }
                         onRefresh()
@@ -178,7 +206,7 @@ internal fun PrivacyDialogs(
                 dismissButton = {
                     TextButton(onClick = {
                         onDialog(null)
-                        exportPlain.launch("verbatide-settings.json")
+                        state.launchExportPlain()
                     }) { Text(stringResource(R.string.privacy_export_without_keys)) }
                 },
             )
@@ -190,8 +218,8 @@ internal fun PrivacyDialogs(
                 confirmTwice = true,
                 onDone = { pw ->
                     onDialog(null)
-                    onPendingPassword(pw)
-                    exportEncrypted.launch("verbatide-settings-with-keys.json")
+                    state.pendingPassword = pw
+                    state.launchExportEncrypted()
                 },
                 onDismiss = { onDialog(null) },
             )
@@ -206,7 +234,7 @@ internal fun PrivacyDialogs(
                     scope.launch {
                         val r = withContext(Dispatchers.Default) { runCatching { BackupCrypto.decrypt(d.envelope, pw) } }
                         pw.fill('\u0000')
-                        r.fold({ onImportJson(it) }, { say(it.message ?: resources.getString(R.string.privacy_couldnt_open_backup)) })
+                        r.fold({ state.onImportJson(it) }, { say(it.message ?: resources.getString(R.string.privacy_couldnt_open_backup)) })
                     }
                 },
                 onDismiss = { onDialog(null) },

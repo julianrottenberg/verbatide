@@ -12,18 +12,11 @@ import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.R
-import com.julianrottenberg.verbatide.RecordingSource
 import com.julianrottenberg.verbatide.RecordingStore
 import com.julianrottenberg.verbatide.RedoCleanup
 import com.julianrottenberg.verbatide.RedoTranscribe
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.ui.mainPrefs
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -44,58 +37,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal enum class HistoryOperation {
-    RETRANSCRIBE,
-    CLEANUP,
-}
-
-internal data class HistoryDay(
-    val date: LocalDate,
-    val label: String,
-    val entries: List<HistoryEntry>,
-)
-
-internal data class HistoryUiState(
-    /** Entries loaded so far, newest first: the first pages of the file. */
-    val entries: List<HistoryEntry> = emptyList(),
-    /** What the list shows: [entries], or the search results while a search is active. */
-    val visible: List<HistoryEntry> = emptyList(),
-    val days: List<HistoryDay> = emptyList(),
-    /** Every entry in the file, not just the loaded ones. */
-    val totalCount: Int = 0,
-    /** Lines read from the file so far; changes with every page, even one that added no entries. */
-    val loadedLines: Int = 0,
-    val hasMore: Boolean = false,
-    val searchActive: Boolean = false,
-    val searching: Boolean = false,
-    val searchCapped: Boolean = false,
-    val historyEnabled: Boolean = true,
-    val isLoading: Boolean = true,
-    val busyEntryTs: Long? = null,
-    val busyOperation: HistoryOperation? = null,
-    val playingRecordingId: String? = null,
-) {
-    val isBusy: Boolean get() = busyOperation != null
-}
-
-private data class HistorySnapshot(
-    val entries: List<HistoryEntry> = emptyList(),
-    val loadedLines: Int = 0,
-    val hasMore: Boolean = false,
-    val totalCount: Int = 0,
-    val historyEnabled: Boolean = true,
-    val isLoading: Boolean = true,
-    val busyEntryTs: Long? = null,
-    val busyOperation: HistoryOperation? = null,
-    val playingRecordingId: String? = null,
-)
-
-private data class SearchSnapshot(
-    val query: String = "",
-    val results: List<HistoryEntry>? = null,
-    val capped: Boolean = false,
-)
 
 /**
  * History opens with the newest page ([HistoryManager.PAGE_SIZE] entries) and
@@ -491,36 +432,6 @@ internal class HistoryViewModel(
 
     private fun HistorySnapshot.isBusy(): Boolean = busyOperation != null
 
-    private fun groupByDay(entries: List<HistoryEntry>): List<HistoryDay> {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
-        return entries
-            .groupBy { entry -> Instant.ofEpochMilli(entry.ts).atZone(zone).toLocalDate() }
-            .map { (date, dayEntries) ->
-                val label =
-                    when (date) {
-                        today -> str(R.string.history_today)
-                        today.minusDays(1) -> str(R.string.history_yesterday)
-                        else -> date.format(formatter)
-                    }
-                HistoryDay(date, label, dayEntries)
-            }.sortedByDescending { it.date }
-    }
-}
-
-/** A kept recording handed to [MediaPlayer] without a file: sealed audio is decrypted as it is read. */
-private class SourceDataSource(
-    private val source: RecordingSource,
-) : android.media.MediaDataSource() {
-    override fun readAt(
-        position: Long,
-        buffer: ByteArray,
-        offset: Int,
-        size: Int,
-    ): Int = source.readAt(position, buffer, offset, size)
-
-    override fun getSize(): Long = source.size
-
-    override fun close() = source.close()
+    private fun groupByDay(entries: List<HistoryEntry>): List<HistoryDay> =
+        groupHistoryByDay(entries, str(R.string.history_today), str(R.string.history_yesterday))
 }
