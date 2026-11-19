@@ -6,14 +6,13 @@ package com.julianrottenberg.verbatide
  * instead of living inside callback code in the service.
  *
  *  - A usable answer is accepted.
- *  - An empty answer with no error moves to the next provider but never parks
- *    this one: silence in the room looks exactly like a provider that dropped
- *    the audio, and a 24 h block would punish a healthy provider.
- *  - A quota or key failure parks the provider (even the last one, so a dry
- *    account stops costing a doomed request per dictation) and moves on when
- *    there is a next provider.
- *  - Anything else (network, 5xx, timeouts) fails without parking: retrying the
- *    same audio elsewhere would double-bill for an outage that is often brief.
+ *  - Any failure (empty result, HTTP 4xx/5xx, 429, network error, timeout)
+ *    moves to the next provider when there is one.
+ *  - Only a quota or key failure parks the provider for 24 h, even when it was
+ *    the last one, so a dry account stops costing a doomed request per
+ *    dictation. Anything else never parks: an outage is often brief and silence
+ *    in the room looks exactly like a provider that dropped the audio.
+ *  - With no next provider the attempt fails; the step says whether to park.
  */
 object FallbackPolicy {
     sealed interface Step {
@@ -38,9 +37,15 @@ object FallbackPolicy {
     ): Step {
         val hasNext = index + 1 < chainSize
         if (error == null && !text.isNullOrBlank()) return Step.Accept
-        if (error == null) return if (hasNext) Step.TryNext(parkThisProvider = false, reason = "empty result") else Step.Fail(false)
-        val failure = classify(error)
-        if (failure == ProviderHealth.Failure.OTHER) return Step.Fail(false)
-        return if (hasNext) Step.TryNext(parkThisProvider = true, reason = failure.name.lowercase()) else Step.Fail(true)
+        val failure = if (error == null) ProviderHealth.Failure.OTHER else classify(error)
+        val park = failure != ProviderHealth.Failure.OTHER
+        if (!hasNext) return Step.Fail(park)
+        val reason =
+            when {
+                error == null -> "empty result"
+                park -> failure.name.lowercase()
+                else -> "error"
+            }
+        return Step.TryNext(parkThisProvider = park, reason = reason)
     }
 }
