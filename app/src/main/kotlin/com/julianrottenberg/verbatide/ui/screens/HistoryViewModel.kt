@@ -5,6 +5,8 @@ import android.media.MediaPlayer
 import androidx.annotation.StringRes
 import com.julianrottenberg.verbatide.CleanupLevel
 import com.julianrottenberg.verbatide.CleanupGuard
+import com.julianrottenberg.verbatide.FailureText
+import com.julianrottenberg.verbatide.uiStrings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.HistoryEntry
@@ -330,7 +332,7 @@ internal class HistoryViewModel(
                     )
                 }
             } catch (error: Exception) {
-                _messages.emit(str(R.string.history_cleanup_failed, SecurePrefs.redact(error.message ?: error.javaClass.simpleName)))
+                _messages.emit(str(R.string.history_cleanup_failed, FailureText.forUser(error.message, getApplication<Application>().uiStrings())))
             } finally {
                 finishOperation()
             }
@@ -372,7 +374,7 @@ internal class HistoryViewModel(
                     _messages.emit(if (saved) str(R.string.history_retranscribed, outcome.provider) else str(R.string.history_entry_gone))
                 }
             } catch (error: Exception) {
-                _messages.emit(str(R.string.history_transcription_failed, SecurePrefs.redact(error.message ?: error.javaClass.simpleName)))
+                _messages.emit(str(R.string.history_transcription_failed, FailureText.forUser(error.message, getApplication<Application>().uiStrings())))
             } finally {
                 finishOperation()
             }

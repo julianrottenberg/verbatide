@@ -278,6 +278,23 @@ object ProviderConfig {
         val current = chain(prefs, purpose)
         saveChain(prefs, purpose, listOf(provider) + current.filter { it != provider })
     }
+    /**
+     * The guided cloud setup on Home, after the key for [provider] was saved
+     * and checked: dictation moves to that service unless the service turned
+     * the key down. True when it switched. A key that could not be checked
+     * (no network, fal.ai) still switches; the first dictation will tell.
+     */
+    fun useCloudAfterKeyCheck(
+        prefs: SharedPreferences,
+        provider: Provider,
+        check: QuotaChecker.KeyCheck,
+    ): Boolean {
+        if (check == QuotaChecker.KeyCheck.REJECTED || check == QuotaChecker.KeyCheck.NO_CREDIT) return false
+        select(prefs, Purpose.STT, provider)
+        prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).apply()
+        return true
+    }
+
     fun appendToChain(
         prefs: SharedPreferences,
         purpose: Purpose,

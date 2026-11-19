@@ -8,6 +8,16 @@ package com.julianrottenberg.verbatide
  * stored rather than hidden.
  */
 object FailureText {
+    /**
+     * A provider's raw error or an exception message (English, often
+     * technical) as a short reason in the user's language. The raw text
+     * belongs in the diagnostic log, not on screen.
+     */
+    fun forUser(
+        raw: String?,
+        strings: UiStrings,
+    ): String = describe(SafeError.summary(raw), strings)
+
     private val HTTP = Regex("""^HTTP (\d{3}) \(.*\)$""")
     private val GUARD = Regex("""^cleanup changed (\d+)% of words; kept your words$""")
 

@@ -42,12 +42,12 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 1. Download the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). Release APKs are built and signed by CI for `arm64-v8a` phones. Each release also carries a `.sha256` file; `sha256sum -c verbatide-v*.apk.sha256` checks the download. Every release is signed with the same certificate, SHA-256 `40388b79a3c78a73fa746c12e62794f577cb87e33b2a17c6f0c4d136bd1bb416` (`apksigner verify --print-certs verbatide-v*.apk` shows it); CI refuses to publish anything else.
 2. Open the file on the phone and install it. Android 11 or newer is required.
 3. **If the accessibility switch is greyed out:** Android 13 and later block accessibility for apps installed from a browser or file manager. Try the switch once, then open **App info › ⋮ › Allow restricted settings**, confirm, and come back. The app's Home screen has the same instructions under "Switch greyed out?".
-4. Open Verbatide and follow the three steps on the Home screen: allow the microphone, turn on the dictation service, then download a model or add a cloud key.
+4. Open Verbatide and follow the three steps on the Home screen: allow the microphone, turn on the dictation service, then download a model or tap **Use a cloud service**, pick a service and paste its key. The key is checked right away, and dictation switches to that service once it works.
 
 ### First run
 
 - **On this phone:** download one model under **Transcription**. Parakeet 110M (100 MB) is the recommended starting point.
-- **Cloud:** pick a provider under **Transcription**, add its API key, and choose a spoken language if you do not want auto-detect. Some providers translate non-English speech when the language is left on auto.
+- **Cloud:** use **Use a cloud service** on Home, or pick a provider under **Transcription** and add its API key, and choose a spoken language if you do not want auto-detect. Some providers translate non-English speech when the language is left on auto.
 - **Cleanup:** leave it off if you want the transcript exactly as recognized. Turn it on under **Cleanup** and start with Light.
 
 ## How it works
@@ -67,7 +67,7 @@ The rules come from `TextInjector.kt`:
 - **Plain field with text in it:** inserted at the caret with `ACTION_SET_TEXT`, also without the clipboard.
 - **Formatted or web editor** (links, mentions, a browser page): pasted through the clipboard, because setting the text would rewrite the whole field. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard". Either way the paste replaces whatever you had copied before: Android does not let a background service read the clipboard, so the previous clip cannot be put back. Plain fields are not affected.
 - **Field is gone or refuses the text:** the transcript stays on the clipboard and the app tells you to paste it yourself.
-- **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, there is no target, so the text goes to the clipboard like any other missing field.
+- **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, the recording is dropped when you stop: nothing is transcribed, sent to a provider, or copied.
 - Some editors expose neither a paste action nor `ACTION_SET_TEXT`; those cannot receive dictation.
 
 ## Providers

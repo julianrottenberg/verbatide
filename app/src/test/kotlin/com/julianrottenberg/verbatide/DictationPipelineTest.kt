@@ -72,6 +72,8 @@ private class FakeField : FieldWriter<String> {
     }
 
     override fun packageOf(target: String) = target
+
+    override fun isPassword(target: String) = target.startsWith("password:")
 }
 
 /** Ids are "rec-1", "rec-2", … in save order. */
@@ -429,7 +431,7 @@ class DictationPipelineTest {
         val entry = recording.recorded.single()
         assertEquals("on-device error: IllegalStateException", entry.failure)
         assertEquals("rec-1", entry.recording)
-        assertEquals(listOf("service_local_failed(boom)" to 3500L), ui.finished)
+        assertEquals(listOf("service_local_failed" to 3500L), ui.finished)
     }
 
     // --- cleanup ---------------------------------------------------------------
@@ -618,6 +620,17 @@ class DictationPipelineTest {
         assertTrue(field.inserts.isEmpty())
         assertTrue(recording.recorded.isEmpty())
         assertEquals(0, local.decodes)
+    }
+
+    @Test fun `a dictation stopped while a password field has focus is neither transcribed, sent nor copied`() {
+        useCloud()
+        dictate(target = "password:com.example.bank")
+        assertTrue("nothing uploaded", stt.calls.isEmpty())
+        assertEquals(0, local.decodes)
+        assertTrue("nothing inserted or copied", field.inserts.isEmpty())
+        assertTrue(recording.saved.isEmpty())
+        assertTrue(recording.recorded.isEmpty())
+        assertEquals(listOf("service_password_field" to 4000L), ui.finished)
     }
 
     @Test fun `a silent recording is neither decoded nor sent to any provider`() {

@@ -45,6 +45,11 @@
     <string name="home_setup_engine_title">Transkription wählen</string>
     <string name="home_setup_engine_cloud">Füge einen API-Schlüssel für einen Cloud-Anbieter hinzu.</string>
     <string name="home_setup_engine_recommended">Empfohlen für die Sprache deines Telefons: %1$s, %2$d MB. Läuft auf dem Telefon, also privat und auch offline.</string>
+    <string name="home_setup_cloud_button">Cloud-Dienst nutzen</string>
+    <string name="cloud_pick_title">Mit einem Cloud-Dienst transkribieren</string>
+    <string name="cloud_pick_body">Jede Aufnahme wird an den gewählten Dienst gesendet, der sie über dein Konto abrechnet. Du brauchst einen API-Schlüssel dieses Dienstes: Erstelle ihn in dessen API-Einstellungen und füge ihn im nächsten Schritt ein. Der Schlüssel wird sofort geprüft.</string>
+    <string name="cloud_pick_custom">Eigener Server oder andere Option</string>
+    <string name="cloud_pick_next">Weiter</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
     <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
     <string name="model_quality_parakeet_small">Englisch · schnell und genau</string>
@@ -52,7 +57,6 @@
     <string name="model_quality_whisper">99 Sprachen, automatisch erkannt · langsamer</string>
     <string name="model_quality_whisper_en">Englisch · langsamer</string>
     <string name="model_quality_moonshine">Englisch · am schnellsten, weniger genau</string>
-    <string name="home_setup_set_up">Einrichten</string>
     <string name="home_restricted_title">Nicht aus einem Store installiert?</string>
     <string name="home_restricted_body">Android blockiert Bedienungshilfen für Apps, die aus einem Browser oder Dateimanager installiert wurden, bis du es erlaubst:\n1. Versuche einmal, Verbatide einzuschalten (du siehst „Eingeschränkte Einstellung“).\n2. Öffne die App-Infos, tippe oben auf ⋮, wähle „Eingeschränkte Einstellungen zulassen“ und bestätige.\n3. Komm zurück und schalte Verbatide ein.</string>
     <string name="home_try_title">Probiere es hier</string>
@@ -827,12 +831,13 @@
     <string name="service_nothing_recorded">Es wurde nichts aufgenommen</string>
     <string name="service_local_missing">Das Modell auf dem Gerät ist nicht bereit. Lade eines in Verbatide › Transkription herunter. Es wurde nichts gesendet.</string>
     <string name="service_local_unloaded">Das Modell auf dem Gerät wurde entladen. Versuche es erneut.</string>
-    <string name="service_local_failed">Transkription auf dem Gerät fehlgeschlagen: %1$s</string>
+    <string name="service_local_failed">Transkription auf dem Gerät fehlgeschlagen. Den Grund findest du unter Diagnose.</string>
     <string name="service_no_key_multi">Kein Transkriptions-Anbieter hat einen Schlüssel. Füge in Verbatide › Transkription einen hinzu.</string>
     <string name="service_no_key_single">Füge in Verbatide › Transkription einen API-Schlüssel hinzu.</string>
     <string name="service_local_fallback">Gerät nicht bereit. Nutze %1$s…</string>
     <string name="service_local_fallback_note">Gerät nicht bereit: %1$s verwendet</string>
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
+    <string name="service_password_field">Ein Passwortfeld ist ausgewählt. Verbatide diktiert keine Passwörter, daher wurde nichts transkribiert, gesendet oder kopiert.</string>
     <string name="service_nothing_heard">Nichts gehört, also wurde nichts gesendet. Ist das Mikrofon stummgeschaltet oder verdeckt?</string>
     <string name="service_no_speech">Keine Sprache erkannt</string>
     <string name="redo_too_long" tools:ignore="PluralsCandidate">Zu lang für die Bereinigung (über %1$d Zeichen). Der Eintrag bleibt, wie er ist.</string>

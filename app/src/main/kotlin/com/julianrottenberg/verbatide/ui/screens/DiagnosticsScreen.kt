@@ -118,7 +118,7 @@ fun DiagnosticsScreen(
                         SettingsRow(
                             stringResource(R.string.diagnostics_check_now),
                             if (checking) stringResource(R.string.diagnostics_checking) else usageSummary,
-                            icon = AppIcons.DataUsage,
+                            icon = AppIcons.Refresh,
                             enabled = !checking,
                             trailing =
                                 if (checking) {

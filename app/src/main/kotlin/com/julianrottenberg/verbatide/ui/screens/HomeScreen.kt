@@ -5,14 +5,8 @@ import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,16 +15,23 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,10 +41,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -51,19 +57,25 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
+import com.julianrottenberg.verbatide.Provider
+import com.julianrottenberg.verbatide.ProviderConfig
+import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
-import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.SetupStatus
+import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
+import com.julianrottenberg.verbatide.ui.components.RadioRow
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.StatusPill
 import com.julianrottenberg.verbatide.ui.theme.VerbatideThemeExt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -83,11 +95,41 @@ fun HomeScreen(nav: AppNav) {
         value = withContext(Dispatchers.IO) { HistoryManager.latest(context.applicationContext) }
     }
 
-    ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {
+    // Guided cloud setup: pick a service, paste its key, the key is checked,
+    // and dictation switches to that service. The same key dialog and checks
+    // as Settings › Transcription.
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val cloud = rememberProviderSettingsState(ProviderConfig.Purpose.STT) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    var pickCloud by rememberSaveable { mutableStateOf(false) }
+    cloud.onKeyChecked = { p, check ->
+        // A rejected key or an empty account does not switch anything; the
+        // message says why and step 3 stays open.
+        scope.launch {
+            val switched = withContext(Dispatchers.IO) { ProviderConfig.useCloudAfterKeyCheck(AppPrefs.of(context.applicationContext), p, check) }
+            if (switched) resumes++
+        }
+    }
+    ProviderSettingsDialogs(cloud)
+    if (pickCloud) {
+        CloudPickerDialog(
+            onPick = { p ->
+                pickCloud = false
+                cloud.dialog = ProviderDialog.Key(p)
+            },
+            onOtherOptions = {
+                pickCloud = false
+                nav.open(Routes.TRANSCRIPTION)
+            },
+            onDismiss = { pickCloud = false },
+        )
+    }
+
+    ScreenScaffold(title = stringResource(R.string.app_name), onBack = null, snackbarHostState = snackbar) {
         val s = status
         if (s == null) return@ScreenScaffold
         item(key = "status") {
-            if (s.ready) ReadyCard(s, nav) else SetupCard(s, nav, onChanged = { resumes++ })
+            if (s.ready) ReadyCard(s, nav) else SetupCard(s, nav, onChanged = { resumes++ }, onCloud = { pickCloud = true })
         }
         if (s.ready) {
             item(key = "try") { TryItCard() }
@@ -188,6 +230,7 @@ private fun SetupCard(
     s: SetupStatus,
     nav: AppNav,
     onChanged: () -> Unit,
+    onCloud: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -268,14 +311,12 @@ private fun SetupCard(
                                 if (rec.sizeMb > 300) " " + stringResource(R.string.home_setup_engine_large) else ""
                         else -> stringResource(R.string.home_setup_engine_cloud)
                     },
-                action = if (offerModel) stringResource(R.string.transcription_download) else stringResource(R.string.home_setup_set_up),
-                secondary =
-                    if (offerModel) {
-                        { TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text(stringResource(R.string.home_setup_engine_other)) } }
-                    } else {
-                        null
-                    },
-            ) { nav.open(if (offerModel) Routes.transcriptionDownload(rec.archive) else Routes.TRANSCRIPTION) }
+                action = if (offerModel) stringResource(R.string.transcription_download) else stringResource(R.string.home_setup_cloud_button),
+                secondary = {
+                    if (offerModel) TextButton(onClick = onCloud) { Text(stringResource(R.string.home_setup_cloud_button)) }
+                    TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text(stringResource(R.string.home_setup_engine_other)) }
+                },
+            ) { if (offerModel) nav.open(Routes.transcriptionDownload(rec.archive)) else onCloud() }
         }
     }
 }
@@ -457,5 +498,45 @@ private fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() },
+    )
+}
+
+/**
+ * First step of the guided cloud setup: which service. The next step is the
+ * key dialog from provider settings, which saves and checks the key.
+ */
+@Composable
+private fun CloudPickerDialog(
+    onPick: (Provider) -> Unit,
+    onOtherOptions: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Custom needs an address and a model first, so it stays in settings.
+    val providers = remember { ProviderConfig.sttProviders.filter { it != Provider.CUSTOM } }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cloud_pick_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.cloud_pick_body), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                providers.forEach { p ->
+                    RadioRow(
+                        title = p.displayName,
+                        subtitle = ProviderConfig.defaultsFor(p).sttModel.takeIf { it.isNotBlank() },
+                        selected = picked == p.name,
+                        onSelect = { picked = p.name },
+                    )
+                }
+                TextButton(onClick = onOtherOptions) { Text(stringResource(R.string.cloud_pick_custom)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { picked?.let { onPick(Provider.valueOf(it)) } }, enabled = picked != null) {
+                Text(stringResource(R.string.cloud_pick_next))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

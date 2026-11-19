@@ -120,7 +120,7 @@ object RedoTranscribe {
                 onDone(
                     when (o) {
                         is ChainOutcome.Accepted -> Outcome(o.text, null, o.language ?: pinned, o.provider.name.lowercase(), model, o.ms)
-                        is ChainOutcome.Failed -> Outcome(null, o.error ?: "empty transcript", null, o.provider.name.lowercase(), model, o.ms)
+                        is ChainOutcome.Failed -> Outcome(null, FailureText.forUser(o.error, ctx.uiStrings()), null, o.provider.name.lowercase(), model, o.ms)
                     },
                 )
             }

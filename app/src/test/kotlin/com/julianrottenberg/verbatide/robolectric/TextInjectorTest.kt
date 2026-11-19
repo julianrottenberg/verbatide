@@ -291,13 +291,16 @@ class TextInjectorTest {
     }
 
     @Test
-    fun `captureTarget rejects a focused password node`() {
+    fun `captureTarget reports a focused password node as one, so the dictation is dropped`() {
         val root = node(className = "android.widget.FrameLayout")
         val field = field(text = "secret", password = true)
         shadowOf(root).addChild(field)
         makeLive(field, root = root)
 
-        assertNull(injector.captureTarget())
+        val captured = injector.captureTarget()
+        assertNotNull("a password field is not the same as no field", captured)
+        assertTrue(injector.isPassword(captured!!))
+        assertEquals(TextInjector.Outcome.REFUSED, injector.insert(captured, "hunter2", keepOnClipboard = false))
     }
 
     private fun target(node: AccessibilityNodeInfo): TextInjector.Target =

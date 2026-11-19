@@ -108,9 +108,14 @@ class ProviderSettingsState internal constructor(
     val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     internal val prefsTick: State<Int>,
+    // Checks a key right after it is saved (one tiny request); tests answer without the network.
+    private val keyChecker: (SharedPreferences, Provider, String) -> QuotaChecker.KeyCheck = QuotaChecker::checkKey,
 ) {
     /** Called with a short plain-language message; the screen shows it in a Snackbar. */
     var onMessage: (String) -> Unit = {}
+
+    /** Called once a newly saved key has been checked (also after the plaintext-consent retry). */
+    var onKeyChecked: ((Provider, QuotaChecker.KeyCheck) -> Unit)? = null
 
     var dialog by mutableStateOf<ProviderDialog?>(null)
     var keys by mutableStateOf<Map<Provider, KeyInfo>>(emptyMap())
@@ -205,7 +210,7 @@ class ProviderSettingsState internal constructor(
             // Check the key right away, so a typo shows up now and not as a
             // failed dictation later.
             onMessage(appContext.getString(R.string.providers_msg_checking, p.displayName))
-            val check = withContext(Dispatchers.IO) { QuotaChecker.checkKey(prefs, p, value) }
+            val check = withContext(Dispatchers.IO) { keyChecker(prefs, p, value) }
             val msg =
                 when (check) {
                     QuotaChecker.KeyCheck.WORKS -> R.string.providers_msg_key_works
@@ -215,6 +220,7 @@ class ProviderSettingsState internal constructor(
                     QuotaChecker.KeyCheck.NOT_CHECKABLE -> R.string.providers_msg_saved
                 }
             onMessage(appContext.getString(msg, p.displayName))
+            onKeyChecked?.invoke(p, check)
         }
     }
 }

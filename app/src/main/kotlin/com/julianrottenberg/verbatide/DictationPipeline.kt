@@ -31,6 +31,9 @@ interface FieldWriter<F> {
     fun deleteLast(): Boolean
 
     fun packageOf(target: F): String
+
+    /** True when [target] is a password field: the dictation is dropped, not transcribed. */
+    fun isPassword(target: F): Boolean = false
 }
 
 /** The on-device recognizer. Blocking: worker threads only. Production: [EngineLocalStt]. */
@@ -233,6 +236,14 @@ class DictationPipeline<F>(
             // dictation must not leave the microphone open.
             val pcm = stopAudio()
             if (token != attemptToken) return@background
+            // Started from the tile or shortcut while a password field had
+            // focus: the audio is not transcribed or sent anywhere, and no
+            // text can end up on the clipboard.
+            if (target != null && field.isPassword(target)) {
+                log.diag("A password field had focus; nothing transcribed or sent")
+                finish(token, strings.get(R.string.service_password_field), 4000)
+                return@background
+            }
             pendingTarget = target
             if (pcm.size < SAMPLE_RATE / 5) { // under 0.1 s
                 finish(token, strings.get(R.string.service_nothing_recorded))
@@ -318,7 +329,8 @@ class DictationPipeline<F>(
             log.error("Local transcription failed", e)
             log.diag("On-device transcription failed: ${e.javaClass.simpleName}")
             recordLocalFailure(localModel, "on-device error: ${e.javaClass.simpleName}")
-            finish(token, strings.get(R.string.service_local_failed, e.message ?: e.javaClass.simpleName))
+            // The exception text is English and technical; it is in the log.
+            finish(token, strings.get(R.string.service_local_failed))
         }
     }
 

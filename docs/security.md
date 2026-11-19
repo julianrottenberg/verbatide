@@ -120,7 +120,7 @@ Why each event type is needed:
 
 **Deliberately absent:** `typeViewTextChanged` and `typeViewSelectionChanged`. The service does not follow what you type or where the caret moves. It only needs to know whether a non-password editable node has focus.
 
-The service uses `canRetrieveWindowContent` for two things: finding the focused editable node (`TextInjector.captureTarget`, `findFocusedInput`) and performing the insertion action on it. It does not copy window text into storage. Password nodes are rejected by `TextInjector.isTextInput` before they can become a target, and the bubble stays hidden.
+The service uses `canRetrieveWindowContent` for two things: finding the focused editable node (`TextInjector.captureTarget`, `findFocusedInput`) and performing the insertion action on it. It does not copy window text into storage. Password nodes are rejected by `TextInjector.isTextInput`, so the bubble stays hidden. A dictation started from the tile or shortcut while one has focus is captured as a password target, and the pipeline drops it at stop (`FieldWriter.isPassword`): the audio is not transcribed or sent, and nothing is copied.
 
 ## Insertion rules
 

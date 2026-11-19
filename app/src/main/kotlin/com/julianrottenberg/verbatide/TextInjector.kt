@@ -64,7 +64,11 @@ class TextInjector(
     private var lastPackage = ""
     private var lastAt = 0L
 
-    /** The focused, text-capable, non-password node in the active window, or null. */
+    /**
+     * The focused, text-capable node in the active window, or null. A focused
+     * password field is returned too, so the pipeline can tell it apart from
+     * "no field" and drop the dictation instead of copying it ([isPassword]).
+     */
     fun captureTarget(): Target? {
         // The active window first, then other active/focused windows: some
         // editors (WebView, Flutter, split screen) only appear in the windows
@@ -79,21 +83,33 @@ class TextInjector(
                         .mapNotNull { it.root }
                 }.getOrNull()?.let { addAll(it) }
             }
+        fun targetOf(
+            node: AccessibilityNodeInfo,
+            root: AccessibilityNodeInfo,
+        ) = Target(node, node.packageName?.toString() ?: root.packageName?.toString().orEmpty(), node.windowId)
         for (root in roots) {
+            val input = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+            if (input?.isPassword == true) return targetOf(input, root)
             val node =
                 try {
                     focusedInput(root, walk = true)
                 } catch (_: Exception) {
                     null
                 } ?: continue
-            if (node.isPassword) return null
-            val pkg = node.packageName?.toString() ?: root.packageName?.toString().orEmpty()
-            return Target(node, pkg, node.windowId)
+            return targetOf(node, root)
+        }
+        // No text field. A focused password field is still reported, as one,
+        // so the dictation is dropped rather than copied to the clipboard.
+        for (root in roots) {
+            val password = runCatching { findFocused(root) { it.isPassword } }.getOrNull() ?: continue
+            return targetOf(password, root)
         }
         return null
     }
 
     override fun packageOf(target: Target): String = target.packageName
+
+    override fun isPassword(target: Target): Boolean = runCatching { target.node.isPassword }.getOrDefault(true)
 
     /**
      * Inserts [text] into [target]. Never moves focus to another node. Must
@@ -362,6 +378,13 @@ class TextInjector(
         fun findFocusedInput(
             root: AccessibilityNodeInfo,
             maxNodes: Int = MAX_WALK_NODES,
+        ): AccessibilityNodeInfo? = findFocused(root, maxNodes, ::isTextInput)
+
+        /** Bounded pre-order walk for a focused node that [accept]s. */
+        fun findFocused(
+            root: AccessibilityNodeInfo,
+            maxNodes: Int = MAX_WALK_NODES,
+            accept: (AccessibilityNodeInfo) -> Boolean,
         ): AccessibilityNodeInfo? {
             val stack = ArrayDeque<AccessibilityNodeInfo>()
             stack.addLast(root)
@@ -369,7 +392,7 @@ class TextInjector(
             while (stack.isNotEmpty() && visited < maxNodes) {
                 val node = stack.removeLast()
                 visited++
-                if ((node.isFocused || node.isAccessibilityFocused) && isTextInput(node)) return node
+                if ((node.isFocused || node.isAccessibilityFocused) && accept(node)) return node
                 for (i in node.childCount - 1 downTo 0) {
                     runCatching { node.getChild(i) }.getOrNull()?.let { stack.addLast(it) }
                 }

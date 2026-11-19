@@ -71,7 +71,7 @@ object RedoCleanup {
                             )
 
                         is ChainOutcome.Failed ->
-                            Outcome(null, o.error ?: "empty response", o.provider.name.lowercase(), ProviderConfig.chatModelFor(prefs, o.provider))
+                            Outcome(null, FailureText.forUser(o.error, ctx.uiStrings()), o.provider.name.lowercase(), ProviderConfig.chatModelFor(prefs, o.provider))
                     },
                 )
             }

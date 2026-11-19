@@ -4,8 +4,16 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
+import com.julianrottenberg.verbatide.QuotaChecker
+import com.julianrottenberg.verbatide.ProviderConfig
+import com.julianrottenberg.verbatide.Provider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import com.julianrottenberg.verbatide.ui.screens.ProviderSettingsState
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -123,5 +131,47 @@ class UiFlowsTest {
         show { VerbatideApp() }
         idleIo()
         compose.onNodeWithText("Allowed").assertIsDisplayed()
+    }
+
+    // The key dialog itself (an AlertDialog holding a text field) never
+    // settles under Robolectric: layout re-measures it endlessly, a plain
+    // field as much as a password one. So the UI test stops at the key
+    // dialog, and the steps after it are tested on the state class and on
+    // ProviderConfig.useCloudAfterKeyCheck.
+    @Test fun `use a cloud service opens a picker of services without Custom`() {
+        shadowOf(ctx as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        show { VerbatideApp() }
+        idleIo()
+        compose.onNodeWithText("Use a cloud service").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Transcribe with a cloud service").assertIsDisplayed()
+        compose.onNodeWithText("Groq").assertExists()
+        compose.onNodeWithText("fal.ai").assertExists()
+        compose.onAllNodesWithText("Custom").assertCountEquals(0)
+        compose.onNodeWithText("Next").assertIsNotEnabled()
+        compose.onNodeWithText("Groq").performClick()
+        compose.onNodeWithText("Next").assertIsEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Transcribe with a cloud service").assertCountEquals(0)
+    }
+
+    @Test fun `a saved key is checked and the result reaches the guided setup`() {
+        SecurePrefs.allowPlaintext(ctx)
+        val results = mutableListOf<Pair<Provider, QuotaChecker.KeyCheck>>()
+        val state =
+            ProviderSettingsState(
+                ProviderConfig.Purpose.STT,
+                ctx,
+                prefs,
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                androidx.compose.runtime.mutableIntStateOf(0),
+            ) { _, _, key -> if (key.startsWith("gsk_")) QuotaChecker.KeyCheck.WORKS else QuotaChecker.KeyCheck.REJECTED }
+        state.onKeyChecked = { p, check -> results += p to check }
+        state.saveKey(Provider.GROQ, "gsk_test_key_1234567890")
+        idleIo()
+        idleIo()
+        assertEquals(listOf(Provider.GROQ to QuotaChecker.KeyCheck.WORKS), results)
+        assertEquals("gsk_test_key_1234567890", SecurePrefs.getSttApiKey(ctx, Provider.GROQ))
     }
 }
