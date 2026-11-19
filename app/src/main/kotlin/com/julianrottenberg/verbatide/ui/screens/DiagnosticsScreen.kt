@@ -56,6 +56,7 @@ import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SectionHeader
 import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
+import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberMainPrefs
 import com.julianrottenberg.verbatide.ui.rememberPrefsTick
@@ -87,11 +88,24 @@ fun DiagnosticsScreen(
     BenchmarkDialogs(vm, bench)
     if (showLog) DiagnosticLogDialog(onClose = { showLog = false })
 
+    var dailyCheck by com.julianrottenberg.verbatide.ui.rememberBooleanPref(QuotaChecker.KEY_DAILY_CHECK, true)
+
     ScreenScaffold(title = "Diagnostics", onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(
             title = "Providers",
+            footer =
+                "The daily check sends one tiny request (the word \"ok\") to each provider you use, to notice an empty " +
+                    "account or a revoked key before a dictation fails. It never runs in on-device mode with cleanup off.",
             rows =
                 listOf(
+                    {
+                        SwitchRow(
+                            "Check usage daily",
+                            if (dailyCheck) "On, only for providers in use" else "Off",
+                            AppIcons.Timer,
+                            checked = dailyCheck,
+                        ) { dailyCheck = it }
+                    },
                     {
                         SettingsRow(
                             "Check usage now",

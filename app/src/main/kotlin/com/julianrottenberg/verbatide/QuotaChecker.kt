@@ -97,8 +97,26 @@ object QuotaChecker {
      */
     fun maybeCheckDaily(ctx: Context) {
         val app = ctx.applicationContext
-        if (!needsDailyCheck(SecurePrefs.plainPrefs(app))) return
+        val prefs = SecurePrefs.plainPrefs(app)
+        if (!dailyCheckWanted(prefs)) return
+        if (!needsDailyCheck(prefs)) return
         runInBackground(app, null)
+    }
+
+    /** User setting (Diagnostics), on by default. */
+    const val KEY_DAILY_CHECK = "usage_check_daily"
+
+    /**
+     * The daily check only runs when it is switched on and the cloud is
+     * actually in use: cloud transcription, cleanup, or the on-device cloud
+     * fallback. An on-device user with cleanup off makes no background
+     * requests at all, even with keys saved.
+     */
+    internal fun dailyCheckWanted(prefs: SharedPreferences): Boolean {
+        if (!prefs.getBoolean(KEY_DAILY_CHECK, true)) return false
+        val cloudStt = !prefs.getBoolean("use_local", true) || prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
+        val cleanup = prefs.getBoolean("use_post_processing", false)
+        return cloudStt || cleanup
     }
 
     /** The "check now" button: same probe, ignoring the daily guard. */
@@ -194,9 +212,14 @@ object QuotaChecker {
         return summary
     }
 
-    private fun providersToCheck(prefs: SharedPreferences): List<Provider> =
-        (ProviderConfig.chain(prefs, ProviderConfig.Purpose.STT) + ProviderConfig.chain(prefs, ProviderConfig.Purpose.CHAT))
-            .distinct()
+    /** Only the chains in use: no request to a transcription provider while on-device, none for cleanup while it is off. */
+    private fun providersToCheck(prefs: SharedPreferences): List<Provider> {
+        val cloudStt = !prefs.getBoolean("use_local", true) || prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
+        val cleanup = prefs.getBoolean("use_post_processing", false)
+        val stt = if (cloudStt) ProviderConfig.chain(prefs, ProviderConfig.Purpose.STT) else emptyList()
+        val chat = if (cleanup) ProviderConfig.chain(prefs, ProviderConfig.Purpose.CHAT) else emptyList()
+        return (stt + chat).distinct()
+    }
     /** Chat endpoint + model for a provider, honouring the active overrides. */
     private fun endpointFor(
         prefs: SharedPreferences,

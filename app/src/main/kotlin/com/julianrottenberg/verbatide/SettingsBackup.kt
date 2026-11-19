@@ -73,6 +73,7 @@ object SettingsBackup {
             WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK,
             WhisperAccessibilityService.KEY_KEEP_CLIPBOARD,
             WhisperAccessibilityService.KEY_HAPTICS,
+            QuotaChecker.KEY_DAILY_CHECK,
         )
 
     private val INT_KEYS =

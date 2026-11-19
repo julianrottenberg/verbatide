@@ -28,7 +28,10 @@ class DictationTileService : TileService() {
         super.onClick()
         val service = WhisperAccessibilityService.instance
         if (service != null) {
-            service.toggleFromShortcut(fromQuickSettings = true)
+            // The tile is reachable from the lock screen; dictating there
+            // could type into whatever the lock screen shows. Ask to unlock
+            // first.
+            if (isLocked) unlockAndRun { service.toggleFromShortcut(fromQuickSettings = true) } else service.toggleFromShortcut(fromQuickSettings = true)
             return
         }
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

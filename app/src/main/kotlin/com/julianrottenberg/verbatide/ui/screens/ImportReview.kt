@@ -257,6 +257,7 @@ private val LABELS =
         "local_cloud_fallback" to "Use the cloud if the on-device model isn't ready",
         "keep_clipboard_copy" to "Keep a copy on the clipboard",
         "bubble_haptics" to "Vibrate on start and stop",
+        "usage_check_daily" to "Check usage daily",
         "dictionary" to "Dictionary",
         "dictionary_enabled" to "Dictionary on",
         "voice_commands_enabled" to "Voice commands",
