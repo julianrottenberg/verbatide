@@ -70,7 +70,7 @@ fun TranscriptionScreen(
 
     var useLocal by rememberBooleanPref(AppPrefs.KEY_USE_LOCAL, true)
     var modelName by rememberStringPref(AppPrefs.KEY_MODEL_NAME, "")
-    var cloudFallback by rememberBooleanPref(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
+    var cloudFallback by rememberBooleanPref(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)
     var language by rememberStringPref(AppPrefs.KEY_STT_LANGUAGE, "auto")
 
     val installed by vm.installed.collectAsStateWithLifecycle()

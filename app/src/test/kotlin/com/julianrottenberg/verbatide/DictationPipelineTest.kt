@@ -214,7 +214,20 @@ class DictationPipelineTest {
     private val pipeline =
         DictationPipeline(prefs, processor, local, stt, chat, health, field, recording, lookups, ui, testStrings, threads, clock, log)
 
-    private val oneSecond = ByteArray(AudioCapture.BYTES_PER_SECOND)
+    // One second of a 440 Hz tone at about -12 dBFS: audible, so it passes
+    // the silence gate like speech would.
+    private val oneSecond = tone(seconds = 1)
+
+    private fun tone(seconds: Int): ByteArray {
+        val n = AudioCapture.SAMPLE_RATE * seconds
+        val out = ByteArray(n * 2)
+        for (i in 0 until n) {
+            val v = (8000 * kotlin.math.sin(2 * Math.PI * 440 * i / AudioCapture.SAMPLE_RATE)).toInt()
+            out[i * 2] = (v and 0xFF).toByte()
+            out[i * 2 + 1] = (v shr 8).toByte()
+        }
+        return out
+    }
     private val notes = "com.example.notes"
 
     private fun dictate(
@@ -303,7 +316,7 @@ class DictationPipelineTest {
 
     @Test fun `missing on-device model uses the cloud chain when the fallback is on`() {
         local.ready = false
-        setPref(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, true)
+        setPref(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, true)
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL))
         dictate()
         assertEquals(listOf(Provider.MISTRAL), stt.providers())
@@ -318,7 +331,7 @@ class DictationPipelineTest {
 
     @Test fun `the cloud fallback note survives cleanup`() {
         local.ready = false
-        setPref(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, true)
+        setPref(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, true)
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL))
         useCleanup()
         dictate()
@@ -542,7 +555,7 @@ class DictationPipelineTest {
         // Cancelled while the model was still loading: the cloud fallback
         // saves the audio before it notices, and the handle is left behind.
         local.ready = false
-        setPref(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, true)
+        setPref(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, true)
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL))
         local.onLoad = { pipeline.cancel() }
         dictate()
@@ -596,5 +609,16 @@ class DictationPipelineTest {
         assertTrue(field.inserts.isEmpty())
         assertTrue(recording.recorded.isEmpty())
         assertEquals(0, local.decodes)
+    }
+
+    @Test fun `a silent recording is neither decoded nor sent to any provider`() {
+        setPref(AppPrefs.KEY_USE_LOCAL, false)
+        ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL, Provider.GROQ))
+        dictate(pcm = ByteArray(AudioCapture.BYTES_PER_SECOND * 2))
+        assertTrue("nothing uploaded", stt.calls.isEmpty())
+        assertEquals(0, local.decodes)
+        assertTrue(field.inserts.isEmpty())
+        assertTrue(recording.saved.isEmpty())
+        assertEquals(listOf("service_nothing_heard" to 4000L), ui.finished)
     }
 }

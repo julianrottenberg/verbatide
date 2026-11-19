@@ -66,12 +66,18 @@ object LocalEngine {
         synchronized(loadLock) {
             val app = ctx.applicationContext
             val name = LocalTranscriber.resolveModel(app)
+            // Free the current model first: building the new one next to it
+            // held two models (up to ~1 GB of native memory) at once, which on
+            // a mid-range phone invites the low-memory killer.
+            synchronized(decodeLock) {
+                transcriber?.release()
+                transcriber = null
+                loadedModel = ""
+            }
             val created = if (name.isBlank()) null else LocalTranscriber.create(app, name)
             synchronized(decodeLock) {
-                val old = transcriber
                 transcriber = created
                 loadedModel = if (created != null) name else ""
-                old?.release()
             }
             Log.i(TAG, if (created != null) "Loaded $name" else "No on-device model loaded")
         }

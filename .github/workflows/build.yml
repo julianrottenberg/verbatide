@@ -120,15 +120,8 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew assembleDebug --stacktrace --no-daemon
 
-      - name: Run unit tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew testDebugUnitTest --stacktrace --no-daemon
-
-      - name: UI interaction tests (Robolectric) and coverage
-        # The Compose flows where a mistake costs data or privacy, the
+      - name: Unit, Robolectric and coverage tests
+        # All JVM tests, plus the Compose flows where a mistake costs data or privacy, the
         # accessibility checks on every screen, TextInjector against fake node
         # trees, and the keystore/dictionary storage rules, run together with
         # the JVM tests under JaCoCo. A 768 MB test heap fits the 2 GiB
@@ -138,7 +131,7 @@ jobs:
         # quietly erode; raise the floor as coverage grows.
         shell: bash
         env:
-          COVERAGE_FLOOR: "45"
+          COVERAGE_FLOOR: "50"
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
@@ -380,9 +373,10 @@ jobs:
       - name: Verify the signed APK and write its checksum
         # A broken signature or a debug-signed APK fails here instead of on a
         # user's phone. The SHA-256 is published next to the APK so a download
-        # can be checked with `sha256sum -c`. When the repository variable
-        # SIGNING_CERT_SHA256 is set, the signer must also match it, so a
-        # swapped keystore secret cannot ship silently.
+        # can be checked with `sha256sum -c`. The signer must be the release
+        # certificate pinned below (the same one README.md publishes), so a
+        # swapped keystore secret cannot ship silently. The repository variable
+        # SIGNING_CERT_SHA256 overrides the pin only for a planned key rotation.
         shell: bash
         env:
           EXPECTED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
@@ -403,9 +397,9 @@ jobs:
             exit 1
           fi
           CERT="$(printf '%s\n' "$OUT" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')"
-          WANT="$(printf '%s' "${EXPECTED_CERT_SHA256:-}" | tr -d ': ' | tr 'A-F' 'a-f')"
-          if [ -n "$WANT" ] && [ "$CERT" != "$WANT" ]; then
-            echo "::error::signing certificate $CERT does not match SIGNING_CERT_SHA256"
+          WANT="$(printf '%s' "${EXPECTED_CERT_SHA256:-40388b79a3c78a73fa746c12e62794f577cb87e33b2a17c6f0c4d136bd1bb416}" | tr -d ': ' | tr 'A-F' 'a-f')"
+          if [ "$CERT" != "$WANT" ]; then
+            echo "::error::signing certificate $CERT is not the pinned release certificate $WANT"
             exit 1
           fi
           sha256sum "$APK" > "$APK.sha256"

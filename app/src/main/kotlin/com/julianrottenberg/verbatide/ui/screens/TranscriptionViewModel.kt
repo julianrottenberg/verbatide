@@ -106,8 +106,15 @@ class TranscriptionViewModel(
                         _messages.trySend(str(R.string.transcription_model_ready, model.name))
                     }
                     is DownloadState.Error -> {
-                        val reason = SecurePrefs.redact(state.message)
-                        LogStore.add("model", "Download of ${model.name} failed: $reason")
+                        LogStore.add("model", "Download of ${model.name} failed: ${SecurePrefs.redact(state.message)}")
+                        val reason =
+                            when (state.reason) {
+                                DownloadState.Error.Reason.NO_SPACE -> str(R.string.download_error_space, state.neededMb, state.freeMb)
+                                DownloadState.Error.Reason.CANCELLED -> str(R.string.download_error_cancelled)
+                                DownloadState.Error.Reason.VERIFY -> str(R.string.download_error_verify)
+                                DownloadState.Error.Reason.NETWORK -> str(R.string.download_error_network)
+                                DownloadState.Error.Reason.OTHER -> str(R.string.download_error_other)
+                            } + if (state.resumable) " " + str(R.string.download_error_resume) else ""
                         _progress.update { it + (model.archive to ModelProgress.Failed(reason)) }
                         _messages.trySend(str(R.string.transcription_download_failed, model.name, reason))
                     }

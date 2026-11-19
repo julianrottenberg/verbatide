@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-DOCS=(docs/architecture.md docs/providers.md docs/security.md docs/build-and-ci.md README.md SECURITY.md PRIVACY.md)
+DOCS=(docs/architecture.md docs/providers.md docs/security.md docs/build-and-ci.md docs/maintaining.md README.md SECURITY.md PRIVACY.md)
 SOURCES=(app/src app/build.gradle.kts .github/workflows/build.yml gradle Makefile)
 # Named on purpose although absent: the events the service does NOT subscribe to.
 ALLOW=" typeViewTextChanged typeViewSelectionChanged "

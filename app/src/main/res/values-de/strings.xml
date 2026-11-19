@@ -283,6 +283,12 @@
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
     <string name="transcription_model_subtitle_download">%1$s · %2$d MB herunterladen</string>
     <string name="transcription_retry">Erneut versuchen</string>
+    <string name="download_error_space" tools:ignore="PluralsCandidate">Nicht genug Speicher: Es braucht etwa %1$d MB, frei sind %2$d MB.</string>
+    <string name="download_error_cancelled">Abgebrochen.</string>
+    <string name="download_error_verify">Der Download stimmte nicht mit der veröffentlichten Datei überein und wurde deshalb nicht installiert.</string>
+    <string name="download_error_network">Die Verbindung ist fehlgeschlagen.</string>
+    <string name="download_error_other">Beim Installieren ist etwas schiefgegangen.</string>
+    <string name="download_error_resume">Versuch es noch einmal, dann geht es dort weiter, wo es aufgehört hat.</string>
     <string name="transcription_cancel_download">Abbrechen</string>
     <string name="transcription_cancel_download_cd">Download von %1$s abbrechen</string>
     <string name="transcription_delete_cd">%1$s löschen</string>
@@ -376,6 +382,28 @@
     <string name="history_copied">Kopiert</string>
     <string name="history_badge_cleaned">Bereinigt</string>
     <string name="history_badge_audio">Audio</string>
+    <string name="failure_cleanup_failed">Bereinigung fehlgeschlagen: %1$s</string>
+    <string name="failure_local_error">Fehler auf dem Gerät: %1$s</string>
+    <string name="failure_guard_kept_words">Bereinigung änderte %1$d%% der Wörter, deshalb blieben deine Wörter</string>
+    <string name="failure_http">HTTP %1$d (%2$s)</string>
+    <string name="failure_http_rejected">Anfrage abgelehnt</string>
+    <string name="failure_http_key">Schlüssel abgelehnt</string>
+    <string name="failure_http_quota">kein Guthaben</string>
+    <string name="failure_http_not_found">Endpunkt oder Modell nicht gefunden</string>
+    <string name="failure_http_too_large">Audio zu groß</string>
+    <string name="failure_http_rate">Anfragelimit erreicht</string>
+    <string name="failure_http_provider">Fehler beim Anbieter</string>
+    <string name="failure_timeout">Zeitüberschreitung</string>
+    <string name="failure_empty">leeres Ergebnis</string>
+    <string name="failure_no_network">kein Netz</string>
+    <string name="failure_too_large_response">Antwort zu groß</string>
+    <string name="failure_unreadable">unlesbare Antwort</string>
+    <string name="failure_network">Netzwerkfehler</string>
+    <string name="failure_cancelled">abgebrochen</string>
+    <string name="failure_error">Fehler</string>
+    <string name="failure_too_long">zu lang für die Bereinigung</string>
+    <string name="failure_no_cleanup_key">Bereinigung hat keinen API-Schlüssel</string>
+    <string name="failure_model_unloaded">Modell auf dem Gerät wurde entladen</string>
     <string name="history_issue">Problem: %1$s</string>
     <string name="history_busy_cleanup">Bereinigung läuft erneut…</string>
     <string name="history_busy_transcribe">Aufbewahrte Aufnahme wird erneut transkribiert…</string>
@@ -744,7 +772,7 @@
     <!-- Dictation bubble -->
     <string name="bubble_cd_idle">Diktat starten</string>
     <string name="bubble_cd_recording">Stoppen und transkribieren</string>
-    <string name="bubble_cd_working">Transkription abbrechen</string>
+    <string name="bubble_cd_working">Wird transkribiert. Zweimal aktivieren, um abzubrechen</string>
     <string name="bubble_state_idle">Bereit</string>
     <string name="bubble_state_recording">Aufnahme läuft</string>
     <string name="bubble_state_working">Wird transkribiert</string>
@@ -773,6 +801,7 @@
     <string name="service_ticker_time_left">%1$s · noch %2$d s</string>
     <string name="service_ticker_recording">%1$s · tippen zum Senden, halten zum Verwerfen</string>
     <string name="service_recording_discarded">Aufnahme verworfen</string>
+    <string name="service_tap_again_to_cancel">Zum Abbrechen noch einmal tippen</string>
     <string name="service_cancelled">Abgebrochen</string>
     <string name="service_notice_transcribing">%1$s. Wird transkribiert…</string>
     <string name="service_transcribing">Wird transkribiert…</string>
@@ -785,6 +814,7 @@
     <string name="service_local_fallback">Gerät nicht bereit. Nutze %1$s…</string>
     <string name="service_local_fallback_note">Gerät nicht bereit: %1$s verwendet</string>
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
+    <string name="service_nothing_heard">Nichts gehört, also wurde nichts gesendet. Ist das Mikrofon stummgeschaltet oder verdeckt?</string>
     <string name="service_no_speech">Keine Sprache erkannt</string>
     <string name="redo_no_cleanup_provider">Kein Bereinigungsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Bereinigung hinzu.</string>
     <string name="redo_no_stt_provider">Kein Transkriptionsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Transkription hinzu.</string>

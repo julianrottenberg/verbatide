@@ -93,7 +93,9 @@ class BubbleOverlay(
             // vanished in exactly the case it is shown for (no field focused).
         }
 
-    @SuppressLint("ClickableViewAccessibility")
+    // Gravity.LEFT, not START, on purpose: x is measured from the physical
+    // left edge in every locale, so "moved left/right" stays true in RTL.
+    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
     fun attach() {
         val size = bubbleSize()
         val view =
@@ -202,7 +204,7 @@ class BubbleOverlay(
     fun hideMessage() = hideMessageRunnable.run()
 
     fun haptic(confirm: Boolean) {
-        if (!prefs.getBoolean(WhisperAccessibilityService.KEY_HAPTICS, true)) return
+        if (!prefs.getBoolean(AppPrefs.KEY_HAPTICS, true)) return
         bubble?.performHapticFeedback(if (confirm) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
     }
 

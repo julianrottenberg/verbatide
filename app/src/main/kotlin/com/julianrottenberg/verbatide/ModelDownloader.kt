@@ -105,7 +105,19 @@ sealed class DownloadState {
     data class Downloading(val progress: Float) : DownloadState()
     object Extracting : DownloadState()
     object Done : DownloadState()
-    data class Error(val message: String) : DownloadState()
+    /**
+     * [message] is for the log (English, technical); [reason] picks what the
+     * user is told, in their language. [resumable]: the partial file was kept.
+     */
+    data class Error(
+        val message: String,
+        val reason: Reason = Reason.OTHER,
+        val resumable: Boolean = false,
+        val neededMb: Long = 0,
+        val freeMb: Long = 0,
+    ) : DownloadState() {
+        enum class Reason { NO_SPACE, CANCELLED, NETWORK, VERIFY, OTHER }
+    }
 }
 
 object ModelDownloader {
@@ -247,11 +259,7 @@ object ModelDownloader {
             val needed = bytesNeeded(model) - (if (tmpFile.isFile) tmpFile.length() else 0L)
             // -1 means unknown (tests, or the system could not say): don't block.
             val free = freeBytes(cacheDir)
-            if (free in 0 until needed) {
-                throw IllegalStateException(
-                    "Not enough free space: needs about ${needed / (1024 * 1024)} MB, ${free / (1024 * 1024)} MB free",
-                )
-            }
+            if (free in 0 until needed) throw NotEnoughSpace(needed / (1024 * 1024), free / (1024 * 1024))
             val url = "$BASE_URL/${model.archive}.tar.bz2"
             try {
                 fetch(url, tmpFile) { progress -> emit(job, DownloadState.Downloading(progress)) }
@@ -264,7 +272,17 @@ object ModelDownloader {
             emit(job, DownloadState.Done)
         } catch (e: Exception) {
             val resumable = keepPartial && tmpFile.length() > 0
-            emit(job, DownloadState.Error((e.message ?: "Unknown error") + if (resumable) ". Try again to resume." else ""))
+            val message = e.message ?: e.javaClass.simpleName
+            val reason =
+                when {
+                    e is NotEnoughSpace -> DownloadState.Error.Reason.NO_SPACE
+                    job.cancelled || message == "Download cancelled" -> DownloadState.Error.Reason.CANCELLED
+                    "mismatch" in message || "incomplete" in message -> DownloadState.Error.Reason.VERIFY
+                    e is IOException -> DownloadState.Error.Reason.NETWORK
+                    else -> DownloadState.Error.Reason.OTHER
+                }
+            val space = e as? NotEnoughSpace
+            emit(job, DownloadState.Error(message, reason, resumable, space?.neededMb ?: 0, space?.freeMb ?: 0))
         } finally {
             if (!keepPartial) tmpFile.delete()
             synchronized(jobsLock) { jobs.remove(model.archive) }
@@ -443,3 +461,9 @@ object ModelDownloader {
         listeners.forEach { runCatching { it(state) } }
     }
 }
+
+/** The phone lacks room for the archive plus the extracted model. */
+internal class NotEnoughSpace(
+    val neededMb: Long,
+    val freeMb: Long,
+) : IllegalStateException("Not enough free space: needs about $neededMb MB, $freeMb MB free")

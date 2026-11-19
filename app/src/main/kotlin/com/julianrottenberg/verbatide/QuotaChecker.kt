@@ -149,7 +149,7 @@ object QuotaChecker {
      */
     internal fun dailyCheckWanted(prefs: SharedPreferences): Boolean {
         if (!prefs.getBoolean(KEY_DAILY_CHECK, DEF_DAILY_CHECK)) return false
-        val cloudStt = !prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true) || prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
+        val cloudStt = !prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true) || prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)
         val cleanup = prefs.getBoolean(AppPrefs.KEY_CLEANUP_ON, false)
         return cloudStt || cleanup
     }
@@ -249,7 +249,7 @@ object QuotaChecker {
 
     /** Only the chains in use: no request to a transcription provider while on-device, none for cleanup while it is off. */
     private fun providersToCheck(prefs: SharedPreferences): List<Provider> {
-        val cloudStt = !prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true) || prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
+        val cloudStt = !prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true) || prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)
         val cleanup = prefs.getBoolean(AppPrefs.KEY_CLEANUP_ON, false)
         val stt = if (cloudStt) ProviderConfig.chain(prefs, ProviderConfig.Purpose.STT) else emptyList()
         val chat = if (cleanup) ProviderConfig.chain(prefs, ProviderConfig.Purpose.CHAT) else emptyList()

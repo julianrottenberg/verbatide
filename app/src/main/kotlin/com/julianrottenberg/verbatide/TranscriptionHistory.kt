@@ -8,14 +8,13 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Append-only JSON transcript history.
+ * One dictation in the history (JSON Lines, see [HistoryManager]).
  *
  * Defaults: enabled, 50 MB cap OR 90 days, whichever fires first; oldest
- * entries are dropped. User can set max MB (0=unlimited) and max days
- * (0=keep forever) independently, plus clear-all.
- *
- * Stored at filesDir/transcription_history.json — shared prefs stay light.
- * TODO: migrate to Room if you need query/indexing.
+ * entries are dropped. The user can set max MB (0 = unlimited) and max days
+ * (0 = keep forever) independently, plus clear-all. Stored at
+ * filesDir/transcription_history.json; search runs over the loaded entries,
+ * which is enough at these caps, so there is no database.
  */
 data class HistoryEntry(
     val ts: Long,

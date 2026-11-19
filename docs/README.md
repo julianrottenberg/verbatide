@@ -14,7 +14,7 @@ Elsewhere:
 
 - [../PRIVACY.md](../PRIVACY.md): privacy policy (also as [privacy.html](privacy.html))
 - [../SECURITY.md](../SECURITY.md): supported versions and vulnerability reporting
-- [../HANDOFF.md](../HANDOFF.md): state of the work, for whoever picks it up next
+- [maintaining.md](maintaining.md): where things live, building and releasing, and the invariants not to break
 - [index.html](index.html): the project landing page
 
 All pages are static. `index.html` and `privacy.html` use `style.css` and `main.js`, load no third-party resources, and work without JavaScript (the demo simply does not run).

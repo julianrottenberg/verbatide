@@ -27,10 +27,8 @@ class WhisperAccessibilityService : AccessibilityService() {
             private set
         private const val TAG = "Verbatide"
 
-        // Settings keys owned by the service.
-        const val KEY_LOCAL_CLOUD_FALLBACK = "local_cloud_fallback"
-        const val KEY_KEEP_CLIPBOARD = "keep_clipboard_copy"
-        const val KEY_HAPTICS = "bubble_haptics"
+        /** How long the "Tap again to cancel" prompt waits for the second tap. */
+        private const val CANCEL_CONFIRM_MS = 2500L
 
         /** Longest recording: what fits the 25 MB upload cap (~13.6 minutes). */
         const val MAX_PCM_BYTES = TranscriberClient.MAX_WAV_BYTES - 44
@@ -245,11 +243,26 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     // --- State machine ---
 
+    // Until when a second tap cancels the running transcription.
+    private var cancelArmedUntil = 0L
+
     private fun onTap() {
         when (state) {
             State.IDLE -> startRecording()
             State.RECORDING -> stopAndTranscribe()
-            State.TRANSCRIBING -> cancelTranscription()
+            State.TRANSCRIBING -> {
+                // The bubble floats over other apps, so a stray tap is easy;
+                // cancelling throws the dictation away. The first tap only
+                // asks, a second one within the window cancels.
+                val now = SystemClock.elapsedRealtime()
+                if (now < cancelArmedUntil) {
+                    cancelArmedUntil = 0L
+                    cancelTranscription()
+                } else {
+                    cancelArmedUntil = now + CANCEL_CONFIRM_MS
+                    showFeedback(getString(R.string.service_tap_again_to_cancel), CANCEL_CONFIRM_MS, announce = true)
+                }
+            }
         }
     }
 

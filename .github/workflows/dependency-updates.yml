@@ -30,6 +30,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: The vendored AAR still matches its upstream release
+        shell: bash
+        run: ./scripts/verify-vendored-aar.sh
+
       - name: Find newer stable releases
         shell: bash
         run: |

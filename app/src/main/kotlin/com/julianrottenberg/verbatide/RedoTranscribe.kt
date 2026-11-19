@@ -61,7 +61,7 @@ object RedoTranscribe {
         val prefs = AppPrefs.of(ctx)
         val started = System.currentTimeMillis()
         if (!LocalEngine.ensureLoaded(ctx)) {
-            if (prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)) {
+            if (prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)) {
                 runCloud(ctx, wav, handle, onDone)
             } else {
                 onDone(Outcome(null, ctx.getString(R.string.service_local_missing)))

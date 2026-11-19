@@ -230,6 +230,52 @@ class TextInjectorTest {
         assertEquals("Dear Ann, see you thanks", field.text.toString())
     }
 
+    /** A formatted field where "hello" was pasted at the end, as the editor would show it afterwards. */
+    private fun formattedFieldAfterPaste(withCut: Boolean): Pair<AccessibilityNodeInfo, MutableList<PerformedAction>> {
+        val root = node(className = "android.widget.FrameLayout")
+        val base = SpannableString("Dear Ann")
+        base.setSpan(URLSpan("https://example.com"), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val field = field(text = base, selectionStart = base.length, selectionEnd = base.length)
+        if (withCut) field.addAction(AccessibilityNodeInfo.ACTION_CUT)
+        shadowOf(root).addChild(field)
+        val actions = recordActions(field)
+        makeLive(field, root = root)
+        assertEquals(TextInjector.Outcome.PASTED, injector.insert(target(field), " hello", keepOnClipboard = false))
+        // The editor's view after the paste: same link span, the text appended,
+        // the caret right after it.
+        mutateSnapshot(field) {
+            val after = SpannableString("Dear Ann hello")
+            after.setSpan(URLSpan("https://example.com"), 0, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            field.text = after
+            field.setTextSelection(after.length, after.length)
+        }
+        actions.clear()
+        return field to actions
+    }
+
+    @Test
+    fun `deleteLast in a formatted field selects and cuts the dictation, never rewriting the field`() {
+        val (_, actions) = formattedFieldAfterPaste(withCut = true)
+
+        assertTrue(injector.deleteLast())
+
+        assertTrue("no full-field rewrite", actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        val select = actions.first { it.id == AccessibilityNodeInfo.ACTION_SET_SELECTION }.args!!
+        assertEquals(8, select.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT))
+        assertEquals(14, select.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT))
+        assertTrue(actions.any { it.id == AccessibilityNodeInfo.ACTION_CUT })
+    }
+
+    @Test
+    fun `deleteLast in a formatted field without cut does nothing rather than rewrite it`() {
+        val (field, actions) = formattedFieldAfterPaste(withCut = false)
+
+        assertFalse(injector.deleteLast())
+
+        assertTrue(actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        assertEquals("Dear Ann hello", field.text.toString())
+    }
+
     @Test
     fun `captureTarget returns the focused editable node in the active window`() {
         val root = node(className = "android.widget.FrameLayout")

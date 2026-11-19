@@ -191,6 +191,37 @@ class AudioCapture(
         const val SAMPLE_RATE = 16_000
         const val BYTES_PER_SECOND = SAMPLE_RATE * 2
 
+        /**
+         * Below this, in the loudest 100 ms of a recording, nothing was said:
+         * a quiet room on a phone mic sits around -50 dBFS and speech, even
+         * quiet speech near the phone, well above -40.
+         */
+        const val SILENCE_DBFS = -48.0
+
+        /** Level of the loudest 100 ms window of 16-bit little-endian PCM, in dBFS (-120 for digital silence). */
+        fun loudestWindowDb(pcm: ByteArray): Double {
+            val window = SAMPLE_RATE / 10
+            val samples = pcm.size / 2
+            if (samples == 0) return -120.0
+            var best = 0.0
+            var start = 0
+            while (start < samples) {
+                val end = minOf(start + window, samples)
+                var sum = 0.0
+                for (i in start until end) {
+                    val s = ((pcm[i * 2 + 1].toInt() shl 8) or (pcm[i * 2].toInt() and 0xFF)).toShort().toDouble()
+                    sum += s * s
+                }
+                best = maxOf(best, sum / (end - start))
+                start = end
+            }
+            val rms = sqrt(best) / 32768.0
+            return if (rms <= 0.0) -120.0 else 20 * kotlin.math.log10(rms)
+        }
+
+        /** False for a recording with no sound in it (muted or covered mic, an accidental tap). */
+        fun hasSound(pcm: ByteArray): Boolean = loudestWindowDb(pcm) >= SILENCE_DBFS
+
         /** RMS of a 16-bit little-endian buffer mapped to 0..1 on a rough dB curve. */
         internal fun level(
             buf: ByteArray,

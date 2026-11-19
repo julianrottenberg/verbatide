@@ -1,5 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
+import com.julianrottenberg.verbatide.AppPrefs
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -104,7 +105,7 @@ fun PrivacyScreen(nav: AppNav) {
     var maxMb by rememberIntPref(HistoryManager.KEY_HISTORY_MAX_MB, HistoryManager.DEF_MAX_MB)
     var keepAudio by rememberBooleanPref(RecordingStore.KEY_KEEP_AUDIO, RecordingStore.DEF_KEEP_AUDIO)
     var audioCap by rememberIntPref(RecordingStore.KEY_KEEP_MAX, RecordingStore.DEF_KEEP_MAX)
-    var keepClip by rememberBooleanPref(WhisperAccessibilityService.KEY_KEEP_CLIPBOARD, false)
+    var keepClip by rememberBooleanPref(AppPrefs.KEY_KEEP_CLIPBOARD, false)
     var dialog by remember { mutableStateOf<PrivacyDialog?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var pendingPassword by remember { mutableStateOf<CharArray?>(null) }

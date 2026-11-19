@@ -70,9 +70,9 @@ object SettingsBackup {
             CleanupLevel.KEY_GUARD,
             // Privacy-relevant: an import that turns these on shows up in the
             // review like every other change.
-            WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK,
-            WhisperAccessibilityService.KEY_KEEP_CLIPBOARD,
-            WhisperAccessibilityService.KEY_HAPTICS,
+            AppPrefs.KEY_LOCAL_CLOUD_FALLBACK,
+            AppPrefs.KEY_KEEP_CLIPBOARD,
+            AppPrefs.KEY_HAPTICS,
             QuotaChecker.KEY_DAILY_CHECK,
             BubbleView.KEY_LARGE,
         )

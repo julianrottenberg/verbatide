@@ -1,6 +1,6 @@
-# Verbatide handoff
+# Maintaining Verbatide
 
-State of the project for whoever picks it up next. Read this with [README.md](README.md), [docs/architecture.md](docs/architecture.md) and [docs/security.md](docs/security.md).
+What a maintainer needs to know: where things live, how to build and release, and the invariants not to break. Read this with [README.md](../README.md), [architecture.md](architecture.md) and [security.md](security.md).
 
 Last updated against `versionName 0.11.0` (`versionCode 41`), package `com.julianrottenberg.verbatide`.
 
@@ -27,9 +27,9 @@ Release builds need the CI key and R8; `assembleRelease` without the key produce
 
 ## What the app is now
 
-A single `ComponentActivity` (`MainActivity`) hosting `VerbatideApp()`, plus one `AccessibilityService` (`WhisperAccessibilityService`) that does the actual work while another app is in front. The service owns lifecycle, recording, the bubble (`BubbleOverlay`, `BubbleView`), focus tracking (`FocusTracker`) and the Quick Settings tile. Everything after the recorder stops (transcription, cleanup, insertion, history) is `DictationPipeline`, a plain Kotlin class whose Android dependencies come in through small interfaces implemented in `DictationSeams.kt`; `DictationPipelineTest` drives it on the JVM. See [docs/architecture.md](docs/architecture.md). Every screen is Compose; no View-based activities remain.
+A single `ComponentActivity` (`MainActivity`) hosting `VerbatideApp()`, plus one `AccessibilityService` (`WhisperAccessibilityService`) that does the actual work while another app is in front. The service owns lifecycle, recording, the bubble (`BubbleOverlay`, `BubbleView`), focus tracking (`FocusTracker`) and the Quick Settings tile. Everything after the recorder stops (transcription, cleanup, insertion, history) is `DictationPipeline`, a plain Kotlin class whose Android dependencies come in through small interfaces implemented in `DictationSeams.kt`; `DictationPipelineTest` drives it on the JVM. See [docs/architecture.md](architecture.md). Every screen is Compose; no View-based activities remain.
 
-Detailed map: [docs/architecture.md](docs/architecture.md).
+Detailed map: [docs/architecture.md](architecture.md).
 
 ## Current state, honestly
 
@@ -77,7 +77,7 @@ All screens are Compose, and settings import is reviewed before it is applied.
 
 ## Common changes
 
-- **Provider:** `ProviderConfig.kt` (enum, defaults, `fromString`, URL/model resolvers), then the client if it is not OpenAI-compatible, then [docs/providers.md](docs/providers.md).
+- **Provider:** `ProviderConfig.kt` (enum, defaults, `fromString`, URL/model resolvers), then the client if it is not OpenAI-compatible, then [docs/providers.md](providers.md).
 - **Cleanup behaviour:** `CleanupLevel.kt` prompts and `maxChange`, `CleanupGuard.kt`, `PostProcessor.kt` (`withTone`, `withLanguageGuard`, `withKeepTerms`, `applyReasoning`).
 - **Failover:** `FallbackPolicy.kt` holds the accept / try-next / fail rules for both transcription and cleanup; `ProviderHealth.classify` decides which errors park a provider.
 - **Insertion:** `TextInjector.kt` only. Read the class comment first; each rule fixes a real failure.

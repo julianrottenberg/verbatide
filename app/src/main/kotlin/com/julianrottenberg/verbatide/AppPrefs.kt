@@ -30,5 +30,14 @@ object AppPrefs {
     /** [PostProcessor.Reasoning] key. */
     const val KEY_REASONING = "reasoning_effort"
 
+    /** On-device mode may use the cloud chain while no model is loaded. Off by default. */
+    const val KEY_LOCAL_CLOUD_FALLBACK = "local_cloud_fallback"
+
+    /** Keep each pasted dictation on the clipboard instead of clearing it. */
+    const val KEY_KEEP_CLIPBOARD = "keep_clipboard_copy"
+
+    /** Vibrate when recording starts and stops. */
+    const val KEY_HAPTICS = "bubble_haptics"
+
     fun of(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 }

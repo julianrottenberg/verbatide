@@ -321,7 +321,7 @@ private fun HistoryRow(
             }
             if (entry.failure.isNotBlank()) {
                 Text(
-                    text = stringResource(R.string.history_issue, entry.failure),
+                    text = stringResource(R.string.history_issue, failureText(entry.failure)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     maxLines = 2,
@@ -460,7 +460,7 @@ private fun HistoryDetail(
                 stringResource(R.string.history_label_cleanup_time),
                 if (entry.cleanupMs > 0) stringResource(R.string.history_ms, entry.cleanupMs) else "—",
             )
-            DetailLine(stringResource(R.string.history_label_failure), entry.failure.ifBlank { "—" })
+            DetailLine(stringResource(R.string.history_label_failure), failureText(entry.failure).ifBlank { "—" })
             DetailLine(
                 stringResource(R.string.history_label_stored_audio),
                 if (entry.recording.isNotBlank()) stringResource(R.string.history_audio_yes, entry.durMs / 1000) else stringResource(R.string.history_audio_no),
@@ -607,3 +607,14 @@ private fun shareTranscription(
 }
 
 private const val NO_ENTRY = -1L
+
+/** A stored failure note in the UI language (see [com.julianrottenberg.verbatide.FailureText]). */
+@Composable
+private fun failureText(note: String): String {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    return androidx.compose.runtime.remember(note, resources) {
+        com.julianrottenberg.verbatide.FailureText.describe(note) { id, args ->
+            if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+        }
+    }
+}

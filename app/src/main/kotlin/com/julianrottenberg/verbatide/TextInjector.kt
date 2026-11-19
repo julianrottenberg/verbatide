@@ -161,7 +161,7 @@ class TextInjector(
         val current = node.text
         // Spans that survive into the accessibility node (links, clickable
         // mentions) mean the field has formatting a full rewrite would lose.
-        val formatted = current is android.text.Spanned && current.getSpans(0, current.length, Any::class.java).isNotEmpty()
+        val formatted = hasFormatting(node)
         val empty = node.isShowingHintText || current.isNullOrEmpty()
         val caretKnown = node.textSelectionStart >= 0
         // Walking up the tree costs a few binder calls, so only for non-empty fields.
@@ -184,6 +184,19 @@ class TextInjector(
         return false
     }
 
+    /** Spans the accessibility layer exposes (links, mentions): a full rewrite would drop them. */
+    private fun hasFormatting(node: AccessibilityNodeInfo): Boolean {
+        val current = node.text
+        return current is android.text.Spanned && current.getSpans(0, current.length, Any::class.java).isNotEmpty()
+    }
+
+    /**
+     * Whether ACTION_SET_TEXT, which replaces the whole field, keeps everything
+     * in it: a native field without exposed formatting. Insertion, the paste
+     * fallbacks and "delete that" all ask this before rewriting.
+     */
+    private fun rewriteIsSafe(node: AccessibilityNodeInfo): Boolean = !hasFormatting(node) && !isInWebContent(node)
+
     private fun tryPaste(
         node: AccessibilityNodeInfo,
         text: String,
@@ -192,14 +205,15 @@ class TextInjector(
         val custom = customPasteAction(node)
         val canPaste = custom != null || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_PASTE }
         if (!canPaste) {
-            // Some editors only expose SET_TEXT; insert at the caret then.
-            return setTextAtCaret(node, text)
+            // Some editors only expose SET_TEXT; insert at the caret then, but
+            // never by rewriting a formatted or web field.
+            return rewriteIsSafe(node) && setTextAtCaret(node, text)
         }
         copy(text)
         val ok =
             (custom != null && node.performAction(custom.id)) ||
                 node.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
-                setTextAtCaret(node, text)
+                (rewriteIsSafe(node) && setTextAtCaret(node, text))
         if (ok && !keepOnClipboard) {
             // Clear shortly after so the transcript does not linger in the
             // clipboard. The delay covers editors that read the clipboard
@@ -252,12 +266,21 @@ class TextInjector(
         // caret; otherwise a different, user-typed copy could be removed.
         val range = InsertionRules.deletionRange(current, needle, node.textSelectionEnd) ?: return false
         val idx = range.first
-        val updated = current.removeRange(range)
-        val args =
-            Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+        val removed =
+            if (rewriteIsSafe(node)) {
+                val updated = current.removeRange(range)
+                val args =
+                    Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+                    }
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } else {
+                // A formatted or web field: rewriting it would strip links and
+                // mentions everywhere else in it. Select exactly the inserted
+                // text and cut it instead; without those actions, nothing.
+                cutRange(node, range)
             }
-        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+        if (!removed) return false
         val sel =
             Bundle().apply {
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, idx)
@@ -267,6 +290,26 @@ class TextInjector(
         lastText = ""
         lastPackage = ""
         lastAt = 0L
+        return true
+    }
+
+    /** Selects [range] and cuts it; the cut text is cleared from the clipboard right after. */
+    private fun cutRange(
+        node: AccessibilityNodeInfo,
+        range: IntRange,
+    ): Boolean {
+        val actions = node.actionList.map { it.id }
+        if (AccessibilityNodeInfo.ACTION_SET_SELECTION !in actions || AccessibilityNodeInfo.ACTION_CUT !in actions) return false
+        val select =
+            Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, range.first)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, range.last + 1)
+            }
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, select)) return false
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_CUT)) return false
+        // The editor put the deleted dictation on the clipboard; it is not
+        // something the user asked to copy.
+        handler.postDelayed({ runCatching { clipboard.clearPrimaryClip() } }, CLEAR_DELAY_MS)
         return true
     }
 

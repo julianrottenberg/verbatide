@@ -68,12 +68,13 @@ These are implemented and checkable in the source.
 - The Gradle distribution is pinned by `distributionSha256Sum`; the wrapper JAR is checked against Gradle's published SHA-256 in both jobs.
 - The Android command-line tools zip is checked against its SHA-256 before extraction.
 - The vendored `sherpa-onnx` AAR is checked with `sha256sum -c app/libs/SHA256SUMS` before every build.
-- Release builds are minified with R8 and signed only when CI supplies the keystore through secrets. A tag build refuses to publish an unsigned APK, checks the signature with `apksigner verify` before publishing, and attaches a `.sha256` file next to the APK so a download can be verified (`sha256sum -c verbatide-v*.apk.sha256`). The decoded keystore is deleted by an `if: always()` step, and the failure reporter scrubs secret values before posting a build log to an issue.
+- Release builds are minified with R8 and signed only when CI supplies the keystore through secrets. A tag build refuses to publish an unsigned APK, checks the signature with `apksigner verify` against the pinned release certificate before publishing, and attaches a `.sha256` file next to the APK so a download can be verified (`sha256sum -c verbatide-v*.apk.sha256`). The decoded keystore is deleted by an `if: always()` step, and the failure reporter scrubs secret values before posting a build log to an issue.
 - On-device models are verified against a SHA-256 and size pinned in `ModelDownloader.kt`; a mismatch is refused before extraction. Extraction happens in a staging directory and a `.complete` marker is written only after every file the recognizer needs is present.
 
 ## Known limitations
 
 - On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage. The app shows this state, but does not block cloud use once the user has agreed.
+- Keys are encrypted with `androidx.security:security-crypto` 1.1.0 (`EncryptedSharedPreferences`), which Google has deprecated in favour of using the Keystore directly. It still works and is pinned by checksum. Moving to a Keystore-held AES-GCM key needs a migration of every stored key, and that will only ship after it has been tested on real devices, because a failed migration would silently lose users' keys.
 - Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
 - The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
 - The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.

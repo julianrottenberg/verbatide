@@ -229,4 +229,38 @@ class ModelDownloaderTest {
         org.junit.Assert.assertEquals("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", recommendedModel("pt-BR").archive)
         org.junit.Assert.assertEquals("sherpa-onnx-whisper-base", recommendedModel("ja").archive)
     }
+
+    @Test fun `too little space stops before downloading and says how much is needed`() {
+        withTempDir { tmp ->
+            val model = MODEL_CATALOG[0]
+            var fetched = false
+            var last: DownloadState? = null
+            ModelDownloader.download(
+                model,
+                File(tmp, "models"),
+                File(tmp, "cache").apply { mkdirs() },
+                { last = it },
+                async = false,
+                freeBytes = { 10L * 1024 * 1024 },
+            ) { _, _, _ -> fetched = true }
+            val error = last as DownloadState.Error
+            assertEquals(DownloadState.Error.Reason.NO_SPACE, error.reason)
+            assertEquals(10L, error.freeMb)
+            assertTrue(error.neededMb > model.sizeMb)
+            assertFalse("nothing is fetched without room for it", fetched)
+        }
+    }
+
+    @Test fun `a download that fails verification is reported as such`() {
+        withTempDir { tmp ->
+            val model = MODEL_CATALOG[0].copy(sha256 = "0".repeat(64), sizeBytes = null)
+            val source = File(tmp, "source.tar.bz2")
+            writeTarBz2(source, modelEntries(model))
+            var last: DownloadState? = null
+            ModelDownloader.download(model, File(tmp, "models"), File(tmp, "cache").apply { mkdirs() }, { last = it }, async = false) { _, dest, _ ->
+                source.copyTo(dest, overwrite = true)
+            }
+            assertEquals(DownloadState.Error.Reason.VERIFY, (last as DownloadState.Error).reason)
+        }
+    }
 }

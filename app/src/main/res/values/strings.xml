@@ -283,6 +283,12 @@
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
     <string name="transcription_model_subtitle_download">%1$s · %2$d MB download</string>
     <string name="transcription_retry">Retry</string>
+    <string name="download_error_space" tools:ignore="PluralsCandidate">Not enough free space: it needs about %1$d MB and %2$d MB are free.</string>
+    <string name="download_error_cancelled">Cancelled.</string>
+    <string name="download_error_verify">The download did not match the published file, so it was not installed.</string>
+    <string name="download_error_network">The connection failed.</string>
+    <string name="download_error_other">Something went wrong while installing.</string>
+    <string name="download_error_resume">Try again to continue where it stopped.</string>
     <string name="transcription_cancel_download">Cancel</string>
     <string name="transcription_cancel_download_cd">Cancel downloading %1$s</string>
     <string name="transcription_delete_cd">Delete %1$s</string>
@@ -376,6 +382,28 @@
     <string name="history_copied">Copied</string>
     <string name="history_badge_cleaned">Cleaned</string>
     <string name="history_badge_audio">Audio</string>
+    <string name="failure_cleanup_failed">cleanup failed: %1$s</string>
+    <string name="failure_local_error">on-device error: %1$s</string>
+    <string name="failure_guard_kept_words">cleanup changed %1$d%% of words, so your words were kept</string>
+    <string name="failure_http">HTTP %1$d (%2$s)</string>
+    <string name="failure_http_rejected">request rejected</string>
+    <string name="failure_http_key">key rejected</string>
+    <string name="failure_http_quota">out of credit</string>
+    <string name="failure_http_not_found">endpoint or model not found</string>
+    <string name="failure_http_too_large">audio too large</string>
+    <string name="failure_http_rate">rate limited</string>
+    <string name="failure_http_provider">provider error</string>
+    <string name="failure_timeout">timed out</string>
+    <string name="failure_empty">empty result</string>
+    <string name="failure_no_network">no network</string>
+    <string name="failure_too_large_response">response too large</string>
+    <string name="failure_unreadable">unreadable response</string>
+    <string name="failure_network">network error</string>
+    <string name="failure_cancelled">cancelled</string>
+    <string name="failure_error">error</string>
+    <string name="failure_too_long">too long to clean up</string>
+    <string name="failure_no_cleanup_key">cleanup has no API key</string>
+    <string name="failure_model_unloaded">on-device model was unloaded</string>
     <string name="history_issue">Issue: %1$s</string>
     <string name="history_busy_cleanup">Running cleanup again…</string>
     <string name="history_busy_transcribe">Transcribing the kept recording again…</string>
@@ -744,7 +772,7 @@
     <!-- Dictation bubble -->
     <string name="bubble_cd_idle">Start dictation</string>
     <string name="bubble_cd_recording">Stop and transcribe</string>
-    <string name="bubble_cd_working">Cancel transcription</string>
+    <string name="bubble_cd_working">Transcribing. Activate twice to cancel</string>
     <string name="bubble_state_idle">Ready</string>
     <string name="bubble_state_recording">Recording</string>
     <string name="bubble_state_working">Transcribing</string>
@@ -773,6 +801,7 @@
     <string name="service_ticker_time_left">%1$s · %2$d s left</string>
     <string name="service_ticker_recording">%1$s · tap to send, hold to discard</string>
     <string name="service_recording_discarded">Recording discarded</string>
+    <string name="service_tap_again_to_cancel">Tap again to cancel</string>
     <string name="service_cancelled">Cancelled</string>
     <string name="service_notice_transcribing">%1$s. Transcribing…</string>
     <string name="service_transcribing">Transcribing…</string>
@@ -785,6 +814,7 @@
     <string name="service_local_fallback">On-device not ready. Using %1$s…</string>
     <string name="service_local_fallback_note">On-device not ready: used %1$s</string>
     <string name="service_timeout">%1$s didn\'t answer in %2$d s. Try again.</string>
+    <string name="service_nothing_heard">Nothing heard, so nothing was sent. Is the microphone muted or covered?</string>
     <string name="service_no_speech">No speech detected</string>
     <string name="redo_no_cleanup_provider">No cleanup provider has an API key. Add one in Settings › Cleanup.</string>
     <string name="redo_no_stt_provider">No transcription provider has an API key. Add one in Settings › Transcription.</string>

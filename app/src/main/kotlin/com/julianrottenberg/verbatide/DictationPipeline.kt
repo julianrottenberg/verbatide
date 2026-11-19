@@ -227,6 +227,13 @@ class DictationPipeline<F>(
                 finish(token, strings.get(R.string.service_nothing_recorded))
                 return@background
             }
+            // Silence goes nowhere: not to the on-device model, and above all
+            // not to every cloud provider in the chain in turn.
+            if (!AudioCapture.hasSound(pcm)) {
+                log.diag("Recording had no sound; nothing transcribed or sent")
+                finish(token, strings.get(R.string.service_nothing_heard), 4000)
+                return@background
+            }
             val useLocal = prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)
             if (useLocal) transcribeLocal(pcm, token) else transcribeApi(pcm, token, fromLocalFallback = false)
         }
@@ -257,7 +264,7 @@ class DictationPipeline<F>(
     ) {
         // Waits for a load that is still running at service start.
         if (!local.ensureLoaded()) {
-            if (prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)) {
+            if (prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)) {
                 log.diag("On-device model not ready; cloud fallback is on")
                 transcribeApi(pcm, token, fromLocalFallback = true)
             } else {
@@ -577,7 +584,7 @@ class DictationPipeline<F>(
     ) {
         threads.post {
             if (token != attemptToken) return@post
-            val keep = prefs.getBoolean(WhisperAccessibilityService.KEY_KEEP_CLIPBOARD, false)
+            val keep = prefs.getBoolean(AppPrefs.KEY_KEEP_CLIPBOARD, false)
             val outcome = field.insert(pendingTarget, text, keep)
             entry?.let { recording.record(it.copy(ts = clock.nowMs())) }
             val outcomeText =
