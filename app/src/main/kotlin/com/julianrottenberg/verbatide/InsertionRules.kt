@@ -24,16 +24,24 @@ object InsertionRules {
     }
 
     /**
-     * True when the field can be filled with ACTION_SET_TEXT without the
-     * clipboard: only an empty field (or one showing just its hint). Setting
-     * the text of a non-empty field would rewrite all of it and drop the
-     * app's formatting (mentions, links), so those get a paste instead.
+     * True when the text can go in with ACTION_SET_TEXT, without touching the
+     * clipboard: an empty field (or one showing just its hint), or a plain
+     * native field. Setting the text rewrites the whole field, so a non-empty
+     * field qualifies only when nothing can be lost by that: no formatting the
+     * accessibility layer exposes (links, @mentions), a known caret, and not a
+     * web page, where an editor can hold rich text the node does not show.
+     * Everything else still goes through a paste.
      */
     fun canFillDirectly(
         hasSetText: Boolean,
         showingHint: Boolean,
         current: CharSequence?,
-    ): Boolean = hasSetText && (showingHint || current.isNullOrEmpty())
+        hasFormatting: Boolean = false,
+        caretKnown: Boolean = true,
+        inWebContent: Boolean = false,
+    ): Boolean =
+        hasSetText &&
+            (showingHint || current.isNullOrEmpty() || (!hasFormatting && caretKnown && !inWebContent))
 
     /**
      * The field text after inserting [text] at the selection, and the caret

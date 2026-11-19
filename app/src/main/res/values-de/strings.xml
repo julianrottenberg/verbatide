@@ -246,6 +246,8 @@
     <string name="transcription_status_not_downloaded">Nicht heruntergeladen</string>
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
     <string name="transcription_retry">Erneut versuchen</string>
+    <string name="transcription_cancel_download">Abbrechen</string>
+    <string name="transcription_cancel_download_cd">Download von %1$s abbrechen</string>
     <string name="transcription_download_cd">%1$s herunterladen</string>
     <string name="transcription_delete_cd">%1$s löschen</string>
     <string name="transcription_downloading_cd">%1$s wird heruntergeladen, %2$d Prozent</string>
@@ -278,7 +280,7 @@
     <string name="providers_add_all_present">Alle Anbieter stehen bereits in der Liste</string>
     <string name="providers_add_hint">Füge einen weiteren hinzu, der genutzt wird, wenn der erste scheitert</string>
     <string name="providers_fallback_title">Ausweichreihenfolge</string>
-    <string name="providers_fallback_footer">Wenn eine Anfrage für %1$s scheitert, probiert Verbatide den nächsten Anbieter in der Liste. Ein Anbieter ohne Guthaben wird für einen Tag pausiert und übersprungen.</string>
+    <string name="providers_fallback_footer">Wenn eine Anfrage für %1$s scheitert, probiert Verbatide den nächsten Anbieter in der Liste. Ein Anbieter ohne Guthaben oder mit abgelehntem Schlüssel wird für einen Tag pausiert und erst nach den anderen versucht.</string>
     <string name="providers_chain_entry">%1$d. %2$s</string>
     <string name="providers_chain_paused">%1$s (pausiert: kein Guthaben)</string>
     <string name="providers_chain_first">Wird zuerst versucht</string>
@@ -293,6 +295,7 @@
     <string name="providers_key_current_warn">Aktueller Schlüssel: %1$s. Füge einen neuen ein, um ihn zu ersetzen. Wird für %2$s verwendet. Achtung: Der Keystore dieses Geräts funktioniert nicht, der Schlüssel wird deshalb unverschlüsselt gespeichert.</string>
     <string name="providers_key_used_for_warn">Wird für %1$s verwendet. Nur auf diesem Gerät gespeichert. Achtung: Der Keystore dieses Geräts funktioniert nicht, der Schlüssel wird deshalb unverschlüsselt gespeichert.</string>
     <string name="providers_save_key">Schlüssel speichern</string>
+    <string name="providers_fal_storage_note">fal.ai lädt jede Aufnahme zuerst in seinen eigenen Dateispeicher und transkribiert sie von dort. Verbatide kann diese Kopie nicht löschen; wie lange sie bleibt, entscheidet fal.ai.</string>
     <string name="providers_key_blank">Füge deinen API-Schlüssel ein</string>
     <string name="providers_key_spaces">Ein API-Schlüssel enthält keine Leerzeichen</string>
     <string name="providers_remove_key">Schlüssel entfernen</string>

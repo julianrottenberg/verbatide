@@ -55,6 +55,12 @@ class BubbleView(
 
     enum class Move { OTHER_SIDE, UP, DOWN }
 
+    /**
+     * The last result or error shown beside the bubble. The message pill is
+     * not focusable, so TalkBack users re-hear it by focusing the bubble.
+     */
+    var lastMessage: String? = null
+
     /** Moves the bubble without dragging, for TalkBack and Switch Access users. */
     var onMove: ((Move) -> Unit)? = null
 
@@ -120,6 +126,7 @@ class BubbleView(
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
+        lastMessage?.let { info.hintText = it }
         info.className = "android.widget.Button"
         if (mode == Mode.RECORDING) {
             info.addAction(

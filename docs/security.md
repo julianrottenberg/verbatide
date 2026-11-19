@@ -128,8 +128,8 @@ The service uses `canRetrieveWindowContent` for two things: finding the focused 
 2. **Re-check liveness.** `stillThere` requires `node.refresh()`, `isVisibleToUser`, and either the captured window still active/focused or the captured package still owning the active window. Otherwise the text goes to the clipboard instead.
 3. **Never re-target.** There is no search across other windows at insertion time and no walk over every `EditText`. This is what prevents text landing in another app or another field.
 4. **Password check again.** A node that reports `isPassword` at insertion is refused. The text is not pasted and not copied.
-5. **Empty field → `ACTION_SET_TEXT`.** Only when the field is empty or showing hint text. This avoids replacing existing content.
-6. **Otherwise paste.** Prefer a labelled custom paste action, then `ACTION_PASTE`; both go through the clipboard. If neither exists but `ACTION_SET_TEXT` does, `setTextAtCaret` replaces the selection without the clipboard.
+5. **Without the clipboard where nothing can be lost.** `ACTION_SET_TEXT` inserts at the caret (`setTextAtCaret`, which keeps the rest of the field) when the field is empty or showing its hint, or when it is a plain native field: no exposed spans (links, mentions), a known caret, and not inside a WebView. Setting text rewrites the whole field, so formatted and web editors are left to a paste.
+6. **Otherwise paste.** Prefer a labelled custom paste action, then `ACTION_PASTE`; both go through the clipboard. If neither exists but `ACTION_SET_TEXT` does, `setTextAtCaret` is used after all.
 7. **Clipboard hygiene.** `copy` sets `ClipDescription.EXTRA_IS_SENSITIVE` and clears the primary clip 600 ms after a successful paste unless "Keep a copy on the clipboard" is enabled. If the paste fails, the text deliberately stays on the clipboard and the user is told.
 8. **Deletion.** "Delete that" removes the last inserted text only in the same package, within 15 minutes, and only when the inserted text still ends at the caret. Otherwise it refuses.
 
@@ -140,7 +140,7 @@ The service uses `canRetrieveWindowContent` for two things: finding the focused 
 `SettingsBackup.plan` parses the file and describes what an import would do without writing anything; `apply` writes exactly that plan. It enforces:
 
 - Custom endpoint URLs must parse as `http(s)` with a host.
-- Cleartext `http` is allowed by the validator only for loopback (`localhost`, `127.0.0.1`, `::1`); the network policy itself permits cleartext only to `localhost` and `127.0.0.1`.
+- Cleartext `http` is allowed only for loopback (`localhost` or `127.0.0.1`), both by the URL validator and by the network security config.
 - Provider names in `provider`, `stt_provider`, `chat_provider`, `stt_chain`, `chat_chain` and `backup_provider` must be known enum names.
 - Secret keys must match the provider-slot pattern and must not be an `_owner` stamp, so an import cannot move a credential to a different provider. The unscoped legacy slots (`api_key`, `stt_api_key`, `chat_api_key`) are refused because nothing could read them safely.
 - A malformed dictionary section is refused instead of being applied as an empty list, which would wipe the existing dictionary.
@@ -193,6 +193,6 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 ## Residual risks
 
 - Model archives are pinned by SHA-256 in the source, so a swapped file in transit is caught; a change to the pin itself would have to be reviewed in the diff.
-- The clipboard is a shared surface; 600 ms is short, not zero.
+- The clipboard is a shared surface; 600 ms is short, not zero. Plain fields avoid it entirely; formatted and web editors still use it.
 - History and recordings are plaintext inside the app sandbox, by design, because they are the same content.
 - A user who grants accessibility to a malicious app has already lost the game; Verbatide's own scope is narrow, but the platform permission is not.

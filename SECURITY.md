@@ -47,7 +47,7 @@ These are implemented and checkable in the source.
 
 - The target field is captured when recording stops and text is inserted only into that node, only while its window is still active or its package still in front (`TextInjector.stillThere`).
 - Password fields are never targets and never show the bubble.
-- Empty fields are filled with `ACTION_SET_TEXT` without touching the clipboard.
+- Empty fields, and plain native fields (no links or mentions, known caret, not a web page), are filled with `ACTION_SET_TEXT` at the caret without touching the clipboard.
 - When a paste is needed, the clip is flagged `IS_SENSITIVE` and cleared about 600 ms after the paste, unless "Keep a copy on the clipboard" is on.
 - If insertion fails, the text stays on the clipboard and the user is told to paste it.
 
@@ -80,4 +80,4 @@ These are implemented and checkable in the source.
 
 ## Dependencies
 
-`sherpa-onnx` (Apache 2.0), ONNX Runtime (MIT), AndroidX/Compose/Material (Apache 2.0), OkHttp (Apache 2.0), Apache Commons Compress (Apache 2.0), Tink via `androidx.security` (Apache 2.0). Dependabot tracks Gradle and GitHub Actions updates weekly.
+`sherpa-onnx` (Apache 2.0), ONNX Runtime (MIT), AndroidX/Compose/Material (Apache 2.0), OkHttp (Apache 2.0), Apache Commons Compress (Apache 2.0), Tink via `androidx.security` (Apache 2.0). Dependency updates are applied by hand: every artifact is pinned by checksum in `gradle/verification-metadata.xml` and every CI action by commit SHA, so an update is always a reviewed change.

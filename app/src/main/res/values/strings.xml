@@ -246,6 +246,8 @@
     <string name="transcription_status_not_downloaded">Not downloaded</string>
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
     <string name="transcription_retry">Retry</string>
+    <string name="transcription_cancel_download">Cancel</string>
+    <string name="transcription_cancel_download_cd">Cancel downloading %1$s</string>
     <string name="transcription_download_cd">Download %1$s</string>
     <string name="transcription_delete_cd">Delete %1$s</string>
     <string name="transcription_downloading_cd">Downloading %1$s, %2$d percent</string>
@@ -278,7 +280,7 @@
     <string name="providers_add_all_present">Every provider is already in the list</string>
     <string name="providers_add_hint">Add another one to try if the first fails</string>
     <string name="providers_fallback_title">Fallback order</string>
-    <string name="providers_fallback_footer">If a %1$s request fails, Verbatide tries the next provider down. A provider that has run out of credit is paused for a day and skipped.</string>
+    <string name="providers_fallback_footer">If a %1$s request fails, Verbatide tries the next provider down. A provider that has run out of credit or rejected its key is paused for a day and tried only after the others.</string>
     <string name="providers_chain_entry">%1$d. %2$s</string>
     <string name="providers_chain_paused">%1$s (paused: no usage)</string>
     <string name="providers_chain_first">Tried first</string>
@@ -293,6 +295,7 @@
     <string name="providers_key_current_warn">Current key: %1$s. Paste a new one to replace it. Used for %2$s. Warning: this phone\'s keystore isn\'t working, so the key will be stored without encryption.</string>
     <string name="providers_key_used_for_warn">Used for %1$s. Stored on this phone only. Warning: this phone\'s keystore isn\'t working, so the key will be stored without encryption.</string>
     <string name="providers_save_key">Save key</string>
+    <string name="providers_fal_storage_note">fal.ai first uploads each recording to its own file storage and transcribes it from there. Verbatide can\'t delete that copy; fal.ai\'s retention policy decides how long it stays.</string>
     <string name="providers_key_blank">Paste your API key</string>
     <string name="providers_key_spaces">An API key has no spaces</string>
     <string name="providers_remove_key">Remove key</string>

@@ -67,7 +67,7 @@ This happens when the captured field is no longer usable at insertion time:
 
 The app says "You left the field, so it's on the clipboard. Paste it where you want it." or "No text field was selected. It's on the clipboard." Paste it manually; nothing else is lost.
 
-For normal insertion the clipboard is also used, but briefly: the clip is flagged sensitive and cleared about 0.6 seconds after the paste. If you want it kept, turn on **Privacy & data › Keep a copy on the clipboard**.
+Normal insertion into a plain field does not use the clipboard. Formatted editors and web pages get a paste: the clip is flagged sensitive and cleared about 0.6 seconds after it. If you want it kept, turn on **Privacy & data › Keep a copy on the clipboard**.
 
 ## The transcript inserted into the wrong place
 

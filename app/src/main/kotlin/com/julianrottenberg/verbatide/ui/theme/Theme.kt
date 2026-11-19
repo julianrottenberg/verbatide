@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.sp
  * status colors must mean the same thing on every phone.
  *
  * Contrast (WCAG): every on-* pair below is >= 4.5:1; primary on background
- * is >= 4.5:1 in both themes so tinted text links stay readable.
+ * is >= 4.5:1 in both themes so tinted text links stay readable. In the light
+ * theme the background is a tinted grey and panels are white, so grouped
+ * settings read as cards without needing borders or shadows.
  */
 object Palette {
     val Ink = Color(0xFF1B2430)
@@ -36,7 +38,7 @@ object Palette {
     val TideDark = Color(0xFF114B43)
     val TideLight = Color(0xFF86D5C5)
     val Foam = Color(0xFFD5EDE6)
-    val Shoal = Color(0xFFF6F7F7)
+    val Shoal = Color(0xFFEDF1F0)
     val Signal = Color(0xFFC93A30)
     val SignalLight = Color(0xFFFF8A80)
     val Deep = Color(0xFF0D181C)
@@ -76,12 +78,12 @@ private val LightColors =
         outlineVariant = Color(0xFFC6CDD0),
         scrim = Color.Black,
         surfaceBright = Color.White,
-        surfaceDim = Color(0xFFD9DEDE),
+        surfaceDim = Color(0xFFD3DAD9),
         surfaceContainerLowest = Color.White,
         surfaceContainerLow = Color(0xFFFFFFFF),
-        surfaceContainer = Color(0xFFEEF1F1),
-        surfaceContainerHigh = Color(0xFFE7EBEB),
-        surfaceContainerHighest = Color(0xFFE0E5E5),
+        surfaceContainer = Color(0xFFE4EAE9),
+        surfaceContainerHigh = Color(0xFFDDE4E3),
+        surfaceContainerHighest = Color(0xFFD6DEDD),
     )
 
 private val DarkColors =

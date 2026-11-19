@@ -64,22 +64,6 @@ data class HistoryEntry(
         lang?.takeIf { it.isNotBlank() }?.let { parts += it }
         return parts.joinToString(" · ")
     }
-
-    companion object {
-        /** Compact age for list rows and the activity log ("3m ago"). */
-        fun age(
-            ts: Long,
-            now: Long = System.currentTimeMillis(),
-        ): String {
-            val s = ((now - ts) / 1000).coerceAtLeast(0)
-            return when {
-                s < 60 -> "${s}s ago"
-                s < 3600 -> "${s / 60}m ago"
-                s < 86_400 -> "${s / 3600}h ago"
-                else -> "${s / 86_400}d ago"
-            }
-        }
-    }
 }
 
 object HistoryManager {

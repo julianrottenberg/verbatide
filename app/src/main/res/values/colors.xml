@@ -2,7 +2,7 @@
 <resources>
     <!-- Mirrors ui/theme/Theme.kt (light). Keep the two in sync. -->
     <color name="primary">#1F6F64</color>
-    <color name="background">#F6F7F7</color>
+    <color name="background">#EDF1F0</color>
     <color name="ic_launcher_background">#1F6F64</color>
     <bool name="light_bars">true</bool>
 </resources>

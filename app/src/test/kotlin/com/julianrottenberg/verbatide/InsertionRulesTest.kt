@@ -19,11 +19,17 @@ class InsertionRulesTest {
         assertFalse(InsertionRules.isTextInput(false, false, "android.widget.TextView", false, false))
     }
 
-    @Test fun `only an empty field or one showing its hint is filled without the clipboard`() {
+    @Test fun `plain fields are filled without the clipboard, formatted ones are pasted`() {
         assertTrue(InsertionRules.canFillDirectly(true, showingHint = false, current = ""))
         assertTrue(InsertionRules.canFillDirectly(true, showingHint = true, current = "Message"))
-        assertFalse(InsertionRules.canFillDirectly(true, showingHint = false, current = "Hi @anna"))
+        assertTrue(InsertionRules.canFillDirectly(true, showingHint = false, current = "Hi there", hasFormatting = false))
+        assertFalse(InsertionRules.canFillDirectly(true, showingHint = false, current = "Hi @anna", hasFormatting = true))
         assertFalse(InsertionRules.canFillDirectly(false, showingHint = false, current = ""))
+        // A rewrite could lose what the node does not show: paste instead.
+        assertFalse(InsertionRules.canFillDirectly(true, showingHint = false, current = "Hi there", caretKnown = false))
+        assertFalse(InsertionRules.canFillDirectly(true, showingHint = false, current = "Hi there", inWebContent = true))
+        // An empty web field is still safe to fill.
+        assertTrue(InsertionRules.canFillDirectly(true, showingHint = false, current = "", inWebContent = true))
     }
 
     @Test fun `text goes in at the caret and the caret ends after it`() {

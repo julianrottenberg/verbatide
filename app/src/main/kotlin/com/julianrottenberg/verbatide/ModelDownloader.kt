@@ -148,9 +148,26 @@ object ModelDownloader {
      */
     fun download(ctx: Context, model: Model, onState: (DownloadState) -> Unit) {
         download(model, modelsDir(ctx), ctx.cacheDir, onState, async = true) { url, dest, progress ->
-            downloadFile(url, dest, progress)
+            downloadFile(url, dest, progress, jobs[model.archive])
         }
     }
+
+    /**
+     * Stops a running download. The partial file is kept, so starting the
+     * download again resumes where it stopped.
+     */
+    fun cancel(model: Model) {
+        jobs[model.archive]?.let { job ->
+            job.cancelled = true
+            job.call?.cancel()
+        }
+    }
+
+    /**
+     * Space a download needs: the archive plus the extracted model (sherpa
+     * archives are bz2, roughly 1.5x when unpacked), with some headroom.
+     */
+    internal fun bytesNeeded(model: Model): Long = (model.sizeBytes ?: model.sizeMb * 1024L * 1024L) * 3
 
     /** Returns true when this call started the work, false when it attached. */
     internal fun download(
@@ -200,6 +217,13 @@ object ModelDownloader {
             if (isInstalled(modelsDir, model)) {
                 emit(job, DownloadState.Done)
                 return
+            }
+            val needed = bytesNeeded(model) - (if (tmpFile.isFile) tmpFile.length() else 0L)
+            val free = cacheDir.usableSpace
+            if (free in 1 until needed) {
+                throw IllegalStateException(
+                    "Not enough free space: needs about ${needed / (1024 * 1024)} MB, ${free / (1024 * 1024)} MB free",
+                )
             }
             val url = "$BASE_URL/${model.archive}.tar.bz2"
             try {
@@ -308,6 +332,7 @@ object ModelDownloader {
         url: String,
         dest: File,
         onState: (Float) -> Unit,
+        job: DownloadJob? = null,
     ) {
         val have = if (dest.isFile) dest.length() else 0L
         val request =
@@ -316,7 +341,10 @@ object ModelDownloader {
                 .url(url)
                 .apply { if (have > 0) header("Range", "bytes=$have-") }
                 .build()
-        client.newCall(request).execute().use { response ->
+        val call = client.newCall(request)
+        job?.call = call
+        if (job?.cancelled == true) throw IOException("Download cancelled")
+        call.execute().use { response ->
             // 416: the partial file is already complete (or invalid); let
             // verification decide rather than downloading it again.
             if (response.code == 416 && have > 0) return
@@ -331,6 +359,7 @@ object ModelDownloader {
                     val buf = ByteArray(16384)
                     var n: Int
                     while (src.read(buf).also { n = it } != -1) {
+                        if (job?.cancelled == true) throw IOException("Download cancelled")
                         dst.write(buf, 0, n)
                         downloaded += n
                         if (total > 0) onState(downloaded.toFloat() / total)
@@ -365,6 +394,10 @@ object ModelDownloader {
     private class DownloadJob {
         val listeners = ArrayList<(DownloadState) -> Unit>()
         var last: DownloadState = DownloadState.Downloading(0f)
+
+        @Volatile var cancelled = false
+
+        @Volatile var call: okhttp3.Call? = null
     }
 
     private val jobs = ConcurrentHashMap<String, DownloadJob>()

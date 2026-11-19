@@ -114,6 +114,11 @@ class TranscriptionViewModel(
         }
     }
 
+    /** Stops a download; the partial file stays, so Retry resumes it. */
+    fun cancel(model: Model) {
+        ModelDownloader.cancel(model)
+    }
+
     fun delete(model: Model) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { ModelDownloader.delete(getApplication(), model) }

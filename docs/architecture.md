@@ -84,7 +84,7 @@ WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
 | `cacheDir/*.tar.bz2` | Model archive being downloaded | Deleted after extraction |
 | `files/.model-staging-*` | Extraction in progress | Renamed into place or deleted |
 
-The history file is a JSON array, rewritten atomically through a temp file. A corrupt file is renamed to `.corrupt` instead of being overwritten, so a truncated write does not silently destroy every dictation. `syncAudio` runs on every append and deletes WAVs that no entry references.
+The history file is JSON Lines: each dictation appends one line, so saving costs the same however long the history is. The whole file is rewritten (through a temp file, then renamed) only for retention, a delete, an edit, or the one-time conversion of the old single-array format. A damaged line, such as a write cut off by a crash, costs that line only; it is moved to a `.corrupt` sidecar. Home reads just the newest entry and the Privacy screen just the line count, both from the end of the file. Kept recordings that no entry references are deleted when retention drops entries and on every service start.
 
 ## Screens
 
@@ -104,7 +104,7 @@ Every screen is Compose; there are no View-based activities left.
 
 ## Providers and health
 
-`ProviderConfig` owns the provider enum, per-provider defaults, split STT/chat chains, per-provider model overrides, and custom URL validation. `ProviderHealth` owns the 24-hour block table, keyed by provider and purpose. `QuotaChecker` owns the daily probe and its cached summary. `FallbackPolicy` turns one attempt's result into accept, try-next or fail, for transcription and cleanup alike: an empty answer moves on without parking, a quota or auth failure parks the provider for 24 hours, and anything else fails without switching.
+`ProviderConfig` owns the provider enum, per-provider defaults, split STT/chat chains, per-provider model overrides, and custom URL validation. `ProviderHealth` owns the 24-hour block table, keyed by provider and purpose. `QuotaChecker` owns the daily probe and its cached summary. `FallbackPolicy` turns one attempt's result into accept, try-next or fail, for transcription and cleanup alike: an empty answer moves on without parking, a quota or auth failure parks the provider for 24 hours, and any other failure (timeout, server error, refused request) moves on to the next provider without parking it. Parked providers move to the back of the chain instead of being skipped, so a chain of parked providers is still tried.
 
 Everything except fal.ai uses `TranscriberClient` (multipart) and `PostProcessor` (JSON chat). Both read response bodies through `HttpBodies`, which caps a body at 2 MB. fal.ai has its own client because Wizper rejects `data:` URLs and needs a storage upload plus queue polling. MiniMax has two transport quirks handled in place: the ASR language is an HTTP header, and cleanup always sends `reasoning_effort=low`.
 

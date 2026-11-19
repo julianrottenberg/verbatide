@@ -55,7 +55,8 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 The rules come from `TextInjector.kt`:
 
 - **Empty field:** filled directly with `ACTION_SET_TEXT` when the field supports it. The clipboard is not touched.
-- **Non-empty field:** pasted through the clipboard, or inserted at the caret when the editor only supports set-text. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard".
+- **Plain field with text in it:** inserted at the caret with `ACTION_SET_TEXT`, also without the clipboard.
+- **Formatted or web editor** (links, mentions, a browser page): pasted through the clipboard, because setting the text would rewrite the whole field. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard".
 - **Field is gone or refuses the text:** the transcript stays on the clipboard and the app tells you to paste it yourself.
 - **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, there is no target, so the text goes to the clipboard like any other missing field.
 - Some editors expose neither a paste action nor `ACTION_SET_TEXT`; those cannot receive dictation.

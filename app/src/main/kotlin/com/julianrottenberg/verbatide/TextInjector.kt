@@ -150,19 +150,30 @@ class TextInjector(
         text: String,
     ): Boolean {
         val canSet = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
-        if (!InsertionRules.canFillDirectly(canSet, node.isShowingHintText, node.text)) return false
-        val args =
-            Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-            }
-        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
-        val sel =
-            Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, text.length)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, text.length)
-            }
-        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
-        return true
+        val current = node.text
+        // Spans that survive into the accessibility node (links, clickable
+        // mentions) mean the field has formatting a full rewrite would lose.
+        val formatted = current is android.text.Spanned && current.getSpans(0, current.length, Any::class.java).isNotEmpty()
+        val empty = node.isShowingHintText || current.isNullOrEmpty()
+        val caretKnown = node.textSelectionStart >= 0
+        // Walking up the tree costs a few binder calls, so only for non-empty fields.
+        val web = !empty && canSet && !formatted && caretKnown && isInWebContent(node)
+        if (!InsertionRules.canFillDirectly(canSet, node.isShowingHintText, current, formatted, caretKnown, web)) return false
+        // Insert at the caret (replacing a selection), keeping the rest of the
+        // field as it is.
+        return setTextAtCaret(node, text)
+    }
+
+    /** True when [node] sits inside a WebView (a browser or an in-app web page). */
+    private fun isInWebContent(node: AccessibilityNodeInfo): Boolean {
+        var p: AccessibilityNodeInfo? = node.parent
+        var depth = 0
+        while (p != null && depth < 40) {
+            if (p.className?.toString()?.contains("WebView") == true) return true
+            p = p.parent
+            depth++
+        }
+        return false
     }
 
     private fun tryPaste(

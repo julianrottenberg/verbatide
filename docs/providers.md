@@ -104,7 +104,7 @@ Wizper rejects `data:` URLs, so the storage upload is mandatory. The app does no
 
 ### Custom
 
-Point transcription and cleanup at any OpenAI-compatible base URL with per-endpoint model names. `https` is required. `http` is accepted only for loopback (`localhost`, `127.0.0.1`, `::1`); the network security config permits cleartext only to `localhost` and `127.0.0.1`. A Custom transcription entry with no URL is skipped; it never falls back to OpenAI with your key.
+Point transcription and cleanup at any OpenAI-compatible base URL with per-endpoint model names. `https` is required. `http` is accepted only for loopback (`localhost` or `127.0.0.1`), and the network security config permits cleartext only to those two hosts. A Custom transcription entry with no URL is skipped; it never falls back to OpenAI with your key.
 
 ## Keys
 

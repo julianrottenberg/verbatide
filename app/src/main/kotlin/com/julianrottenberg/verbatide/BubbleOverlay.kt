@@ -158,6 +158,7 @@ class BubbleOverlay(
         announce: Boolean = true,
     ) {
         val view = message ?: return
+        if (announce) bubble?.lastMessage = text
         view.accessibilityLiveRegion =
             if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
         val wasVisible = view.visibility == View.VISIBLE && view.alpha > 0.9f

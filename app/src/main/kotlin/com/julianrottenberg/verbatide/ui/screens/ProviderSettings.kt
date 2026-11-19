@@ -479,7 +479,7 @@ private fun keyPlaceholder(p: Provider): String =
         Provider.GROQ -> "gsk_..."
         Provider.OPENROUTER -> "sk-or-..."
         Provider.TOGETHER -> "tgp_..."
-        Provider.FAL -> "From fal.ai/dashboard/keys"
+        Provider.FAL -> "fal.ai/dashboard/keys"
         else -> "sk-..."
     }
 
@@ -504,7 +504,10 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                     info != null && info.present -> stringResource(R.string.providers_key_current, info.masked, usedFor)
                     !keysEncrypted -> stringResource(R.string.providers_key_used_for_warn, usedFor)
                     else -> stringResource(R.string.providers_key_used_for, usedFor)
-                }
+                } +
+                    // fal.ai needs each recording uploaded to its storage first,
+                    // and Verbatide has no way to delete that copy afterwards.
+                    if (p == Provider.FAL && stt) "\n\n" + stringResource(R.string.providers_fal_storage_note) else ""
             val keyBlank = stringResource(R.string.providers_key_blank)
             val keySpaces = stringResource(R.string.providers_key_spaces)
             TextFieldDialog(

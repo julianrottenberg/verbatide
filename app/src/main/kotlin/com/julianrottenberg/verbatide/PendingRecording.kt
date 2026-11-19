@@ -28,6 +28,12 @@ class PendingRecording(
         id = null
     }
 
+    /** True when this dictation's audio should be kept (so it is worth encoding a WAV for it). */
+    fun wanted(): Boolean {
+        val p = AppPrefs.of(ctx)
+        return RecordingStore.enabled(p) && HistoryManager.enabled(p)
+    }
+
     /** Writes [wav] when the user opted into keeping audio. The id is only published once the write worked. */
     fun save(wav: ByteArray) {
         val p = AppPrefs.of(ctx)

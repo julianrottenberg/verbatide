@@ -194,6 +194,7 @@ fun TranscriptionScreen(
                                 },
                                 onDownload = { confirmDownload = m },
                                 onDelete = { confirmDelete = m },
+                                onCancel = { vm.cancel(m) },
                             )
                         }
                     },
@@ -275,6 +276,7 @@ private fun ModelRow(
     onUse: () -> Unit,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
+    onCancel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -300,6 +302,11 @@ private fun ModelRow(
                 )
             }
             when {
+                state is ModelProgress.Downloading ->
+                    TextButton(
+                        onClick = onCancel,
+                        modifier = Modifier.semantics { contentDescription = resources.getString(R.string.transcription_cancel_download_cd, model.name) },
+                    ) { Text(stringResource(R.string.transcription_cancel_download)) }
                 working -> Unit
                 state is ModelProgress.Failed ->
                     TextButton(onClick = onDownload, enabled = !anyBusy) { Text(stringResource(R.string.transcription_retry)) }

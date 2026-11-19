@@ -406,8 +406,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             }
             return
         }
-        // Keep audio for local dictations too, when the user opted in.
-        recording.save(WavWriter.encode(pcm))
+        // Keep audio for local dictations too, when the user opted in (and
+        // only then pay for a WAV copy of the recording).
+        if (recording.wanted()) recording.save(WavWriter.encode(pcm))
         if (token != attemptToken) {
             recording.discard()
             return
