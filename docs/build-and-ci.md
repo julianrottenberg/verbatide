@@ -5,7 +5,7 @@
 - Requirements: JDK 17 or newer, the Android SDK with `platforms;android-37.0` and `build-tools;36.0.0`, and `ANDROID_HOME` pointing at it.
 - Debug APK: `./gradlew assembleDebug`. Unit tests: `./gradlew testDebugUnitTest`. Release (R8, unsigned unless the CI keystore variables are set): `./gradlew assembleRelease`.
 - Emulator builds: the APK is arm64-only. For an x86_64 emulator add `-Pverbatide.extraAbis=x86_64`.
-- Screenshot tests: `./gradlew testDebugUnitTest -Pverbatide.screenshots --tests '*ScreenshotTest*'` renders every screen in light and dark to `app/build/screenshots/` with Robolectric. They are opt-in because they need more memory than the CI container has.
+- Robolectric tests: `./gradlew testDebugUnitTest -Pverbatide.robolectric` adds two groups to the JVM tests. `UiFlowsTest` drives the real Compose screens and checks the stored result (cleanup level, the confirmation before recordings are deleted, an import that moves the Custom endpoint removing its key, the setup checklist). `ScreenshotTest` renders every screen in light and dark, in German, at 200% font scale and at tablet width to `app/build/screenshots/`. Both are opt-in because Robolectric needs more memory than the 2 GiB CI container has.
 
 ## CI
 
