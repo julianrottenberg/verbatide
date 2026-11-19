@@ -42,7 +42,7 @@ object RedoTranscribe {
         // Same engine and the same fail-closed rule as live dictation: in
         // on-device mode a kept recording is re-transcribed on the phone, and
         // only goes to the cloud if the user allowed that fallback.
-        if (prefs.getBoolean("use_local", true)) {
+        if (prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)) {
             Thread({ runLocal(ctx, wav, onDone) }, "verbatide-redo").start()
             return
         }
@@ -91,7 +91,7 @@ object RedoTranscribe {
             onDone(Outcome(null, ctx.getString(R.string.redo_no_stt_provider)))
             return
         }
-        val pinned = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
+        val pinned = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")?.takeIf { it != "auto" }
         val logFailure = { p: Provider, error: String? -> LogStore.add("redo", "Re-transcribe ${p.displayName} failed: ${SafeError.summary(error)}") }
         val listener =
             object : ChainListener {

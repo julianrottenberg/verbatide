@@ -34,15 +34,15 @@ object SettingsBackup {
             "stt_chain",
             "chat_chain",
             "backup_provider",
-            "model_name",
+            AppPrefs.KEY_MODEL_NAME,
             "custom_stt_base_url",
             "custom_stt_model",
             "custom_chat_base_url",
             "custom_chat_model",
             "post_processing_prompt",
             "custom_post_processing_prompt",
-            "reasoning_effort",
-            "stt_language",
+            AppPrefs.KEY_REASONING,
+            AppPrefs.KEY_STT_LANGUAGE,
             CleanupLevel.KEY,
         )
 
@@ -58,8 +58,8 @@ object SettingsBackup {
 
     private val BOOL_KEYS =
         listOf(
-            "use_local",
-            "use_post_processing",
+            AppPrefs.KEY_USE_LOCAL,
+            AppPrefs.KEY_CLEANUP_ON,
             DictionaryManager.KEY_DICT_ENABLED,
             VoiceCommands.KEY_ENABLED,
             // History and audio retention. Without these an import silently
@@ -308,7 +308,7 @@ object SettingsBackup {
                         rejected += Rejected(key, "contains an unknown provider name")
                     // Only a model the app knows how to download; anything else
                     // would name a directory the engine then tries to load.
-                    key == "model_name" && v.isNotEmpty() && MODEL_CATALOG.none { it.archive == v } ->
+                    key == AppPrefs.KEY_MODEL_NAME && v.isNotEmpty() && MODEL_CATALOG.none { it.archive == v } ->
                         rejected += Rejected(key, "not a known on-device model")
                     else -> acceptMain(key, v)
                 }

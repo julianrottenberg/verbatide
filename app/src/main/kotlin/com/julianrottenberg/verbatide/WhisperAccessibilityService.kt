@@ -153,7 +153,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         thread(name = "verbatide-history") { RecordingStore.sweepOrphans(this) }
         // Load early in on-device mode so the first dictation is fast; the
         // engine releases it again after a while without use.
-        if (prefs().getBoolean("use_local", true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
+        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
         // The overlay service, not the settings screen, is what runs day to
         // day, so the daily usage probe hangs off it.
         QuotaChecker.maybeCheckDaily(this)
@@ -308,7 +308,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         // Warm the on-device model while the user speaks (it may have been
         // released after idling).
-        if (prefs().getBoolean("use_local", true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
+        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
         capture = c
         // New dictation → new identity for its callbacks.
         pipeline.invalidate()

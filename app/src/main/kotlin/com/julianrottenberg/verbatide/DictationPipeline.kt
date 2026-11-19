@@ -221,7 +221,7 @@ class DictationPipeline<F>(
                 finish(token, strings.get(R.string.service_nothing_recorded))
                 return@background
             }
-            val useLocal = prefs.getBoolean("use_local", true)
+            val useLocal = prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)
             if (useLocal) transcribeLocal(pcm, token) else transcribeApi(pcm, token, fromLocalFallback = false)
         }
     }
@@ -338,7 +338,7 @@ class DictationPipeline<F>(
             recording.discard(token)
             return
         }
-        val language = prefs.getString("stt_language", "auto")
+        val language = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")
         val vocabulary = lookups.outputTerms()
         threads.post { startStt(wav, usable, language, vocabulary, token, fromLocalFallback) }
     }
@@ -359,7 +359,7 @@ class DictationPipeline<F>(
                 .runStt(sttTransport, wav, language, vocabulary) { o ->
                     when (o) {
                         is ChainOutcome.Accepted -> {
-                            val hint = TranscriptProcessor.languageHint(prefs.getString("stt_language", "auto") ?: "auto", o.language)
+                            val hint = TranscriptProcessor.languageHint(prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto") ?: "auto", o.language)
                             val note = if (fromLocalFallback) strings.get(R.string.service_local_fallback_note, o.provider.displayName) else null
                             threads.background("verbatide-result") {
                                 handleTranscription(o.text, hint, o.provider.name.lowercase(), ProviderConfig.sttModelFor(prefs, o.provider), o.index, o.ms, token, note)
@@ -449,7 +449,7 @@ class DictationPipeline<F>(
     ) {
         val commandsOn = prefs.getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
         val prepared =
-            processor.prepare(rawText, commandsOn, prefs.getBoolean("use_post_processing", false)) {
+            processor.prepare(rawText, commandsOn, prefs.getBoolean(AppPrefs.KEY_CLEANUP_ON, false)) {
                 ProviderChain.usable(prefs, ProviderConfig.Purpose.CHAT, lookups::hasChatKey)
             }
         when (prepared) {
@@ -487,7 +487,7 @@ class DictationPipeline<F>(
                             CleanupRequest(
                                 text = text,
                                 prompt = CleanupLevel.promptFor(prefs),
-                                reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off")),
+                                reasoning = PostProcessor.Reasoning.fromKey(prefs.getString(AppPrefs.KEY_REASONING, "off")),
                                 languageHint = stt.lang,
                                 keepTerms = lookups.outputTerms(),
                                 toneInstruction = lookups.toneInstruction(pendingTarget?.let(field::packageOf)),

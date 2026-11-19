@@ -47,7 +47,7 @@ data class SetupStatus(
     companion object {
         fun read(context: Context): SetupStatus {
             val prefs = AppPrefs.of(context)
-            val useLocal = prefs.getBoolean("use_local", true)
+            val useLocal = prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)
             val resolved = LocalTranscriber.resolveModel(context)
             val active = MODEL_CATALOG.firstOrNull { it.archive == resolved }
             val sttUsable =
@@ -68,7 +68,7 @@ data class SetupStatus(
                 modelName = active?.name ?: resolved.takeIf { it.isNotEmpty() },
                 cloudReady = sttUsable.isNotEmpty(),
                 cloudSummary = context.getString(R.string.engine_cloud_ready, sttUsable.joinToString(" → ") { it.displayName }),
-                cleanupOn = prefs.getBoolean("use_post_processing", false),
+                cleanupOn = prefs.getBoolean(AppPrefs.KEY_CLEANUP_ON, false),
                 cleanupReady = chatUsable.isNotEmpty(),
                 cleanupLevel = CleanupLevel.current(prefs),
                 sideloaded = isSideloaded(context),

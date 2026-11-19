@@ -85,7 +85,7 @@ class TranscriptionViewModel(
     fun isBusy(): Boolean = _progress.value.values.any { it !is ModelProgress.Failed }
 
     fun select(model: Model) {
-        prefs.edit().putString("model_name", model.archive).apply()
+        prefs.edit().putString(AppPrefs.KEY_MODEL_NAME, model.archive).apply()
         LocalEngine.reloadAsync(getApplication())
     }
 
@@ -131,9 +131,9 @@ class TranscriptionViewModel(
                     // installed one (or none), and the engine follows, so the
                     // next dictation and the Home status agree.
                     val prefs = AppPrefs.of(app)
-                    if (prefs.getString("model_name", "") == model.archive) {
+                    if (prefs.getString(AppPrefs.KEY_MODEL_NAME, "") == model.archive) {
                         val next = LocalTranscriber.resolveModel(app).takeIf { it != model.archive }.orEmpty()
-                        prefs.edit().putString("model_name", next).apply()
+                        prefs.edit().putString(AppPrefs.KEY_MODEL_NAME, next).apply()
                     }
                     if (LocalEngine.loadedModel == model.archive) LocalEngine.reload(app)
                     deleted

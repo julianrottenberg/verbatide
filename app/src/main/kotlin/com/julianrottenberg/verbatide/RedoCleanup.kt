@@ -36,13 +36,13 @@ object RedoCleanup {
             onDone(Outcome(null, ctx.getString(R.string.redo_no_cleanup_provider)))
             return
         }
-        val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))
+        val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString(AppPrefs.KEY_REASONING, "off"))
         val request =
             CleanupRequest(
                 text = text,
                 prompt = CleanupLevel.promptFor(prefs),
                 reasoning = reasoning,
-                languageHint = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" },
+                languageHint = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")?.takeIf { it != "auto" },
                 keepTerms = DictionaryManager.outputTerms(ctx),
                 toneInstruction = "",
             )

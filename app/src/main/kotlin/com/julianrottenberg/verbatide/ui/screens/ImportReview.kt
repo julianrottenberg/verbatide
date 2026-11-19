@@ -1,5 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
+import com.julianrottenberg.verbatide.AppPrefs
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +131,7 @@ private fun apply(
     plan: SettingsBackup.ImportPlan,
 ): Result<Int> {
     val prefs = app.mainPrefs()
-    val modelBefore = prefs.getString("model_name", null)
+    val modelBefore = prefs.getString(AppPrefs.KEY_MODEL_NAME, null)
     val result =
         SettingsBackup.apply(
             plan,
@@ -141,7 +142,7 @@ private fun apply(
             clearKey = { k -> SecurePrefs.putKey(app, k, "") },
             onDictionary = { DictionaryManager.save(app, DictionaryManager.fromJson(it)) },
         )
-    if (prefs.getString("model_name", null) != modelBefore) LocalEngine.reloadAsync(app)
+    if (prefs.getString(AppPrefs.KEY_MODEL_NAME, null) != modelBefore) LocalEngine.reloadAsync(app)
     return result
 }
 
@@ -263,12 +264,12 @@ private fun slotLabel(
 
 private val LABELS =
     mapOf(
-        "use_local" to R.string.import_setting_use_local,
-        "use_post_processing" to R.string.import_setting_use_post_processing,
+        AppPrefs.KEY_USE_LOCAL to R.string.import_setting_use_local,
+        AppPrefs.KEY_CLEANUP_ON to R.string.import_setting_use_post_processing,
         "stt_chain" to R.string.import_setting_stt_chain,
         "chat_chain" to R.string.import_setting_chat_chain,
-        "stt_language" to R.string.import_setting_stt_language,
-        "model_name" to R.string.import_setting_model_name,
+        AppPrefs.KEY_STT_LANGUAGE to R.string.import_setting_stt_language,
+        AppPrefs.KEY_MODEL_NAME to R.string.import_setting_model_name,
         "custom_stt_base_url" to R.string.import_setting_custom_stt_base_url,
         "custom_stt_model" to R.string.import_setting_custom_stt_model,
         "custom_chat_base_url" to R.string.import_setting_custom_chat_base_url,
@@ -277,7 +278,7 @@ private val LABELS =
         "cleanup_guard" to R.string.import_setting_cleanup_guard,
         "custom_post_processing_prompt" to R.string.import_setting_custom_post_processing_prompt,
         "post_processing_prompt" to R.string.import_setting_post_processing_prompt,
-        "reasoning_effort" to R.string.import_setting_reasoning_effort,
+        AppPrefs.KEY_REASONING to R.string.import_setting_reasoning_effort,
         "history_enabled" to R.string.import_setting_history_enabled,
         "history_max_mb" to R.string.import_setting_history_max_mb,
         "history_max_days" to R.string.import_setting_history_max_days,

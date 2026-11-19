@@ -1,5 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
+import com.julianrottenberg.verbatide.AppPrefs
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.compose.foundation.layout.Box
@@ -67,10 +68,10 @@ fun TranscriptionScreen(
     val onMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     LaunchedEffect(vm) { vm.messages.collect { onMessage(it) } }
 
-    var useLocal by rememberBooleanPref("use_local", true)
-    var modelName by rememberStringPref("model_name", "")
+    var useLocal by rememberBooleanPref(AppPrefs.KEY_USE_LOCAL, true)
+    var modelName by rememberStringPref(AppPrefs.KEY_MODEL_NAME, "")
     var cloudFallback by rememberBooleanPref(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
-    var language by rememberStringPref("stt_language", "auto")
+    var language by rememberStringPref(AppPrefs.KEY_STT_LANGUAGE, "auto")
 
     val installed by vm.installed.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()

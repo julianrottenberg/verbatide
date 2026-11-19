@@ -1,5 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
+import com.julianrottenberg.verbatide.AppPrefs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,10 +62,10 @@ fun CleanupScreen(nav: AppNav) {
     val resources = LocalResources.current
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
-    var enabled by rememberBooleanPref("use_post_processing", false)
+    var enabled by rememberBooleanPref(AppPrefs.KEY_CLEANUP_ON, false)
     var levelKey by rememberStringPref(CleanupLevel.KEY, CleanupLevel.DEFAULT.key)
     var guard by rememberBooleanPref(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
-    var reasoningKey by rememberStringPref("reasoning_effort", "off")
+    var reasoningKey by rememberStringPref(AppPrefs.KEY_REASONING, "off")
     val level = CleanupLevel.fromKey(levelKey)
     var editingPrompt by remember { mutableStateOf(false) }
     var choosingReasoning by remember { mutableStateOf(false) }

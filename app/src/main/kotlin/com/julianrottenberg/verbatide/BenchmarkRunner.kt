@@ -103,7 +103,7 @@ object BenchmarkRunner {
         isCancelled: () -> Boolean,
     ): Report {
         val prefs = AppPrefs.of(ctx)
-        val language = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
+        val language = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")?.takeIf { it != "auto" }
         val vocabulary = DictionaryManager.outputTerms(ctx)
         val audioMs = ((wav.size - 44).coerceAtLeast(0) / 32)
         val out = ArrayList<Sample>()
@@ -127,7 +127,7 @@ object BenchmarkRunner {
         if (!isCancelled()) out += localSamples(ctx, wav, onProgress, isCancelled)
         if (rawText.isNotBlank() && !isCancelled()) {
             val prompt = CleanupLevel.promptFor(prefs)
-            val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))
+            val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString(AppPrefs.KEY_REASONING, "off"))
             val chatChain = ProviderHealth.chatChain(prefs)
             val chatCandidates =
                 candidates(

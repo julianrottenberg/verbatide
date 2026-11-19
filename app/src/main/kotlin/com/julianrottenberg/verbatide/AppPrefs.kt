@@ -11,5 +11,24 @@ import android.content.SharedPreferences
 object AppPrefs {
     const val NAME = "phonewhisper"
 
+    // Keys read in several places. Settings that belong to one feature keep
+    // their key next to that feature (CleanupLevel.KEY_LEVEL,
+    // RecordingStore.KEY_KEEP_AUDIO, ...).
+
+    /** True: on-device transcription; false: the cloud chain. */
+    const val KEY_USE_LOCAL = "use_local"
+
+    /** Directory name of the chosen on-device model; see [LocalTranscriber.resolveModel]. */
+    const val KEY_MODEL_NAME = "model_name"
+
+    /** Spoken language: "auto" or an ISO 639-1 code. */
+    const val KEY_STT_LANGUAGE = "stt_language"
+
+    /** Cleanup on or off. The historic name predates "cleanup". */
+    const val KEY_CLEANUP_ON = "use_post_processing"
+
+    /** [PostProcessor.Reasoning] key. */
+    const val KEY_REASONING = "reasoning_effort"
+
     fun of(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 }

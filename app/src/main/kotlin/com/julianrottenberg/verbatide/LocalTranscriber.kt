@@ -72,7 +72,7 @@ class LocalTranscriber private constructor(
         fun resolveModel(ctx: Context): String {
             val installed = availableModels(ctx)
             if (installed.isEmpty()) return ""
-            val chosen = AppPrefs.of(ctx).getString("model_name", "").orEmpty()
+            val chosen = AppPrefs.of(ctx).getString(AppPrefs.KEY_MODEL_NAME, "").orEmpty()
             return chosen.takeIf { it in installed }
                 ?: MODEL_CATALOG.map { it.archive }.firstOrNull { it in installed }
                 ?: installed.first()
@@ -87,7 +87,7 @@ class LocalTranscriber private constructor(
             }
 
             val pinned = AppPrefs.of(ctx)
-                .getString("stt_language", "auto").orEmpty()
+                .getString(AppPrefs.KEY_STT_LANGUAGE, "auto").orEmpty()
             val config = detectModelConfig(modelDir, whisperLanguage(modelName, pinned)) ?: run {
                 Log.e(TAG, "Could not detect model type in $modelDir")
                 return null

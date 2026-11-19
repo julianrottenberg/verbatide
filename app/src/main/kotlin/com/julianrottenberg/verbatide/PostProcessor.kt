@@ -467,7 +467,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
         // Collapse OFF onto low, the fastest documented setting.
         if (chatUrl.contains("minimax")) {
             bodyJson.put(
-                "reasoning_effort",
+                AppPrefs.KEY_REASONING,
                 when (reasoning) {
                     Reasoning.DEFAULT, Reasoning.AUTO, Reasoning.OFF -> "low"
                     else -> reasoning.key
@@ -484,10 +484,10 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
         if (reasoning == Reasoning.AUTO) {
             when {
                 isOpenRouter || isTogether -> bodyJson.put("reasoning", JSONObject().apply { put("enabled", false) })
-                chatUrl.contains("api.openai.com") -> bodyJson.put("reasoning_effort", "minimal")
-                isOpenAiFamily -> bodyJson.put("reasoning_effort", "low")
+                chatUrl.contains("api.openai.com") -> bodyJson.put(AppPrefs.KEY_REASONING, "minimal")
+                isOpenAiFamily -> bodyJson.put(AppPrefs.KEY_REASONING, "low")
                 // Mistral documents `none` as "minimal thinking".
-                chatUrl.contains("mistral") -> bodyJson.put("reasoning_effort", "none")
+                chatUrl.contains("mistral") -> bodyJson.put(AppPrefs.KEY_REASONING, "none")
                 else -> Unit
             }
             return
@@ -500,7 +500,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
         }
         when {
             isOpenRouter -> bodyJson.put("reasoning", JSONObject().apply { put("effort", reasoning.key) })
-            isTogether || isOpenAiFamily -> bodyJson.put("reasoning_effort", reasoning.key)
+            isTogether || isOpenAiFamily -> bodyJson.put(AppPrefs.KEY_REASONING, reasoning.key)
             else -> Unit
         }
     }
