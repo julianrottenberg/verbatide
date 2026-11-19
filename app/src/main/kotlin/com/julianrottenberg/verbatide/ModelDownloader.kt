@@ -191,21 +191,31 @@ object ModelDownloader {
         job: DownloadJob,
         fetch: (String, File, (Float) -> Unit) -> Unit,
     ) {
-        val tmpFile = File(cacheDir, "${model.archive}.tar.bz2")
+        // A partial download survives a dropped connection and is resumed by
+        // the next attempt (see downloadFile); it is deleted once installed or
+        // once it failed verification.
+        val tmpFile = File(cacheDir, "${model.archive}.tar.bz2.part")
+        var keepPartial = false
         try {
             if (isInstalled(modelsDir, model)) {
                 emit(job, DownloadState.Done)
                 return
             }
             val url = "$BASE_URL/${model.archive}.tar.bz2"
-            fetch(url, tmpFile) { progress -> emit(job, DownloadState.Downloading(progress)) }
+            try {
+                fetch(url, tmpFile) { progress -> emit(job, DownloadState.Downloading(progress)) }
+            } catch (e: IOException) {
+                keepPartial = true
+                throw e
+            }
             emit(job, DownloadState.Extracting)
             install(tmpFile, modelsDir, model).getOrThrow()
             emit(job, DownloadState.Done)
         } catch (e: Exception) {
-            emit(job, DownloadState.Error(e.message ?: "Unknown error"))
+            val resumable = keepPartial && tmpFile.length() > 0
+            emit(job, DownloadState.Error((e.message ?: "Unknown error") + if (resumable) ". Try again to resume." else ""))
         } finally {
-            tmpFile.delete()
+            if (!keepPartial) tmpFile.delete()
             synchronized(jobsLock) { jobs.remove(model.archive) }
         }
     }
@@ -293,17 +303,31 @@ object ModelDownloader {
         return digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
     }
 
+    /** Downloads [url] to [dest], resuming from [dest]'s length when the server supports ranges. */
     private fun downloadFile(
-        url: String, dest: File, onState: (Float) -> Unit
+        url: String,
+        dest: File,
+        onState: (Float) -> Unit,
     ) {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        val have = if (dest.isFile) dest.length() else 0L
+        val request =
+            Request
+                .Builder()
+                .url(url)
+                .apply { if (have > 0) header("Range", "bytes=$have-") }
+                .build()
+        client.newCall(request).execute().use { response ->
+            // 416: the partial file is already complete (or invalid); let
+            // verification decide rather than downloading it again.
+            if (response.code == 416 && have > 0) return
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body ?: throw IOException("Empty response")
-            val total = body.contentLength()
-            var downloaded = 0L
+            val resumed = response.code == 206 && have > 0
+            var downloaded = if (resumed) have else 0L
+            val total = body.contentLength().let { if (it > 0) it + downloaded else -1L }
 
             body.byteStream().use { src ->
-                FileOutputStream(dest).use { dst ->
+                FileOutputStream(dest, resumed).use { dst ->
                     val buf = ByteArray(16384)
                     var n: Int
                     while (src.read(buf).also { n = it } != -1) {
