@@ -36,7 +36,7 @@ This page is the technical companion to [SECURITY.md](../SECURITY.md): what Verb
 ## Trust boundaries
 
 1. **App sandbox.** History, recordings, dictionary and log are ordinary app-private files. Any process with root, or an OS-level backup that ignores `allowBackup`, is outside the boundary.
-2. **Android Keystore.** Key material is generated and held by the keystore; the app stores only ciphertext. A broken or absent keystore is a downgrade, not a crash: `SecurePrefs` falls back to plain prefs and the UI says so.
+2. **Android Keystore.** Key material is generated and held by the keystore; the app stores only ciphertext. A broken or absent keystore is a downgrade, not a crash. Saving a key first retries the keystore at once; if it still fails, `SecurePrefs.putKey` writes nothing and returns false, and the key dialog asks whether to store the key unencrypted. Only that explicit consent (remembered for the phone) lets a key into the plain prefs file. Imports never ask: such keys are skipped and reported.
 3. **Accessibility service.** This is the widest permission the app holds. It can read window content. The design limits what it does with that power (below).
 4. **Network.** TLS to system-trusted CAs. No pinning. Cleartext is blocked except loopback.
 5. **Clipboard.** A system-wide shared buffer. Verbatide marks its clips sensitive and clears them quickly, but cannot enforce how other apps treat them.

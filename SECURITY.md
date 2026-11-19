@@ -25,7 +25,7 @@ These are implemented and checkable in the source.
 
 - API keys live in `EncryptedSharedPreferences` backed by the Android Keystore: AES-256-GCM for values, AES-256-SIV for keys (`SecurePrefs.kt`).
 - Keys are stored per provider and per pipeline stage, so one account's key is never sent to another provider's endpoint.
-- The keystore is retried after a failure instead of latching the process into plaintext. If it is genuinely unavailable, the app falls back to plain app-private storage and **Privacy & data › API keys** says "Keys are NOT encrypted on this phone".
+- The keystore is retried after a failure instead of latching the process into plaintext. If it is genuinely unavailable, nothing is stored until the user confirms, in the key dialog, that the key may be kept unencrypted on this phone; **Privacy & data › API keys** then says "Keys are NOT encrypted on this phone". Imports never store keys unencrypted; they skip them and say how many.
 - Legacy plaintext key slots are moved into the encrypted store on first use.
 - Provider error text is redacted by value and by key pattern before it is logged or stored (`SecurePrefs.redact`).
 
@@ -73,7 +73,7 @@ These are implemented and checkable in the source.
 
 ## Known limitations
 
-- Keystore fallback means a phone with a broken keystore stores keys unencrypted. The app shows this, but does not block cloud use.
+- On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage. The app shows this state, but does not block cloud use once the user has agreed.
 - Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
 - The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
 - The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.

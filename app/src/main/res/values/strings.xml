@@ -331,6 +331,13 @@
     <string name="providers_key_used_for_warn">Used for %1$s. Stored on this phone only. Warning: this phone\'s keystore isn\'t working, so the key will be stored without encryption.</string>
     <string name="providers_save_key">Save key</string>
     <string name="providers_fal_storage_note">fal.ai first uploads each recording to its own file storage and transcribes it from there. Verbatide can\'t delete that copy; fal.ai\'s retention policy decides how long it stays.</string>
+    <string name="providers_plaintext_title">Store the key without encryption?</string>
+    <string name="providers_plaintext_text">This phone\'s keystore isn\'t working right now, so Verbatide can\'t encrypt the %1$s key. Nothing was saved. Without encryption the key sits in the app\'s private storage, where root access or a full device image could read it. You can also cancel and try again later.</string>
+    <string name="providers_plaintext_confirm">Store unencrypted</string>
+    <plurals name="import_keys_skipped">
+        <item quantity="one">%1$d key was not imported: this phone can\'t encrypt it right now. Add it in Transcription or Cleanup to decide.</item>
+        <item quantity="other">%1$d keys were not imported: this phone can\'t encrypt them right now. Add them in Transcription or Cleanup to decide.</item>
+    </plurals>
     <string name="providers_key_blank">Paste your API key</string>
     <string name="providers_key_spaces">An API key has no spaces</string>
     <string name="providers_remove_key">Remove key</string>

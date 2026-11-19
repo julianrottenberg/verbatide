@@ -98,13 +98,14 @@ fun ImportReviewDialog(
                     onClick = {
                         applying = true
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { apply(app, p) }
+                            val applied = withContext(Dispatchers.IO) { apply(app, p) }
                             applying = false
+                            val skipped = applied.keysSkipped
                             onMessage(
-                                result.fold(
+                                applied.result.fold(
                                     { resources.getQuantityString(R.plurals.import_applied, n, n) },
                                     { resources.getString(R.string.import_failed, it.message) },
-                                ),
+                                ) + if (skipped > 0) "\n" + resources.getQuantityString(R.plurals.import_keys_skipped, skipped, skipped) else "",
                             )
                             onDismiss()
                         }
@@ -126,24 +127,33 @@ fun ImportReviewDialog(
     )
 }
 
+/** Settings applied, and keys that were skipped because they could not be stored encrypted. */
+private data class Applied(
+    val result: Result<Int>,
+    val keysSkipped: Int,
+)
+
 private fun apply(
     app: Context,
     plan: SettingsBackup.ImportPlan,
-): Result<Int> {
+): Applied {
     val prefs = app.mainPrefs()
     val modelBefore = prefs.getString(AppPrefs.KEY_MODEL_NAME, null)
+    var skipped = 0
     val result =
         SettingsBackup.apply(
             plan,
             prefs,
             ToneManager.prefs(app),
-            putKey = { k, v -> SecurePrefs.putKey(app, k, v) },
+            // An import never asks for plaintext consent: a key that cannot be
+            // encrypted now is skipped and reported, not stored in the clear.
+            putKey = { k, v -> if (!SecurePrefs.putKey(app, k, v)) skipped++ },
             // putKey with a blank value removes the slot from both stores.
             clearKey = { k -> SecurePrefs.putKey(app, k, "") },
             onDictionary = { DictionaryManager.save(app, DictionaryManager.fromJson(it)) },
         )
     if (prefs.getString(AppPrefs.KEY_MODEL_NAME, null) != modelBefore) LocalEngine.reloadAsync(app)
-    return result
+    return Applied(result, skipped)
 }
 
 @Composable

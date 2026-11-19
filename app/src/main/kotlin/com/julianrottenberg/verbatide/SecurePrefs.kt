@@ -71,10 +71,13 @@ object SecurePrefs {
      * it (no StrongBox, keystore init failure, etc.). Caller should fall back
      * to plain prefs in that case so dictation still works.
      */
-    fun encryptedPrefsOrNull(ctx: Context): SharedPreferences? {
+    fun encryptedPrefsOrNull(
+        ctx: Context,
+        retryNow: Boolean = false,
+    ): SharedPreferences? {
         encryptedPrefs?.let { return it }
         val failedAt = encryptedUnavailableAt
-        if (failedAt != 0L && android.os.SystemClock.elapsedRealtime() - failedAt < KEYSTORE_RETRY_MS) return null
+        if (!retryNow && failedAt != 0L && android.os.SystemClock.elapsedRealtime() - failedAt < KEYSTORE_RETRY_MS) return null
         return try {
             val masterKey =
                 MasterKey
@@ -102,6 +105,23 @@ object SecurePrefs {
 
     /** False when keys are being stored in the plain prefs file. Surfaced in Settings. */
     fun isEncrypted(ctx: Context): Boolean = encryptedPrefsOrNull(ctx) != null
+
+    /** The user agreed, for this phone, to keep keys unencrypted while its keystore does not work. */
+    private const val KEY_ALLOW_PLAINTEXT = "allow_plaintext_keys"
+
+    fun plaintextAllowed(ctx: Context): Boolean = plainPrefs(ctx).getBoolean(KEY_ALLOW_PLAINTEXT, false)
+
+    fun allowPlaintext(ctx: Context) {
+        plainPrefs(ctx).edit().putBoolean(KEY_ALLOW_PLAINTEXT, true).apply()
+    }
+
+    /**
+     * Whether a new key can be stored now: encrypted (the keystore is retried
+     * at once, not after the usual back-off, because the user is saving), or
+     * unencrypted with the user's explicit consent. A key is never written to
+     * the plain file silently.
+     */
+    fun canStoreKey(ctx: Context): Boolean = encryptedPrefsOrNull(ctx, retryNow = true) != null || plaintextAllowed(ctx)
 
     private fun migrateIfNeeded(
         ctx: Context,
@@ -217,12 +237,18 @@ object SecurePrefs {
         }
     }
 
+    /**
+     * Stores (or with a blank [value], removes) one credential slot. Returns
+     * false, writing nothing, when a non-blank value cannot be stored
+     * encrypted and the user has not agreed to plaintext ([canStoreKey]).
+     */
     fun putKey(
         ctx: Context,
         key: String,
         value: String,
-    ) {
+    ): Boolean {
         val trimmed = value.trim()
+        if (trimmed.isNotBlank() && !canStoreKey(ctx)) return false
         if (trimmed.length >= 8 && key.contains("api_key") && !key.endsWith(OWNER_SUFFIX)) seenSecrets.add(trimmed)
         val enc = encryptedPrefsOrNull(ctx)
         if (enc != null) {
@@ -233,19 +259,22 @@ object SecurePrefs {
                     enc.edit().putString(key, trimmed).apply()
                 }
                 plainPrefs(ctx).edit().remove(key).apply()
-                return
+                return true
             } catch (_: Exception) {
                 // Write failed: keep the value in plain prefs rather than losing
                 // it, and drop the handle so the next call retries the keystore.
                 encryptedPrefs = null
             }
         }
+        // Only reached for a removal, or with the user's consent to plaintext.
+        if (trimmed.isNotBlank() && !plaintextAllowed(ctx)) return false
         val plain = plainPrefs(ctx)
         if (trimmed.isBlank()) {
             plain.edit().remove(key).apply()
         } else {
             plain.edit().putString(key, trimmed).apply()
         }
+        return true
     }
 
     /**
@@ -261,22 +290,24 @@ object SecurePrefs {
         provider: Provider? = null,
     ): String = getScopedKey(ctx, KEY_STT_API_KEY, provider?.let(::sttKeyFor), provider)
 
+    /** False when the key was not stored (see [putKey]). */
     fun putSttApiKey(
         ctx: Context,
         value: String,
         provider: Provider? = null,
-    ) = putScopedKey(ctx, KEY_STT_API_KEY, provider?.let(::sttKeyFor), provider, value)
+    ): Boolean = putScopedKey(ctx, KEY_STT_API_KEY, provider?.let(::sttKeyFor), provider, value)
 
     fun getChatApiKey(
         ctx: Context,
         provider: Provider? = null,
     ): String = getScopedKey(ctx, KEY_CHAT_API_KEY, provider?.let(::chatKeyFor), provider)
 
+    /** False when the key was not stored (see [putKey]). */
     fun putChatApiKey(
         ctx: Context,
         value: String,
         provider: Provider? = null,
-    ) = putScopedKey(ctx, KEY_CHAT_API_KEY, provider?.let(::chatKeyFor), provider, value)
+    ): Boolean = putScopedKey(ctx, KEY_CHAT_API_KEY, provider?.let(::chatKeyFor), provider, value)
 
     fun hasSttApiKey(
         ctx: Context,
@@ -326,12 +357,9 @@ object SecurePrefs {
         providerKey: String?,
         provider: Provider?,
         value: String,
-    ) {
-        if (providerKey == null || provider == null) {
-            putKey(ctx, purposeKey, value)
-            return
-        }
-        putKey(ctx, providerKey, value)
+    ): Boolean {
+        if (providerKey == null || provider == null) return putKey(ctx, purposeKey, value)
+        if (!putKey(ctx, providerKey, value)) return false
         val owner = getRaw(ctx, purposeKey + OWNER_SUFFIX)
         val ownsSharedSlot = owner.isNotBlank() && owner.equals(provider.name, ignoreCase = true)
         if (value.isBlank()) {
@@ -342,7 +370,7 @@ object SecurePrefs {
                 putKey(ctx, purposeKey + OWNER_SUFFIX, "")
             }
             putKey(ctx, KEY_API_KEY, "")
-            return
+            return true
         }
         // Mirror into the shared slot only while it is empty, and stamp it so
         // another provider can never inherit this credential.
@@ -350,6 +378,7 @@ object SecurePrefs {
             putKey(ctx, purposeKey, value)
             putKey(ctx, purposeKey + OWNER_SUFFIX, provider.name)
         }
+        return true
     }
 
     /**

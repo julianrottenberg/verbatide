@@ -82,6 +82,14 @@ sealed interface ProviderDialog {
         val provider: Provider,
     ) : ProviderDialog
 
+    /** The keystore failed: storing [value] needs the user's consent to plaintext. */
+    data class PlaintextConsent(
+        val provider: Provider,
+        val value: String,
+    ) : ProviderDialog {
+        override fun toString() = "PlaintextConsent(${provider.name})"
+    }
+
     data object CustomUrl : ProviderDialog
 
     data object CustomModel : ProviderDialog
@@ -146,12 +154,19 @@ class ProviderSettingsState internal constructor(
         value: String,
     ) {
         scope.launch {
-            withContext(Dispatchers.IO) {
-                if (purpose == Purpose.STT) {
-                    SecurePrefs.putSttApiKey(appContext, value, p)
-                } else {
-                    SecurePrefs.putChatApiKey(appContext, value, p)
+            val stored =
+                withContext(Dispatchers.IO) {
+                    if (purpose == Purpose.STT) {
+                        SecurePrefs.putSttApiKey(appContext, value, p)
+                    } else {
+                        SecurePrefs.putChatApiKey(appContext, value, p)
+                    }
                 }
+            if (!stored) {
+                // Nothing was written: the keystore failed and the user has
+                // not agreed to unencrypted keys on this phone. Ask.
+                dialog = ProviderDialog.PlaintextConsent(p, value)
+                return@launch
             }
             keyVersion++
             onMessage(
@@ -541,6 +556,18 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                     },
             )
         }
+        is ProviderDialog.PlaintextConsent ->
+            ConfirmDialog(
+                title = stringResource(R.string.providers_plaintext_title),
+                text = stringResource(R.string.providers_plaintext_text, d.provider.displayName),
+                confirmLabel = stringResource(R.string.providers_plaintext_confirm),
+                destructive = true,
+                onConfirm = {
+                    SecurePrefs.allowPlaintext(state.appContext)
+                    state.saveKey(d.provider, d.value)
+                },
+                onDismiss = { state.closeIf(d) },
+            )
         is ProviderDialog.RemoveKey ->
             ConfirmDialog(
                 title = stringResource(R.string.providers_remove_key_title, d.provider.displayName),

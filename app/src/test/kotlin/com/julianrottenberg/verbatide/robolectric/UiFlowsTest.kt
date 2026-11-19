@@ -93,7 +93,10 @@ class UiFlowsTest {
 
     @Test fun `an import that moves the Custom endpoint warns and removes the Custom key`() {
         prefs.edit().putString("custom_stt_base_url", "https://mine.example/v1/audio/transcriptions").commit()
-        SecurePrefs.putSttApiKey(ctx, "sk-custom-secret-123456", com.julianrottenberg.verbatide.Provider.CUSTOM)
+        // Robolectric has no Android keystore, so storing a key needs the
+        // user's plaintext consent, as on a phone whose keystore is broken.
+        SecurePrefs.allowPlaintext(ctx)
+        assertTrue(SecurePrefs.putSttApiKey(ctx, "sk-custom-secret-123456", com.julianrottenberg.verbatide.Provider.CUSTOM))
         val json = """{"backup_version":4,"values":{"custom_stt_base_url":"https://other.example/v1/audio/transcriptions"}}"""
         compose.setContent { VerbatideTheme { ImportReviewDialog(json = json, onMessage = {}, onDismiss = {}) } }
         idleIo()

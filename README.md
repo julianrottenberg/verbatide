@@ -103,7 +103,7 @@ The short version: there is no account, no analytics, no ads and no backend.
 - On-device mode keeps audio on the phone.
 - Cloud mode sends the WAV to the transcription provider you selected; cleanup sends the transcript to the cleanup provider, only when cleanup is on.
 - History, kept recordings, the diagnostic log and your settings stay in app-private storage.
-- API keys are held in Android Keystore-backed encrypted preferences. If this phone's keystore is unavailable, the app falls back to plain app-private storage and says so under **Privacy & data › API keys**.
+- API keys are held in Android Keystore-backed encrypted preferences. If this phone's keystore is unavailable, a key is stored unencrypted only after you confirm it in the key dialog, and **Privacy & data › API keys** says so. An import never stores a key unencrypted; it skips it and tells you.
 - Android backup is disabled app-wide, and the backup rules also exclude the plain settings file, the encrypted key file, history, recordings and the diagnostic log.
 
 Full policy: [PRIVACY.md](PRIVACY.md). Threat model and data flows: [docs/security.md](docs/security.md).

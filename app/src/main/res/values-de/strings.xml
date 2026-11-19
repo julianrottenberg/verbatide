@@ -331,6 +331,13 @@
     <string name="providers_key_used_for_warn">Wird für %1$s verwendet. Nur auf diesem Gerät gespeichert. Achtung: Der Keystore dieses Geräts funktioniert nicht, der Schlüssel wird deshalb unverschlüsselt gespeichert.</string>
     <string name="providers_save_key">Schlüssel speichern</string>
     <string name="providers_fal_storage_note">fal.ai lädt jede Aufnahme zuerst in seinen eigenen Dateispeicher und transkribiert sie von dort. Verbatide kann diese Kopie nicht löschen; wie lange sie bleibt, entscheidet fal.ai.</string>
+    <string name="providers_plaintext_title">Schlüssel unverschlüsselt speichern?</string>
+    <string name="providers_plaintext_text">Der Schlüsselspeicher dieses Telefons funktioniert gerade nicht, deshalb kann Verbatide den %1$s-Schlüssel nicht verschlüsseln. Es wurde nichts gespeichert. Unverschlüsselt liegt der Schlüssel im privaten Speicher der App, wo ihn Root-Zugriff oder ein vollständiges Geräteabbild lesen könnte. Du kannst auch abbrechen und es später erneut versuchen.</string>
+    <string name="providers_plaintext_confirm">Unverschlüsselt speichern</string>
+    <plurals name="import_keys_skipped">
+        <item quantity="one">%1$d Schlüssel wurde nicht importiert: Dieses Telefon kann ihn gerade nicht verschlüsseln. Füge ihn unter Transkription oder Bereinigung hinzu, um selbst zu entscheiden.</item>
+        <item quantity="other">%1$d Schlüssel wurden nicht importiert: Dieses Telefon kann sie gerade nicht verschlüsseln. Füge sie unter Transkription oder Bereinigung hinzu, um selbst zu entscheiden.</item>
+    </plurals>
     <string name="providers_key_blank">Füge deinen API-Schlüssel ein</string>
     <string name="providers_key_spaces">Ein API-Schlüssel enthält keine Leerzeichen</string>
     <string name="providers_remove_key">Schlüssel entfernen</string>
