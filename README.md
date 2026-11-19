@@ -33,7 +33,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed under **Personalize › App tones**.
 - **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph" or "new line", or only "delete that", "scratch that" or "undo that" to remove the last insertion (it stays in History).
 - **Backup to your own server.** Optional and off by default: a WebDAV folder (Nextcloud, ownCloud, a NAS) gets one file encrypted on the phone with your backup password, on demand or daily on Wi-Fi. Settings always; API keys and recent history only if you include them; recordings never.
-- **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default), grouped by day and searchable. Open an entry to copy, share, play its recording, re-transcribe it, re-run cleanup or see what cleanup changed. Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
+- **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default), grouped by day and searchable. Open an entry to copy, share, play its recording, re-transcribe it, re-run cleanup or see what cleanup changed. Keeping the audio is off by default; when on, a kept WAV, stored encrypted, lets you re-transcribe a dictation later. History and recordings are encrypted at rest on the phone.
 - **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors (status codes only, never the text), plus a benchmark that times your providers against your own audio.
 - **English and German.** The interface follows the phone's language. On-device, Parakeet 0.6B v3 covers 25 European languages and Whisper Base 99; in the cloud, pick the spoken language or let the provider detect it.
 - **Accessible.** The bubble is a real button for TalkBack and Switch Access, with actions to discard a recording and to move it without dragging; text scales to 200% without clipping, and a test holds every text color in both themes to WCAG's 4.5:1 contrast.
@@ -90,6 +90,8 @@ Everything except fal.ai speaks the same OpenAI-compatible contract: multipart `
 | fal.ai | `wizper` | none | Transcription only, queue API, audio uploaded to fal storage |
 | Custom | your model | your model | `https` only, except `http://localhost` and `http://127.0.0.1` |
 
+**Custom and self-hosted endpoints.** The Custom provider takes any OpenAI-compatible address, but only `https://`; plain `http://` is accepted for `localhost` and `127.0.0.1` alone, and the app refuses `http://192.168…` or any other address on your network on purpose. Over plain http your API key and your audio would cross the network unencrypted, and on public Wi-Fi anyone on the same network could read them or answer in the server's place. For a server at home, give it an https address instead: [Tailscale](https://tailscale.com/kb/1153/enabling-https) can issue a real HTTPS certificate for a machine on your tailnet, or put a reverse proxy such as [Caddy](https://caddyserver.com/) with a certificate in front of it.
+
 Model names can be overridden per provider. Keys are stored per provider and per half of the pipeline, so transcription and cleanup can live on different accounts.
 
 **Fallback:** if a provider fails for any reason (empty answer, rate limit, server or network error, time-out), the next chain entry is tried. Only 402 (out of quota) and 401/403 (key rejected) park a provider for 24 hours, even if it was the last entry; parked providers move to the back of the chain. Cleanup follows the same rules.
@@ -114,7 +116,7 @@ The short version: there is no account, no analytics, no ads and no backend.
 
 - On-device mode keeps audio on the phone.
 - Cloud mode sends the WAV to the transcription provider you selected; cleanup sends the transcript to the cleanup provider, only when cleanup is on.
-- History, kept recordings, the diagnostic log and your settings stay in app-private storage.
+- History, kept recordings, the diagnostic log and your settings stay in app-private storage. History and kept recordings are also encrypted (AES-256-GCM) under a key that the Android Keystore protects; on a phone with no working keystore they stay plain, as before.
 - API keys are held in Android Keystore-backed encrypted preferences. If this phone's keystore is unavailable, a key is stored unencrypted only after you confirm it in the key dialog, and **Privacy & data › API keys** says so. An import never stores a key unencrypted; it skips it and tells you.
 - Android backup is disabled app-wide, and the backup rules also exclude the plain settings file, the encrypted key file, history, recordings and the diagnostic log.
 

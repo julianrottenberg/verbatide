@@ -5,6 +5,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -134,10 +135,40 @@ class TranscriberClientRequestTest {
     }
 
     @Test
+    fun `the request on the wire is byte for byte the one built from a joined WAV`() {
+        stub()
+        val pcm = ByteArray(40_000) { (it * 13 + it / 5).toByte() }
+        val sent = CountDownLatch(1)
+        TranscriberClient.transcribe(
+            audio = WavAudio.fromPcm(pcm),
+            apiKey = "sk-test",
+            sttUrl = OPENAI,
+            language = "de",
+        ) { sent.countDown() }
+        assertTrue(sent.await(5, TimeUnit.SECONDS))
+        val actual = seen.get()!!.body as MultipartBody
+
+        // The same parts, with the file part as the old code built it: the whole WAV in one array.
+        val oldStyle = MultipartBody.Builder(actual.boundary).setType(MultipartBody.FORM)
+        for (part in actual.parts) {
+            val isFile = part.headers?.get("Content-Disposition")?.contains("filename=") == true
+            val body = if (isFile) WavWriter.encode(pcm).toRequestBody("audio/wav".toMediaType()) else part.body
+            oldStyle.addPart(part.headers, body)
+        }
+        val expected = oldStyle.build()
+
+        assertEquals("Content-Length", expected.contentLength(), actual.contentLength())
+        val expectedBytes = Buffer().also { expected.writeTo(it) }.readByteArray()
+        val actualBytes = Buffer().also { actual.writeTo(it) }.readByteArray()
+        assertEquals(expectedBytes.size.toLong(), actual.contentLength())
+        assertTrue("same bytes", expectedBytes.contentEquals(actualBytes))
+    }
+
+    @Test
     fun `budget grows with audio length inside its bounds`() {
-        val tiny = TranscriberClient.budgetMs(ByteArray(44 + 3200))
-        val oneMinute = TranscriberClient.budgetMs(ByteArray(44 + 32_000 * 60))
-        val tenMinutes = TranscriberClient.budgetMs(ByteArray(44 + 32_000 * 600))
+        val tiny = TranscriberClient.budgetMs(WavAudio.fromWav(ByteArray(44 + 3200)))
+        val oneMinute = TranscriberClient.budgetMs(WavAudio.fromWav(ByteArray(44 + 32_000 * 60)))
+        val tenMinutes = TranscriberClient.budgetMs(WavAudio.fromWav(ByteArray(44 + 32_000 * 600)))
 
         assertEquals(45_000L, tiny)
         assertEquals(90_000L, oneMinute)
@@ -198,7 +229,7 @@ class TranscriberClientRequestTest {
         val holder = AtomicReference<TranscriberClient.Result?>(null)
         val call =
             TranscriberClient.transcribe(
-                wavData = wav,
+                audio = WavAudio.fromWav(wav),
                 apiKey = apiKey,
                 sttUrl = url,
                 sttModel = model,

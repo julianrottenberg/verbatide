@@ -92,7 +92,7 @@ private class FakeRecording : RecordingSink {
     private var owner = Long.MIN_VALUE
 
     override fun save(
-        wav: ByteArray,
+        pcm: ByteArray,
         owner: Long,
     ) {
         if (!keep) return

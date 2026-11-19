@@ -93,11 +93,11 @@ object FalTranscriber {
      * or a cancelled result — and the returned handle cancels only this call.
      */
     fun transcribe(
-        wavData: ByteArray,
+        audio: WavAudio,
         apiKey: String,
         language: String? = null,
         callback: (Result) -> Unit,
-    ): FalJob = start(OkHttpFalApi(client), wavData, apiKey, language, callback)
+    ): FalJob = start(OkHttpFalApi(client), audio, apiKey, language, callback)
 
     /** Cancels every call currently in flight (kept for existing callers). */
     fun cancel() {
@@ -106,7 +106,7 @@ object FalTranscriber {
 
     internal fun start(
         api: FalApi,
-        wavData: ByteArray,
+        audio: WavAudio,
         apiKey: String,
         language: String? = null,
         callback: (Result) -> Unit,
@@ -117,7 +117,7 @@ object FalTranscriber {
         Workers.run("fal-transcribe") {
             val result =
                 try {
-                    run(api, job, wavData, apiKey, language)
+                    run(api, job, audio, apiKey, language)
                 } catch (e: Exception) {
                     logE("transcribe error", e)
                     Result(null, e.message ?: "Unknown fal.ai error")
@@ -135,13 +135,13 @@ object FalTranscriber {
     internal fun run(
         api: FalApi,
         job: FalJob,
-        wavData: ByteArray,
+        audio: WavAudio,
         apiKey: String,
         language: String? = null,
     ): Result {
         if (job.isCancelled) return Result(null, CANCELLED)
-        if (wavData.size > TranscriberClient.MAX_WAV_BYTES) {
-            return Result(null, "Audio too large (${wavData.size / (1024 * 1024)} MB > 25 MB)")
+        if (audio.size > TranscriberClient.MAX_WAV_BYTES) {
+            return Result(null, "Audio too large (${audio.size / (1024 * 1024)} MB > 25 MB)")
         }
 
         // Upload to fal Storage first — wizper rejects data: URIs
@@ -152,7 +152,7 @@ object FalTranscriber {
         // request. fal has no documented delete API we can trust, so we do not
         // pretend to remove it; the fal.ai key dialog says so
         // (providers_fal_storage_note).
-        val fileUrl = api.upload(apiKey, wavData, job)
+        val fileUrl = api.upload(apiKey, audio, job)
         if (fileUrl == null) {
             return if (job.isCancelled) {
                 Result(null, CANCELLED)
@@ -331,7 +331,7 @@ object FalTranscriber {
 internal interface FalApi {
     fun upload(
         apiKey: String,
-        wavData: ByteArray,
+        audio: WavAudio,
         job: FalTranscriber.FalJob,
     ): String?
 
@@ -363,7 +363,7 @@ private class OkHttpFalApi(
 ) : FalApi {
     override fun upload(
         apiKey: String,
-        wavData: ByteArray,
+        audio: WavAudio,
         job: FalTranscriber.FalJob,
     ): String? {
         val initBody =
@@ -409,7 +409,7 @@ private class OkHttpFalApi(
         val putReq =
             Request.Builder()
                 .url(uploadUrl)
-                .put(wavData.toRequestBody("audio/wav".toMediaType()))
+                .put(audio.requestBody("audio/wav".toMediaType()))
                 .build()
         // Don't add Authorization to the signed URL.
         try {

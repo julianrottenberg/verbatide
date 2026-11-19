@@ -50,7 +50,7 @@
     <ul>
       <li><strong>On-device mode:</strong> your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.</li>
       <li><strong>Cloud mode:</strong> the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.</li>
-      <li><strong>Everything else:</strong> history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.</li>
+      <li><strong>Everything else:</strong> history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone. History and kept recordings are encrypted there (AES-256-GCM, under a key the Android Keystore protects); on a phone with no working Keystore they stay unencrypted.</li>
       <li><strong>Three kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, one check of an API key right after you save it, and an optional daily usage check that sends the word <code>ok</code> to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).</li>
     </ul>
 
@@ -58,9 +58,10 @@
     <table>
       <thead><tr><th>Data</th><th>Where it lives</th><th>Default</th></tr></thead>
       <tbody>
-        <tr><td>Recording of your voice</td><td>Memory during a dictation; a WAV file only if "Keep recordings" is on (<code>files/recordings/</code>)</td><td>Not kept</td></tr>
-        <tr><td>Transcripts</td><td><code>files/transcription_history.json</code></td><td>Kept, 90 days / 50 MB</td></tr>
+        <tr><td>Recording of your voice</td><td>Memory during a dictation; an encrypted WAV file only if "Keep recordings" is on (<code>files/recordings/</code>)</td><td>Not kept</td></tr>
+        <tr><td>Transcripts</td><td><code>files/transcription_history.json</code>, one encrypted line per dictation</td><td>Kept, 90 days / 50 MB</td></tr>
         <tr><td>Damaged history lines</td><td><code>files/transcription_history.json.corrupt</code>, written only when a crash cut a history write short, so the text in that line is not lost</td><td>Same period as history, at most 1 MB</td></tr>
+        <tr><td>Unreadable old history</td><td><code>files/transcription_history.json.locked</code>, only if the key that protects history was lost: the old file is set aside untouched</td><td>Until you delete all history</td></tr>
         <tr><td>Settings</td><td>App-private preferences: providers, chains, prompts, language, tones, retention</td><td>Kept</td></tr>
         <tr><td>API keys</td><td>Android Keystore-backed encrypted preferences</td><td>Kept until you clear them</td></tr>
         <tr><td>Diagnostic log</td><td><code>files/verbatide.log</code>, plus a 400-line in-memory buffer</td><td>Kept, capped</td></tr>
@@ -94,7 +95,7 @@
     </table>
 
     <p>fal.ai is different from the others: the app asks <code>rest.fal.ai</code> for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.</p>
-    <p>If you turn on <strong>Keep recordings</strong>, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are not encrypted. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.</p>
+    <p>If you turn on <strong>Keep recordings</strong>, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are encrypted on the phone (new ones; older ones from before this version stay as they were until they leave history) and are decrypted only in memory, as they are played or read for a re-run. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.</p>
     <p><strong>On-device fallback:</strong> if the on-device model is missing or still loading, nothing is sent anywhere unless you enabled "Use the cloud if the model isn't ready". That setting is off by default. When it triggers, the app says so on screen and records the fact in the diagnostic log.</p>
 
     <h2>Transcripts</h2>
@@ -169,7 +170,7 @@
         <tr><td>Settings</td><td>Until you clear app data</td><td>Android app info › Storage › Clear data</td></tr>
       </tbody>
     </table>
-    <p>Deleting all history deletes the history file, the damaged-lines file, any half-written temporary copy, and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.</p>
+    <p>Deleting all history deletes the history file, the damaged-lines file, any set-aside unreadable history, any half-written temporary copy, and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.</p>
 
     <h2>Children</h2>
     <p>Verbatide is a general-purpose dictation tool and is not directed at children. It has no account system and collects no personal information itself.</p>

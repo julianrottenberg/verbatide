@@ -55,6 +55,9 @@
     <string name="home_keys_reentry_body">This version keeps API keys in a new, more robust key store. Keys saved by the old version could not be carried over, so cloud transcription and cleanup need them again.</string>
     <string name="home_keys_reentry_open">Add keys</string>
     <string name="home_keys_reentry_dismiss">Dismiss</string>
+    <string name="home_history_locked_title">Older history could not be read</string>
+    <string name="home_history_locked_body">The key that protects your stored history is gone from this phone, for example after a reset of its key store or a restore onto another phone. The old file was left untouched and set aside; it is removed by Delete all history in Privacy &amp; data. New dictations are saved normally.</string>
+    <string name="home_history_locked_dismiss">Dismiss</string>
     <string name="home_setup_engine_other">Other options</string>
     <string name="home_setup_engine_large">It\'s a large download, so Wi-Fi is best. Other options has smaller models.</string>
     <string name="model_quality_parakeet_small">English · fast and accurate</string>
@@ -429,7 +432,7 @@
     <string name="providers_custom_url_support">Leave empty to clear. https:// only (http:// works for localhost).</string>
     <string name="providers_custom_model_title">Custom %1$s model</string>
     <string name="settings_endpoint_https">Enter a full web address that starts with https://</string>
-    <string name="settings_endpoint_localhost">http:// is only allowed for localhost. Use https://</string>
+    <string name="settings_endpoint_localhost">Plain http:// is only allowed for localhost: on your home network or a public Wi-Fi, others could read your key and audio. Use https:// (Tailscale or a reverse proxy such as Caddy can provide the certificate).</string>
     <string name="settings_endpoint_credentials">Put the key in the API key field, not in the address (no name:password@).</string>
     <string name="providers_model_placeholder_stt">e.g. voxtral-mini-2602</string>
     <string name="providers_model_placeholder_chat">e.g. mistral-small-latest</string>

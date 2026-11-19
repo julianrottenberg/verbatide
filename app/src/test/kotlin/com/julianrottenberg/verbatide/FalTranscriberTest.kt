@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * simply never called back. Both are pinned here through the injectable API.
  */
 class FalTranscriberTest {
-    private val wav = ByteArray(1024)
+    private val wav = WavAudio.fromWav(ByteArray(1024))
 
     private fun scripted(
         uploadFn: (FalTranscriber.FalJob) -> String? = { "https://files/a.wav" },
@@ -24,7 +24,7 @@ class FalTranscriberTest {
     ) = object : FalApi {
         override fun upload(
             apiKey: String,
-            wavData: ByteArray,
+            audio: WavAudio,
             job: FalTranscriber.FalJob,
         ) = uploadFn(job)
 

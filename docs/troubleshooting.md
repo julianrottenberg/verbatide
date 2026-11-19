@@ -124,6 +124,7 @@ If you dictate those exact phrases literally, turn **Personalize › Voice comma
 
 - **History off:** **Privacy & data › Save dictations** must be on. Turning it off stops new entries; it does not delete old ones.
 - **No audio:** a recording exists only if **Keep recordings** was on *and* history was on when you dictated. Without a WAV, the detail sheet has no Play or Re-transcribe action.
+- **"Older history could not be read" on Home:** the key that protects stored history is gone from this phone (a reset key store, or app data restored onto another phone). The old file was set aside untouched as `transcription_history.json.locked` and a new history started; **Delete all history** removes the old file. It cannot be opened without that key.
 - **Retention:** history drops the oldest entries at the size or age limit, and their WAVs go with them.
 - **Search:** the History tab filters on the text, the raw pre-cleanup text and the provider or model name. Clear the search field if old entries seem to have disappeared.
 

@@ -20,7 +20,8 @@ import javax.crypto.spec.GCMParameterSpec
  * which Google deprecated. The slot name is bound into every value as
  * associated data, so a value copied into another slot fails to decrypt
  * instead of becoming that slot's key. Slot names themselves are not secret
- * (`stt_api_key_groq`) and are stored as they are.
+ * (`stt_api_key_groq`) and are stored as they are. One slot holds the local
+ * data key that seals the history and kept recordings ([LocalData]).
  *
  * Construct through [open] in the app; the plain constructor takes any
  * [SecretKey] so the format can be tested on the JVM.
@@ -34,7 +35,20 @@ internal class KeystoreStore(
 ) {
     class Unreadable(
         cause: Throwable,
-    ) : Exception("stored value could not be decrypted", cause)
+    ) : Exception("stored value could not be decrypted", cause) {
+        /**
+         * True when the value itself is the problem (it fails authentication
+         * or is malformed), so a later try cannot succeed: the key it was
+         * sealed under is gone. False for a Keystore that failed just now,
+         * which may work again. Callers that would replace a key must check.
+         */
+        val permanent: Boolean
+            get() =
+                cause is javax.crypto.AEADBadTagException ||
+                    cause is javax.crypto.BadPaddingException ||
+                    cause is IllegalArgumentException ||
+                    cause is IllegalStateException
+    }
 
     fun contains(slot: String): Boolean = prefs.contains(slot)
 

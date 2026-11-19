@@ -55,6 +55,9 @@
     <string name="home_keys_reentry_body">Diese Version speichert API-Schlüssel in einem neuen, robusteren Schlüsselspeicher. Mit der alten Version gespeicherte Schlüssel ließen sich nicht übernehmen, daher brauchen Cloud-Transkription und Bereinigung sie erneut.</string>
     <string name="home_keys_reentry_open">Schlüssel hinzufügen</string>
     <string name="home_keys_reentry_dismiss">Ausblenden</string>
+    <string name="home_history_locked_title">Älterer Verlauf nicht lesbar</string>
+    <string name="home_history_locked_body">Der Schlüssel, der deinen gespeicherten Verlauf schützt, ist auf diesem Telefon nicht mehr vorhanden, zum Beispiel nach dem Zurücksetzen des Schlüsselspeichers oder einer Wiederherstellung auf einem anderen Telefon. Die alte Datei blieb unverändert und wurde beiseitegelegt; sie wird mit „Gesamten Verlauf löschen“ unter „Privatsphäre &amp; Daten“ entfernt. Neue Diktate werden ganz normal gespeichert.</string>
+    <string name="home_history_locked_dismiss">Ausblenden</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
     <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
     <string name="model_quality_parakeet_small">Englisch · schnell und genau</string>
@@ -429,7 +432,7 @@
     <string name="providers_custom_url_support">Leer lassen zum Entfernen. Nur https:// (http:// funktioniert für localhost).</string>
     <string name="providers_custom_model_title">Eigenes Modell für %1$s</string>
     <string name="settings_endpoint_https">Gib eine vollständige Webadresse ein, die mit https:// beginnt</string>
-    <string name="settings_endpoint_localhost">http:// ist nur für localhost erlaubt. Nutze https://</string>
+    <string name="settings_endpoint_localhost">Einfaches http:// ist nur für localhost erlaubt: im Heimnetz oder in einem öffentlichen WLAN könnten andere deinen Schlüssel und das Audio mitlesen. Nutze https:// (Tailscale oder ein Reverse-Proxy wie Caddy kann das Zertifikat liefern).</string>
     <string name="settings_endpoint_credentials">Der Schlüssel gehört ins Feld „API-Schlüssel“, nicht in die Adresse (kein name:passwort@).</string>
     <string name="providers_model_placeholder_stt">z. B. voxtral-mini-2602</string>
     <string name="providers_model_placeholder_chat">z. B. mistral-small-latest</string>

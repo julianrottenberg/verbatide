@@ -1,5 +1,7 @@
 package com.julianrottenberg.verbatide
 
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -45,6 +47,51 @@ class WavWriterTest {
         val wav = WavWriter.encode(pcm)
         assertEquals(48, wav.size)
         assertArrayEquals(pcm, wav.copyOfRange(44, 48))
+    }
+
+    // ---------- streaming: the same bytes as the joined WAV ----------
+
+    private fun pcm(n: Int) = ByteArray(n) { (it * 31 + it / 7).toByte() }
+
+    private fun bytesOf(body: okhttp3.RequestBody): ByteArray = okio.Buffer().also { body.writeTo(it) }.readByteArray()
+
+    @Test fun `the header alone is the old header`() {
+        for (n in listOf(0, 1, 100, 32_000)) {
+            assertArrayEquals(WavWriter.encode(pcm(n)).copyOfRange(0, 44), WavWriter.header(n))
+        }
+    }
+
+    @Test fun `writeTo writes exactly the encoded WAV`() {
+        for (n in listOf(0, 1, 3200, 1_000_001)) {
+            val out = java.io.ByteArrayOutputStream()
+            WavWriter.writeTo(out, pcm(n))
+            assertArrayEquals(WavWriter.encode(pcm(n)), out.toByteArray())
+        }
+    }
+
+    @Test fun `the upload body has the bytes and the length of the joined WAV`() {
+        val type = "audio/wav".toMediaType()
+        for (n in listOf(0, 1, 3200, 1_000_001)) {
+            val pcm = pcm(n)
+            val old = WavWriter.encode(pcm).toRequestBody(type)
+            val streaming = WavAudio.fromPcm(pcm).requestBody(type)
+            assertEquals(old.contentLength(), streaming.contentLength())
+            assertEquals(type, streaming.contentType())
+            assertArrayEquals(bytesOf(old), bytesOf(streaming))
+            // OkHttp may write a body again (a retry or a redirect).
+            assertArrayEquals(bytesOf(old), bytesOf(streaming))
+        }
+    }
+
+    @Test fun `a kept recording's bytes upload as they are`() {
+        val wav = WavWriter.encode(pcm(5000))
+        val audio = WavAudio.fromWav(wav)
+        assertEquals(wav.size, audio.size)
+        assertArrayEquals(wav, bytesOf(audio.requestBody("audio/wav".toMediaType())))
+        assertArrayEquals(wav, audio.toByteArray())
+        val tiny = WavAudio.fromWav(ByteArray(10) { it.toByte() })
+        assertEquals(10, tiny.size)
+        assertArrayEquals(ByteArray(10) { it.toByte() }, tiny.toByteArray())
     }
 
     private fun readInt(buf: ByteArray, off: Int): Int =

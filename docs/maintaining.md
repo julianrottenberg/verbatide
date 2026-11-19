@@ -87,7 +87,7 @@ All screens are Compose, and settings import is reviewed before it is applied.
 
 ## Testing notes
 
-- `CleanupTest`, `PostProcessorTest`, `VoiceCommandsTest`, `DictionaryTest`, `ModelDownloaderTest`, `ModelFilesTest`, `TranscriberClientTest`, `RetentionAndBackupTest`, `ToneManagerTest`, `HistoryTest`, `TextDiffTest`, `FallbackPolicyTest`, `FallbackProviderTest`, `HttpBodiesTest` and `SettingsLogicTest` cover the pure logic.
+- `CleanupTest`, `PostProcessorTest`, `VoiceCommandsTest`, `DictionaryTest`, `ModelDownloaderTest`, `ModelFilesTest`, `TranscriberClientTest`, `RetentionAndBackupTest`, `ToneManagerTest`, `HistoryTest`, `LocalDataCryptoTest`, `WavWriterTest`, `TextDiffTest`, `FallbackPolicyTest`, `FallbackProviderTest`, `HttpBodiesTest` and `SettingsLogicTest` cover the pure logic.
 - `CleanupGuard`, `BackupCrypto` and the import planner (`BackupPlanTest`) have dedicated tests.
 - Screenshot tests need `-Pverbatide.screenshots` and more memory than the 2 GiB CI container.
 - There is no instrumentation test suite; the accessibility service is verified by hand.

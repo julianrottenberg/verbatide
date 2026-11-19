@@ -6,9 +6,10 @@ This page is the technical companion to [SECURITY.md](../SECURITY.md): what Verb
 
 | Asset | Where it lives | Sensitivity |
 |---|---|---|
-| Audio of your voice | Memory; optionally `files/recordings/*.wav` | Highest: biometric-adjacent, contains everything you said |
-| Transcripts | `files/transcription_history.json`, clipboard, target app | High: same content as the audio, plus context |
+| Audio of your voice | Memory; optionally `files/recordings/*.wav.enc` (sealed) | Highest: biometric-adjacent, contains everything you said |
+| Transcripts | `files/transcription_history.json` (one sealed line per dictation), clipboard, target app | High: same content as the audio, plus context |
 | API keys | `KeystoreStore` (`verbatide_keys`, Keystore-held AES-256-GCM key) | High: billing and access to your provider accounts |
+| Local data key | One slot of `KeystoreStore` (`local_data_key_v1`), cached in memory | High: opens the history and the kept recordings; not a credential, never exported |
 | Settings and prompts | Plain `SharedPreferences` (`phonewhisper`), `app_tones` | Medium: endpoints, model names, custom instructions |
 | Diagnostic log | `files/verbatide.log`, 400-line memory buffer | Low to medium: provider, model, timing, redacted errors |
 | Dictionary | `files/dictionary.json` | Medium: names and jargon you use |
@@ -35,10 +36,10 @@ This page is the technical companion to [SECURITY.md](../SECURITY.md): what Verb
 
 ## Trust boundaries
 
-1. **App sandbox.** History, recordings, dictionary and log are ordinary app-private files. Any process with root, or an OS-level backup that ignores `allowBackup`, is outside the boundary.
+1. **App sandbox.** History and recordings are sealed (see "Data at rest" below); dictionary and log are ordinary app-private files. Any process with root, or an OS-level backup that ignores `allowBackup`, is outside the boundary. Sealing means a copy of the files alone (a device image, a backup that ignores the exclusions, a file read through a bug) is useless without this phone's Keystore; it does not defend against code running as the app, which can ask the Keystore for the key like the app does.
 2. **Android Keystore.** Key material is generated and held by the keystore; the app stores only ciphertext. A broken or absent keystore is a downgrade, not a crash. Saving a key first retries the keystore at once; if it still fails, `SecurePrefs.putKey` writes nothing and returns false, and the key dialog asks whether to store the key unencrypted. Only that explicit consent (remembered for the phone) lets a key into the plain prefs file. Imports never ask: such keys are skipped and reported.
 3. **Accessibility service.** This is the widest permission the app holds. It can read window content. The design limits what it does with that power (below).
-4. **Network.** TLS to system-trusted CAs. No pinning. Cleartext is blocked except loopback.
+4. **Network.** TLS to system-trusted CAs. No pinning. Cleartext is blocked except loopback; see "Network policy" for why a server on your home network needs https too.
 5. **Clipboard.** A system-wide shared buffer. Verbatide marks its clips sensitive and clears them quickly, but cannot enforce how other apps treat them.
 6. **Exported files.** Once written through the Storage Access Framework, the file belongs to wherever the user saved it.
 
@@ -57,13 +58,13 @@ No network request is made to transcribe. The service logs the model name and de
 ### Dictation, cloud
 
 ```
-mic → AudioCapture → WavWriter → HTTPS multipart → provider /v1/audio/transcriptions
+mic → AudioCapture → WavAudio (header + PCM, streamed, never joined) → HTTPS multipart → provider /v1/audio/transcriptions
                                        └─ fal.ai: rest.fal.ai upload → queue.fal.run
     → transcript → dictionary → voice commands → optional cleanup HTTPS
     → TextInjector → target field → optional history
 ```
 
-The WAV is capped at 25 MB. The request budget scales with audio length (`TranscriberClient.budgetMs`, 45 to 180 s). Cancelling a dictation cancels the in-flight call and invalidates late callbacks through the attempt token.
+The WAV is capped at 25 MB; the upload body writes its 44-byte header and then the PCM buffer straight into the connection, so there is no second 25 MB copy in memory (`WavAudio`). The request budget scales with audio length (`TranscriberClient.budgetMs`, 45 to 180 s). Cancelling a dictation cancels the in-flight call and invalidates late callbacks through the attempt token.
 
 ### Cleanup
 
@@ -92,7 +93,7 @@ It is off by default and runs only after the user turns it on in Diagnostics. Th
 - **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive's SHA-256 and size are pinned in `ModelDownloader.kt` and verified before extraction; a mismatch is refused. While a download runs, `ModelDownloadService` (a `dataSync` foreground service, the reason for the `FOREGROUND_SERVICE` permissions) keeps the process alive and stops when the download ends. Its progress notification is the only use of `POST_NOTIFICATIONS`. On Android 13 and later the app asks for it once, when the first download starts; the download runs whether or not you allow it.
 - **Benchmark:** sends kept audio to tested transcription providers and text to tested cleanup providers, after an on-screen confirmation.
 - **WebDAV backup (off by default, `CloudBackup`, `WebDavClient`):** PUT/GET/MKCOL of one file in the folder the user entered, with HTTP Basic auth. The file is a `BackupCrypto` envelope (PBKDF2-HMAC-SHA256 600k + AES-256-GCM) made on the phone with the user's backup password, so the server stores only ciphertext. https only (plain http to localhost only), no user info in the address, redirects not followed so the password cannot be sent elsewhere. The server password and the backup password are kept in `KeystoreStore`; neither is ever exported.
-- **Re-transcribe / re-run cleanup:** sends the kept WAV or the selected transcript through the configured chain.
+- **Re-transcribe / re-run cleanup:** sends the kept WAV (decrypted in memory for the request) or the selected transcript through the configured chain.
 
 ## Accessibility: exactly what is subscribed
 
@@ -156,6 +157,18 @@ Export state:
 
 - **Privacy & data** offers a keyless plain export (settings, tones and dictionary) and a keyed export protected by `BackupCrypto` (PBKDF2-HMAC-SHA256, 600k iterations (files record their own count, so older 310k exports still open), random 16-byte salt, AES-256-GCM, 128-bit tag, AAD bound to the format name, iteration count bounded on decrypt).
 
+## Data at rest
+
+History and kept recordings are sealed with one random 256-bit AES data key (`LocalDataCrypto`, `LocalData`).
+
+- **Why a data key.** Every Keystore operation is a binder call, far too slow for paging and searching thousands of history lines. The Keystore key (`KeystoreStore`) protects only the data key, which is stored in its own slot (`local_data_key_v1`) and cached in memory after the first use.
+- **The slot is not an API key.** `SecurePrefs` refuses to read or write it through the key API, no export or `CloudBackup.providerKeys` enumerates it (they list provider slots by name), the settings importer rejects the name, and the key list UI never shows it. Its value is registered with the redactor.
+- **History line.** `v1:` + base64(`iv` 12 bytes | ciphertext | 128-bit tag), AES/GCM/NoPadding, a fresh random IV per line, associated data `verbatide-history-v1`. A plain JSON line (it starts with `{`, every older version) still parses; the first use with a working key rewrites the file once through the usual temp file and rename, under the history lock. Paging, search, count and the newest-entry lookup read sealed and plain lines alike. A sealed line that fails authentication among lines that open is a damaged line and goes to the `.corrupt` sidecar like any other.
+- **Recording.** New recordings are `files/recordings/<id>.wav.enc`, a segmented AEAD in the STREAM construction (`RecordingFormat`): `"VREC" 0x02`, a random 7-byte nonce prefix, then segments of at most 64 KiB of plaintext, each AES-256-GCM under the data key with its 16-byte tag. The nonce is prefix | segment counter (4 bytes, big endian) | last flag (1 byte); the associated data is `verbatide-recording-v2:<id>` plus the header. A recording ends with exactly one final segment (empty only for an empty recording), so a dropped or cut final segment, a dropped or reordered middle segment, a segment from another file, a changed byte or a file renamed to another entry's id all fail to open. Old plain `<id>.wav` files stay readable. One GCM message per file was rejected because Android's Conscrypt buffers a whole GCM message until `doFinal`, for encrypting as well as decrypting. The WAV header and the PCM are written straight into a sealing stream that holds one segment; a re-transcription decrypts segment by segment into one array of exactly the plaintext size, and playback gives `MediaPlayer` a random-access `MediaDataSource` that decrypts only the segments it reads. No plaintext copy is ever written, and a sealed recording is never whole in memory during playback.
+- **No working encrypted store.** If the Keystore does not work and no sealed data exists, history and recordings stay plain, as before; this is the same consent model as for keys. Once it works, plain history is converted and plain recordings stay readable. If sealed data exists and the store fails right now, nothing sealed is read, rewritten or deleted and nothing is written in plain next to it; it resumes when the store does.
+- **Key lost.** When the slot cannot be decrypted (the Keystore key was reset, app data was restored on another phone: a failed authentication, not a failing Keystore), or the slot is missing while sealed data exists, the history file is moved, unchanged, to `transcription_history.json.locked`, which reads ignore and Delete all removes. A new key and a fresh history start, and the Home screen says once that older history could not be read on this phone. The old sealed lines are never called corrupt, rewritten or deleted. Sealed recordings that were kept cannot be opened any more and are cleaned up like other unreferenced recordings.
+- **Backups.** The WebDAV backup and the keyed export work on decrypted entries inside their own password-based envelope; restored entries are written sealed. Android backup and device transfer exclude everything, the key store and the data key included.
+
 ## Key storage
 
 - Two scopes per provider: `stt_api_key_<provider>` and `chat_api_key_<provider>`, plus shared `stt_api_key` / `chat_api_key` slots guarded by an `_owner` stamp.
@@ -178,6 +191,7 @@ Export state:
 - No user-installed CAs are trusted, so a debugging proxy cannot transparently read provider traffic unless the app is rebuilt.
 - No certificate pinning; a compromised public CA remains a risk, as with most apps.
 - Custom endpoints are checked in settings and again on import.
+- **Self-hosted servers on a home network.** Plain `http://` to `192.168.x.x`, `10.x.x.x` or a `.local` name is refused on purpose, not forgotten. The API key and the audio would cross the network unencrypted, and on a public or shared Wi-Fi anyone on the same network could read them or impersonate the server and answer with chosen text, which Verbatide would insert into a field. A private address does not make the path private: the phone leaves the house. Use an https address instead: Tailscale's HTTPS certificates (the name stays private to your tailnet) or a reverse proxy such as Caddy with a certificate in front of the server. The in-app message for such an address says this in plain words.
 - The app never talks to a Verbatide-operated host, because none exists.
 
 ## Supply chain
@@ -199,5 +213,7 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 
 - Model archives are pinned by SHA-256 in the source, so a swapped file in transit is caught; a change to the pin itself would have to be reviewed in the diff.
 - The clipboard is a shared surface; 600 ms is short, not zero. Plain fields avoid it entirely; formatted and web editors still use it.
-- History and recordings are plaintext inside the app sandbox, by design, because they are the same content.
+- History and recordings are sealed at rest, but the data key is available to code running as the app, and the transcript is plain in memory and on the clipboard while it is used. On a phone without a working Keystore they stay plain (with the same consent model as keys).
+- A key that is gone for good means the older history cannot be read; the file is kept aside, not repaired.
+- Re-transcribing or benchmarking a kept recording holds its plaintext in memory (up to 25 MB), plus one 64 KiB segment; writing and playing hold a segment only.
 - A user who grants accessibility to a malicious app has already lost the game; Verbatide's own scope is narrow, but the platform permission is not.

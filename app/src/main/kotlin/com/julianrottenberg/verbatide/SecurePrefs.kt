@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * API keys (and only API keys) live in [KeystoreStore]: AES-256-GCM under a
- * key the Android Keystore holds. All other prefs stay in plain SharedPreferences so a
+ * API keys (and the backup credentials) live in [KeystoreStore]: AES-256-GCM
+ * under a key the Android Keystore holds. The same store also holds one slot
+ * that is not a credential, the local data key ([LocalData.SLOT]); this class
+ * never reads, writes or exports it. All other prefs stay in plain SharedPreferences so a
  * keystore failure doesn't brick the app — we fall back gracefully, but the
  * Settings screen says so, because "silently unencrypted" is a bad surprise.
  *
@@ -65,6 +67,14 @@ object SecurePrefs {
         return value
     }
 
+    /** Redact-by-value for a secret held outside the key slots (the local data key). */
+    internal fun registerSecret(value: String) {
+        if (value.length >= 8) seenSecrets.add(value)
+    }
+
+    /** Slots of the encrypted store that are not credentials; no caller may read or write them through the key API. */
+    private fun isReservedSlot(key: String): Boolean = key == LocalData.SLOT
+
     /** API key slots and the backup credentials: kept encrypted, redacted by value. Owner stamps are not secrets. */
     private fun isSecretSlot(key: String): Boolean = (key.contains("api_key") && !key.endsWith(OWNER_SUFFIX)) || key in CloudBackup.SECRET_SLOTS
 
@@ -111,6 +121,14 @@ object SecurePrefs {
                 plainPrefs(ctx).edit().putBoolean(KEY_KEYS_NEED_REENTRY, true).apply()
             }
         }
+    }
+
+    /** Tests: use [testStore] as the encrypted store, or null to forget the current one. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setStoreForTest(testStore: KeystoreStore?) {
+        store = testStore
+        legacyChecked = true
+        encryptedUnavailableAt = 0L
     }
 
     fun keysNeedReentry(ctx: Context): Boolean = plainPrefs(ctx).getBoolean(KEY_KEYS_NEED_REENTRY, false)
@@ -207,6 +225,7 @@ object SecurePrefs {
         ctx: Context,
         key: String,
     ): String {
+        if (isReservedSlot(key)) return ""
         val enc = storeOrNull(ctx)
         if (enc != null) {
             try {
@@ -234,6 +253,7 @@ object SecurePrefs {
         ctx: Context,
         key: String,
     ): String {
+        if (isReservedSlot(key)) return ""
         val enc = storeOrNull(ctx)
         if (enc != null) {
             return try {
@@ -259,6 +279,7 @@ object SecurePrefs {
         key: String,
         value: String,
     ): Boolean {
+        if (isReservedSlot(key)) return false
         val trimmed = value.trim()
         if (trimmed.isNotBlank() && !canStoreKey(ctx)) return false
         if (trimmed.length >= 8 && isSecretSlot(key)) seenSecrets.add(trimmed)
