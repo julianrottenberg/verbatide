@@ -10,8 +10,8 @@ import kotlin.concurrent.thread
  */
 class PendingRecording(
     private val ctx: Context,
-) {
-    @Volatile var id: String? = null
+) : RecordingSink {
+    @Volatile override var id: String? = null
         private set
 
     @Volatile private var durMs: Int = 0
@@ -30,7 +30,7 @@ class PendingRecording(
      * once, so a later dictation's file is never the one deleted; the disk
      * work happens on a worker thread.
      */
-    fun discard() {
+    override fun discard() {
         val old = detach() ?: return
         thread(name = "verbatide-history") {
             RecordingStore.delete(ctx, old)
@@ -39,13 +39,13 @@ class PendingRecording(
     }
 
     /** True when this dictation's audio should be kept (so it is worth encoding a WAV for it). */
-    fun wanted(): Boolean {
+    override fun wanted(): Boolean {
         val p = AppPrefs.of(ctx)
         return RecordingStore.enabled(p) && HistoryManager.enabled(p)
     }
 
     /** Writes [wav] when the user opted into keeping audio. The id is only published once the write worked. */
-    fun save(wav: ByteArray) {
+    override fun save(wav: ByteArray) {
         val p = AppPrefs.of(ctx)
         if (!RecordingStore.enabled(p) || !HistoryManager.enabled(p)) return
         val newId = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
@@ -61,7 +61,7 @@ class PendingRecording(
     }
 
     /** A history record for one dictation; the timestamp is set on delivery. Checks the file on disk. */
-    fun entry(
+    override fun entry(
         text: String,
         provider: String,
         model: String,
@@ -84,7 +84,7 @@ class PendingRecording(
     }
 
     /** Appends [e] on a worker thread (a full read + rewrite of the history file), handing the audio over to it. */
-    fun record(e: HistoryEntry) {
+    override fun record(e: HistoryEntry) {
         // Hand the file reference over before the write: the entry owns it even
         // if the append happens on another thread. It stays marked in flight
         // (since save) until the entry is on disk.

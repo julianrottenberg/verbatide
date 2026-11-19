@@ -18,15 +18,15 @@ import kotlin.concurrent.thread
  * and insertion into the focused field of whatever app is in front.
  *
  * Collaborators: [BubbleView] draws the button, [AudioCapture] records,
- * [TextInjector] captures the target field at stop and inserts into it.
- * This class is the state machine and the provider pipeline.
+ * [TextInjector] captures the target field at stop and inserts into it,
+ * [DictationPipeline] does everything after the recorder stops. This class
+ * is the state machine around them.
  */
 class WhisperAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var instance: WhisperAccessibilityService? = null
             private set
         private const val TAG = "Verbatide"
-        private const val SAMPLE_RATE = AudioCapture.SAMPLE_RATE
 
         // Settings keys owned by the service.
         const val KEY_LOCAL_CLOUD_FALLBACK = "local_cloud_fallback"
@@ -67,7 +67,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
 
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var injector: TextInjector
+    private val injector by lazy { TextInjector(this) }
 
     private var overlay: BubbleOverlay? = null
     private var focusTracker: FocusTracker? = null
@@ -75,24 +75,38 @@ class WhisperAccessibilityService : AccessibilityService() {
     @Volatile private var capture: AudioCapture? = null
     private var recordingStartedAt = 0L
 
-    /**
-     * Bumped by every new dictation and by cancellation. Each pipeline stage
-     * receives the token it started with and drops itself when it no longer
-     * matches, so a late response from a cancelled attempt never inserts text.
-     * The token is passed down explicitly: re-reading it at each fallback hop
-     * would let a hop that starts after a cancel adopt the new value.
-     */
-    @Volatile private var attemptToken = 0L
+    /** Everything after the recorder stops: transcription, cleanup, insertion, history. */
+    private val pipeline by lazy {
+        DictationPipeline(
+            prefs = prefs(),
+            processor = TranscriptProcessor { DictionaryManager.applyReplacements(this, it) },
+            local = EngineLocalStt(this),
+            sttTransport = CloudSttTransport(this),
+            chatTransport = CloudChatTransport(this),
+            health = PrefsHealthStore(prefs()),
+            field = injector,
+            recording = PendingRecording(this),
+            lookups = ContextDictationLookups(this),
+            ui =
+                object : DictationUi {
+                    override fun progress(text: String) = showFeedback(text, 0)
 
-    /** Audio kept for this dictation, if the user opted in, and the history entry that takes it over. */
-    private val recording by lazy { PendingRecording(this) }
-
-    /** This dictation's running STT or cleanup chain; cancelling it never touches a benchmark's or redo's calls. */
-    @Volatile private var chainRun: Cancellable? = null
-
-    /** The field captured when recording stopped; the only place text may go. */
-    @Volatile private var pendingTarget: TextInjector.Target? = null
-
+                    override fun finished(
+                        message: String?,
+                        durationMs: Long,
+                    ) {
+                        state = State.IDLE
+                        if (message != null) overlay?.showMessage(message, durationMs) else overlay?.hideMessage()
+                    }
+                },
+            // getString(id, *emptyArray()) still runs String.format, which
+            // would choke on a literal % in a string that takes no arguments.
+            strings = UiStrings { id, args -> if (args.isEmpty()) getString(id) else getString(id, *args) },
+            threads = HandlerDictationThreads(handler),
+            clock = SystemDictationClock,
+            log = LogStoreDictationLog(TAG),
+        )
+    }
 
     private val recordingTicker =
         object : Runnable {
@@ -120,7 +134,6 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
-        injector = TextInjector(this)
         PostProcessor.migrateLegacyDefaultPrompt(this)
         LogStore.attach(this)
         overlay =
@@ -195,14 +208,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         instance = null
         // A destroyed service must not keep the mic open or insert a late
         // response into another app.
-        attemptToken++
+        pipeline.cancel()
         handler.removeCallbacksAndMessages(null)
         capture?.discard()
         capture = null
-        recording.discard()
-        pendingTarget = null
-        chainRun?.cancel()
-        chainRun = null
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         focusTracker?.quit()
         focusTracker = null
@@ -301,7 +310,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         if (prefs().getBoolean("use_local", true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
         capture = c
         // New dictation → new identity for its callbacks.
-        attemptToken++
+        pipeline.invalidate()
         recordingStartedAt = SystemClock.elapsedRealtime()
         state = State.RECORDING
         haptic(true)
@@ -314,7 +323,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private fun discardRecording() {
         if (state != State.RECORDING) return
         handler.removeCallbacks(recordingTicker)
-        attemptToken++
+        pipeline.invalidate()
         capture?.discard()
         capture = null
         state = State.IDLE
@@ -324,25 +333,10 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     private fun cancelTranscription() {
         Log.i(TAG, "Cancel requested")
-        // Invalidate every in-flight callback, then abort this service's own
-        // transports (a benchmark or redo run holds its own).
-        attemptToken++
-        chainRun?.cancel()
-        chainRun = null
-        pendingTarget = null
-        // A cancelled dictation gets no history entry, so its kept audio
-        // would be an orphan nobody can see or delete.
-        recording.discard()
+        pipeline.cancel()
         state = State.IDLE
         showFeedback(getString(R.string.service_cancelled), 1500)
     }
-
-    /**
-     * Something the user must hear about this dictation beyond the result
-     * (it was cut at the length limit, the mic failed). Shown while working
-     * and again with the result. Main thread only.
-     */
-    private var pendingNotice: String? = null
 
     private fun stopAndTranscribe(notice: String? = null) {
         handler.removeCallbacks(recordingTicker)
@@ -350,7 +344,6 @@ class WhisperAccessibilityService : AccessibilityService() {
         capture = null
         state = State.TRANSCRIBING
         haptic(true)
-        pendingNotice = notice
         showFeedback(
             if (notice != null) getString(R.string.service_notice_transcribing, notice) else getString(R.string.service_transcribing),
             durationMs = 0,
@@ -358,372 +351,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         )
         // The field the user dictated into, captured now: the result goes
         // there and nowhere else, even if they switch apps while waiting.
-        pendingTarget = injector.captureTarget()
-        val token = attemptToken
-        // Any handle still held belongs to a dictation that was superseded
-        // before it reached history; it must not leak into this one.
-        recording.discard()
-        thread(name = "verbatide-stop") {
-            val pcm = c.stop()
-            if (token != attemptToken) return@thread
-            if (pcm.size < SAMPLE_RATE / 5) { // under 0.1 s
-                finish(token, getString(R.string.service_nothing_recorded))
-                return@thread
-            }
-            val useLocal = prefs().getBoolean("use_local", true)
-            if (useLocal) transcribeLocal(pcm, token) else transcribeApi(pcm, token, fromLocalFallback = false)
-        }
-    }
-
-    /** Returns to idle with a message, if [token] is still the live dictation. */
-    private fun finish(
-        token: Long,
-        message: String?,
-        durationMs: Long = 3500,
-    ) {
-        handler.post {
-            if (token != attemptToken) return@post
-            pendingTarget = null
-            pendingNotice = null
-            state = State.IDLE
-            if (message != null) overlay?.showMessage(message, durationMs) else overlay?.hideMessage()
-        }
-    }
-
-    /**
-     * On-device transcription. Fails closed: when the model is missing or still
-     * loading, audio is NOT sent to the cloud unless the user explicitly turned
-     * on the cloud fallback, and then the result says so.
-     */
-    private fun transcribeLocal(
-        pcm: ByteArray,
-        token: Long,
-    ) {
-        // Waits for a load that is still running at service start.
-        val local = LocalEngine.ensureLoaded(this)
-        if (!local) {
-            if (prefs().getBoolean(KEY_LOCAL_CLOUD_FALLBACK, false)) {
-                LogStore.add(TAG, "On-device model not ready; cloud fallback is on")
-                transcribeApi(pcm, token, fromLocalFallback = true)
-            } else {
-                LogStore.add(TAG, "On-device model not ready; nothing sent")
-                finish(token, getString(R.string.service_local_missing), 6000)
-            }
-            return
-        }
-        // Keep audio for local dictations too, when the user opted in (and
-        // only then pay for a WAV copy of the recording).
-        if (recording.wanted()) recording.save(WavWriter.encode(pcm))
-        if (token != attemptToken) {
-            recording.discard()
-            return
-        }
-        val localModel = LocalEngine.loadedModel.ifBlank { LocalTranscriber.resolveModel(this) }
-        try {
-            val t0 = SystemClock.elapsedRealtime()
-            val text = LocalEngine.transcribe(pcm, SAMPLE_RATE) { token == attemptToken }
-            if (token != attemptToken) {
-                recording.discard()
-                return
-            }
-            if (text == null) {
-                recordLocalFailure(localModel, "on-device model unloaded")
-                finish(token, getString(R.string.service_local_unloaded))
-                return
-            }
-            val ms = SystemClock.elapsedRealtime() - t0
-            Log.i(TAG, "Local transcription: ${ms}ms, ${pcm.size / AudioCapture.BYTES_PER_SECOND}s audio")
-            if (token != attemptToken) return
-            handleTranscription(
-                rawText = text,
-                provider = "on-device",
-                model = localModel,
-                sttMs = ms,
-                token = token,
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Local transcription failed", e)
-            LogStore.add(TAG, "On-device transcription failed: ${e.javaClass.simpleName}")
-            recordLocalFailure(localModel, "on-device error: ${e.javaClass.simpleName}")
-            finish(token, getString(R.string.service_local_failed, e.message ?: e.javaClass.simpleName))
-        }
-    }
-
-    /** Like a failed cloud attempt: kept audio becomes a retryable history entry instead of an orphan. */
-    private fun recordLocalFailure(
-        model: String,
-        failure: String,
-    ) {
-        if (recording.id == null) return
-        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure))
-    }
-
-    private val sttTransport by lazy { CloudSttTransport(this) }
-    private val chatTransport by lazy { CloudChatTransport(this) }
-    private val processor by lazy { TranscriptProcessor { DictionaryManager.applyReplacements(this, it) } }
-
-    private fun transcribeApi(
-        pcm: ByteArray,
-        token: Long,
-        fromLocalFallback: Boolean,
-    ) {
-        val wav = WavWriter.encode(pcm)
-        val p = prefs()
-        // Chain order, minus providers the usage check already knows are dry,
-        // minus anything without a key or (Custom) without a URL.
-        val usable = ProviderChain.usable(p, ProviderConfig.Purpose.STT) { SecurePrefs.getSttApiKey(this, it).isNotBlank() }
-        if (usable.isEmpty()) {
-            val chain = ProviderConfig.chain(p, ProviderConfig.Purpose.STT)
-            finish(
-                token,
-                if (chain.size > 1) {
-                    getString(R.string.service_no_key_multi)
-                } else {
-                    getString(R.string.service_no_key_single)
-                },
-                5000,
-            )
-            return
-        }
-        if (fromLocalFallback) showFeedback(getString(R.string.service_local_fallback, usable.first().displayName), 0)
-        // Keep the audio once, before the first request, so a failed dictation
-        // can be retried from history. Already on a worker thread here.
-        recording.save(wav)
-        val language = p.getString("stt_language", "auto")
-        val vocabulary = DictionaryManager.outputTerms(this) // reads the dictionary file
-        handler.post { startStt(wav, usable, language, vocabulary, token, fromLocalFallback) }
-    }
-
-    /** Main thread. The chain tries [usable] in order: the whole backup-provider rule lives in [ProviderChain]. */
-    private fun startStt(
-        wav: ByteArray,
-        usable: List<Provider>,
-        language: String?,
-        vocabulary: List<String>,
-        token: Long,
-        fromLocalFallback: Boolean,
-    ) {
-        if (token != attemptToken) return
-        val p = prefs()
-        val budget = TranscriberClient.budgetMs(wav)
-        chainRun =
-            newChain(ProviderConfig.Purpose.STT, usable, token, "STT", logAccepted = true, budget + 5_000L) { ProviderConfig.sttModelFor(p, it) }
-                .runStt(sttTransport, wav, language, vocabulary) { o ->
-                    when (o) {
-                        is ChainOutcome.Accepted -> {
-                            val hint = TranscriptProcessor.languageHint(p.getString("stt_language", "auto") ?: "auto", o.language)
-                            val note = if (fromLocalFallback) getString(R.string.service_local_fallback_note, o.provider.displayName) else null
-                            thread(name = "verbatide-result") {
-                                handleTranscription(o.text, hint, o.provider.name.lowercase(), ProviderConfig.sttModelFor(p, o.provider), o.index, o.ms, token, note)
-                            }
-                        }
-                        is ChainOutcome.Failed -> sttFailed(o, ProviderConfig.sttModelFor(p, o.provider), budget, token)
-                    }
-                }
-    }
-
-    /** Main thread: the last provider failed. */
-    private fun sttFailed(
-        o: ChainOutcome.Failed,
-        model: String,
-        budgetMs: Long,
-        token: Long,
-    ) {
-        val summary = SafeError.summary(o.error)
-        // Failed dictations still get an entry when the audio was kept, so
-        // the user can retry the recording from history.
-        if (recording.id != null) {
-            // entry() checks the file on disk: off the main thread.
-            thread(name = "verbatide-history") {
-                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary))
-            }
-        }
-        val message =
-            when {
-                o.timedOut -> getString(R.string.service_timeout, o.provider.displayName, budgetMs / 1000)
-                o.error == null -> getString(R.string.service_no_speech)
-                else -> getString(R.string.service_transcription_failed, SecurePrefs.redact(o.error).take(120))
-            }
-        finish(token, message, if (o.timedOut) 4000 else 5000)
-    }
-
-    /**
-     * A chain for this dictation: stale once [token] is gone, replies and timers
-     * delivered on the main thread, switches logged and announced.
-     */
-    private fun newChain(
-        purpose: ProviderConfig.Purpose,
-        providers: List<Provider>,
-        token: Long,
-        label: String,
-        logAccepted: Boolean,
-        timeoutMs: Long = 0,
-        detail: (Provider) -> String,
-    ) = ProviderChain(
-        purpose,
-        providers,
-        PrefsHealthStore(prefs()),
-        isCurrent = { token == attemptToken },
-        post = { handler.post(it) },
-        timer = { ms, task ->
-            val r = Runnable { task() }
-            handler.postDelayed(r, ms)
-            Cancellable { handler.removeCallbacks(r) }
-        },
-        attemptTimeoutMs = timeoutMs,
-        listener =
-            DictationListener(
-                label,
-                detail,
-                logAccepted,
-                log = { LogStore.add(TAG, it) },
-                announce = { showFeedback(it, 0) },
-                switchNotice = { step, error, from, to ->
-                    val why =
-                        when {
-                            step.parkThisProvider -> getString(R.string.dictation_reason_unavailable)
-                            error == null -> getString(R.string.dictation_reason_empty)
-                            else -> getString(R.string.dictation_reason_failed)
-                        }
-                    getString(R.string.dictation_switch_notice, from, why, to)
-                },
-            ),
-    )
-
-    /** Runs on a worker thread. Dictionary, voice commands, then the cleanup decision. */
-    private fun handleTranscription(
-        rawText: String?,
-        languageHint: String? = null,
-        provider: String,
-        model: String,
-        fallbackDepth: Int = 0,
-        sttMs: Long = 0,
-        token: Long,
-        note: String? = null,
-    ) {
-        val p = prefs()
-        val commandsOn = p.getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
-        val prepared =
-            processor.prepare(rawText, commandsOn, p.getBoolean("use_post_processing", false)) {
-                ProviderChain.usable(p, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(this, it).isNotBlank() }
-            }
-        when (prepared) {
-            TranscriptProcessor.Prepared.Silent -> {
-                // Nothing was said: no entry, so no kept recording either.
-                recording.discard()
-                finish(token, getString(R.string.service_no_speech))
-            }
-            TranscriptProcessor.Prepared.DeleteLast -> {
-                recording.discard()
-                handler.post {
-                    if (token != attemptToken) return@post
-                    val ok = injector.deleteLast()
-                    finish(
-                        token,
-                        if (ok) getString(R.string.service_deleted_last) else getString(R.string.service_nothing_to_delete),
-                        2500,
-                    )
-                }
-            }
-            is TranscriptProcessor.Prepared.Break -> {
-                // A bare "new paragraph" / "new line" is not dictation: insert
-                // the break, no history entry, and no kept recording either.
-                recording.discard()
-                deliver(token, prepared.text, entry = null, message = null)
-            }
-            is TranscriptProcessor.Prepared.Dictation -> {
-                val text = prepared.text
-                val stt = recording.entry(text, provider, model, languageHint, fallbackDepth, sttMs)
-                when (val plan = prepared.cleanup) {
-                    TranscriptProcessor.CleanupPlan.Off -> deliver(token, text, stt, note)
-                    is TranscriptProcessor.CleanupPlan.Skip -> deliver(token, text, stt.copy(failure = plan.failure), plan.message)
-                    is TranscriptProcessor.CleanupPlan.Run -> {
-                        val request =
-                            CleanupRequest(
-                                text = text,
-                                prompt = CleanupLevel.promptFor(p),
-                                reasoning = PostProcessor.Reasoning.fromKey(p.getString("reasoning_effort", "off")),
-                                languageHint = stt.lang,
-                                keepTerms = DictionaryManager.outputTerms(this),
-                                toneInstruction = ToneManager.instructionFor(this, pendingTarget?.packageName),
-                            )
-                        handler.post {
-                            if (token != attemptToken) return@post
-                            showFeedback(getString(R.string.service_cleaning), 0)
-                            startCleanup(request, plan.providers, stt, token)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /** Main thread. Cleanup counterpart of [startStt]: same chain, same fallback rule. */
-    private fun startCleanup(
-        request: CleanupRequest,
-        usable: List<Provider>,
-        stt: HistoryEntry,
-        token: Long,
-    ) {
-        val p = prefs()
-        val level = CleanupLevel.current(p)
-        val reasoning = request.reasoning
-        val detail = { provider: Provider -> "${ProviderConfig.chatModelFor(p, provider)}, ${level.key}, ${reasoning.label}" }
-        chainRun =
-            newChain(ProviderConfig.Purpose.CHAT, usable, token, "Cleanup", logAccepted = false, detail = detail)
-                .runCleanup(chatTransport, request) { o ->
-                    when (o) {
-                        is ChainOutcome.Accepted ->
-                            // The guard is O(words²): never on the main thread.
-                            thread(name = "verbatide-guard") {
-                                if (token != attemptToken) return@thread
-                                val guardOn = p.getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
-                                val s = processor.accept(request.text, o.text, level, request.toneInstruction.isNotBlank(), guardOn)
-                                val name = o.provider.displayName
-                                val v = s.verdict
-                                if (v is CleanupGuard.Verdict.Reject && !s.cleaned) {
-                                    LogStore.add(TAG, "Cleanup $name rejected: changed ${v.percent}% of words (allowed ${(v.allowed * 100).toInt()}%)")
-                                } else {
-                                    LogStore.add(TAG, "Cleanup $name OK in ${o.ms}ms, ${o.text.length} chars, ${((v?.changeRatio ?: 0.0) * 100).toInt()}% changed")
-                                }
-                                val entry = s.toEntry(stt, o.provider.name.lowercase(), ProviderConfig.chatModelFor(p, o.provider), reasoning, o.ms)
-                                deliver(token, s.text, entry, s.message)
-                            }
-                        is ChainOutcome.Failed -> {
-                            val s = processor.failed(request.text, o.error)
-                            deliver(token, s.text, stt.copy(failure = s.failure.orEmpty()), s.message)
-                        }
-                    }
-                }
-    }
-
-    /**
-     * Final step: insert [text] into the captured field, record [entry], tell
-     * the user what happened, return to idle. [message] adds context (e.g. the
-     * guard kept the raw words); the insertion outcome is always reported.
-     */
-    private fun deliver(
-        token: Long,
-        text: String,
-        entry: HistoryEntry?,
-        message: String?,
-    ) {
-        handler.post {
-            if (token != attemptToken) return@post
-            val keep = prefs().getBoolean(KEY_KEEP_CLIPBOARD, false)
-            val outcome = injector.insert(pendingTarget, text, keep)
-            entry?.let { recording.record(it.copy(ts = System.currentTimeMillis())) }
-            val outcomeText =
-                when (outcome) {
-                    TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
-                    TextInjector.Outcome.COPIED -> getString(R.string.service_outcome_copied)
-                    TextInjector.Outcome.NO_FIELD -> getString(R.string.service_outcome_no_field)
-                    TextInjector.Outcome.REFUSED -> getString(R.string.service_outcome_refused)
-                }
-            val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
-            pendingNotice = null
-            finish(token, full.ifBlank { getString(R.string.service_inserted) }, if (full.isBlank()) 1200 else 5000)
-        }
+        pipeline.start(injector.captureTarget(), notice) { c.stop() }
     }
 
     private fun clock(ms: Long): String {

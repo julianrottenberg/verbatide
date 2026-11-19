@@ -28,7 +28,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class TextInjector(
     private val service: AccessibilityService,
-) {
+) : FieldWriter<TextInjector.Target> {
     data class Target(
         val node: AccessibilityNodeInfo,
         val packageName: String,
@@ -92,11 +92,13 @@ class TextInjector(
         return null
     }
 
+    override fun packageOf(target: Target): String = target.packageName
+
     /**
      * Inserts [text] into [target]. Never moves focus to another node. Must
      * run on the main thread (accessibility actions and the clipboard).
      */
-    fun insert(
+    override fun insert(
         target: Target?,
         text: String,
         keepOnClipboard: Boolean,
@@ -236,7 +238,7 @@ class TextInjector(
      * Removes the last inserted text from the focused field of the same app.
      * False when there is nothing safe to remove.
      */
-    fun deleteLast(): Boolean {
+    override fun deleteLast(): Boolean {
         val needle = lastText
         if (needle.isBlank() || System.currentTimeMillis() - lastAt > DELETE_WINDOW_MS) return false
         val target = captureTarget() ?: return false
