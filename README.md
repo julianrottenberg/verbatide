@@ -19,12 +19,14 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **Three ways to start.** Tap the bubble, add the **Dictate** Quick Settings tile, or assign Verbatide to the accessibility button or shortcut.
 - **On-device transcription.** Five sherpa-onnx models, downloaded once, then used offline. If the model is missing or still loading, nothing is sent anywhere unless you turn on "Use the cloud if the model isn't ready". That switch is off by default, and the app tells you when it is used.
 - **Cloud transcription.** OpenAI, Groq, OpenRouter, Together AI, Venice AI, Mistral, NanoGPT, MiniMax, fal.ai (transcription only) and a Custom OpenAI-compatible endpoint. Requests go from your phone straight to the provider with your key.
-- **Provider chains.** Transcription and cleanup each have their own ordered list, so a dry account rolls over to the next one instead of losing the dictation. A provider that returned 402 or 401/403 is parked for 24 hours, even when it was the last one in the chain.
+- **Provider chains.** Transcription and cleanup each have their own ordered list. If a provider fails for any reason (out of credit, rejected key, outage, time-out, empty answer), the next one is tried instead of losing the dictation. A provider that returned 402 or 401/403 is parked for 24 hours and moves to the back of the list.
 - **Cleanup with limits.** Optional, off by default. Exact, Light (the default when enabled), Standard, Polished or your own prompt. "Protect my wording" rejects a cleanup that changed more words than the level allows, and always rejects one that drops a number or a negation the speaker said. Your original words go in instead.
 - **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed under **Personalize › App tones**.
 - **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph", "new line", or only "delete that" to remove the last insertion.
 - **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default), grouped by day and searchable. Open an entry to copy, share, play its recording, re-transcribe it, re-run cleanup or see what cleanup changed. Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
-- **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors, plus a benchmark that times your providers against your own audio.
+- **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors (status codes only, never the text), plus a benchmark that times your providers against your own audio.
+- **English and German.** The interface follows the phone's language. On-device, Parakeet 0.6B v3 covers 25 European languages and Whisper Base 99; in the cloud, pick the spoken language or let the provider detect it.
+- **Accessible.** The bubble is a real button for TalkBack and Switch Access, with actions to discard a recording and to move it without dragging; text scales to 200% without clipping.
 
 ## Install
 
