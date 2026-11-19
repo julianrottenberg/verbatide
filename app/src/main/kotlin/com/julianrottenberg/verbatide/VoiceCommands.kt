@@ -43,10 +43,20 @@ object VoiceCommands {
             "delete last sentence",
             "delete the last sentence",
             "delete that sentence",
+            // German
+            "lösch das",
+            "lösche das",
+            "das löschen",
+            "streich das",
+            "streiche das",
+            "rückgängig",
+            "mach das rückgängig",
+            "letzten satz löschen",
+            "lösch den letzten satz",
         )
 
-    private val PARAGRAPH_PHRASES = setOf("new paragraph", "paragraph break")
-    private val LINE_PHRASES = setOf("new line", "next line", "line break")
+    private val PARAGRAPH_PHRASES = setOf("new paragraph", "paragraph break", "neuer absatz", "absatz")
+    private val LINE_PHRASES = setOf("new line", "next line", "line break", "neue zeile", "zeilenumbruch", "nächste zeile")
 
     /** Sentence and clause punctuation that can delimit an inline break phrase. */
     private const val PUNCT = ".,;:!?"
@@ -59,6 +69,11 @@ object VoiceCommands {
             "line break" to "\n",
             "new line" to "\n",
             "next line" to "\n",
+            // German; same rule: only between punctuation, never inside prose.
+            "neuer absatz" to "\n\n",
+            "zeilenumbruch" to "\n",
+            "neue zeile" to "\n",
+            "nächste zeile" to "\n",
         )
 
     /**

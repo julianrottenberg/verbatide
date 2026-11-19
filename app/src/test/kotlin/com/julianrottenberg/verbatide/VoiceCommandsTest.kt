@@ -66,4 +66,16 @@ class VoiceCommandsTest {
         assertEquals("done.\n\nmoving on", VoiceCommands.inlineIfEnabled(true, text))
         assertEquals(text, VoiceCommands.inlineIfEnabled(false, text))
     }
+
+    @Test fun `german whole-utterance commands`() {
+        assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("Lösch das."))
+        assertEquals(VoiceCommands.Command.Break("\n\n"), VoiceCommands.parse("Neuer Absatz"))
+        assertEquals(VoiceCommands.Command.Break("\n"), VoiceCommands.parse("neue Zeile!"))
+    }
+
+    @Test fun `german inline breaks only between punctuation`() {
+        assertEquals("Erster Punkt.\n\nZweiter Punkt.", VoiceCommands.applyInline("Erster Punkt. Neuer Absatz. Zweiter Punkt."))
+        // Inside prose it stays prose.
+        assertEquals("Wir brauchen eine neue Zeile im Formular.", VoiceCommands.applyInline("Wir brauchen eine neue Zeile im Formular."))
+    }
 }
