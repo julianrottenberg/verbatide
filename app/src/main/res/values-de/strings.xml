@@ -60,7 +60,7 @@
     <string name="home_tip_tile_title">Schnelleinstellungen-Kachel</string>
     <string name="home_tip_tile_body">Füge „Diktieren“ zu deinen Schnelleinstellungen hinzu, um ohne die Blase zu starten und zu stoppen.</string>
     <string name="home_tip_shortcut_title">Bedienungshilfen-Tastenkombination</string>
-    <string name="home_tip_shortcut_body">Weise Verbatide in den Bedienungshilfen der Bedienungshilfen-Taste oder einer Lautstärketasten-Kombination zu.</string>
+    <string name="home_tip_shortcut_body">Weise Verbatide in den Bedienungshilfen-Einstellungen der Bedienungshilfen-Taste oder einer Lautstärketasten-Kombination zu.</string>
     <string name="home_tip_voice_title">Sprachbefehle</string>
     <string name="home_tip_voice_body">Sage beim Diktieren „neuer Absatz“ oder nur „lösche das“, um das letzte Diktat rückgängig zu machen.</string>
 
@@ -263,7 +263,7 @@
     <string name="providers_picker_footer">Wähle den Anbieter, der zuerst genutzt wird. Mit der Schlüsseltaste in einer Zeile legst du den API-Schlüssel fest oder änderst ihn.</string>
     <string name="providers_custom_empty">Eigener Endpunkt · Adresse nicht gesetzt</string>
     <string name="providers_custom_set">Eigener Endpunkt · %1$s</string>
-    <string name="providers_key_set">Schlüssel gesetzt %1$s</string>
+    <string name="providers_key_set">Schlüssel gesetzt: %1$s</string>
     <string name="providers_no_key">Kein Schlüssel</string>
     <string name="providers_set_key_cd">Schlüssel für %1$s festlegen</string>
     <string name="providers_custom_title">Eigener Endpunkt</string>
@@ -501,7 +501,7 @@
     <string name="benchmark_confirm_title">%1$d Anbieter benchmarken?</string>
     <string name="benchmark_run">Starten</string>
     <string name="benchmark_offer_title">%1$d Modell(e) für den Benchmark installieren?</string>
-    <string name="benchmark_offer_body">%1$s\n\nOhne sie deckt der Vergleich auf dem Gerät nur ab, was schon auf dem Handy ist. Download insgesamt: %2$d MB. Nutze wenn möglich WLAN.</string>
+    <string name="benchmark_offer_body">%1$s\n\nOhne sie deckt der Vergleich auf dem Gerät nur ab, was schon auf dem Gerät ist. Download insgesamt: %2$d MB. Nutze wenn möglich WLAN.</string>
     <string name="benchmark_install">Installieren (%1$d MB)</string>
     <string name="benchmark_skip">Überspringen</string>
     <string name="benchmark_model_line">· %1$s (%2$d MB)</string>
@@ -659,7 +659,7 @@
     <string name="service_local_failed">Transkription auf dem Gerät fehlgeschlagen: %1$s</string>
     <string name="service_no_key_multi">Kein Transkriptions-Anbieter hat einen Schlüssel. Füge in Verbatide › Transkription einen hinzu.</string>
     <string name="service_no_key_single">Füge in Verbatide › Transkription einen API-Schlüssel hinzu.</string>
-    <string name="service_local_fallback">Gerät nicht bereit. Verwende %1$s…</string>
+    <string name="service_local_fallback">Gerät nicht bereit. Nutze %1$s…</string>
     <string name="service_local_fallback_note">Gerät nicht bereit: %1$s verwendet</string>
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
     <string name="service_no_speech">Keine Sprache erkannt</string>
