@@ -35,10 +35,9 @@ object RedoTranscribe {
         // what the entry means: dictionary replacements, then inline voice
         // commands ("new paragraph" inside a sentence).
         val commandsOn = prefs.getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
+        val processor = TranscriptProcessor { DictionaryManager.applyReplacements(ctx, it) }
         val onDone: (Outcome) -> Unit = { o ->
-            done(
-                o.text?.let { o.copy(text = VoiceCommands.inlineIfEnabled(commandsOn, DictionaryManager.applyReplacements(ctx, it))) } ?: o,
-            )
+            done(o.text?.let { o.copy(text = processor.redoText(it, commandsOn)) } ?: o)
         }
         // Same engine and the same fail-closed rule as live dictation: in
         // on-device mode a kept recording is re-transcribed on the phone, and
@@ -87,19 +86,43 @@ object RedoTranscribe {
         onDone: (Outcome) -> Unit,
     ) {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
-        val chain =
-            ProviderHealth
-                .sttChain(prefs)
-                .filter { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() }
-                .filter { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.STT, it) }
+        val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.STT) { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
             onDone(Outcome(null, "No transcription provider with a key"))
             return
         }
         val pinned = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
-        val vocabulary = DictionaryManager.outputTerms(ctx)
-        attempt(ctx, chain, 0, wav, pinned, vocabulary, onDone)
+        val logFailure = { p: Provider, error: String? -> LogStore.add("redo", "Re-transcribe ${p.displayName} failed: ${SafeError.summary(error)}") }
+        val listener =
+            object : ChainListener {
+                override fun onSwitch(from: Provider, to: Provider, step: FallbackPolicy.Step.TryNext, error: String?, ms: Long) =
+                    logFailure(from, error)
+
+                override fun onAccepted(outcome: ChainOutcome.Accepted) =
+                    LogStore.add(
+                        "redo",
+                        "Re-transcribed with ${outcome.provider.displayName} in ${outcome.ms}ms, ${outcome.text.length} chars",
+                    )
+
+                override fun onFailed(outcome: ChainOutcome.Failed) = logFailure(outcome.provider, outcome.error)
+            }
+        ProviderChain(ProviderConfig.Purpose.STT, chain, PrefsHealthStore(prefs), listener = listener)
+            .runStt(CloudSttTransport(ctx), wav, pinned, DictionaryManager.outputTerms(ctx)) { o ->
+                val model = ProviderConfig.sttModelFor(prefs, o.provider())
+                onDone(
+                    when (o) {
+                        is ChainOutcome.Accepted -> Outcome(o.text, null, o.language ?: pinned, o.provider.name.lowercase(), model, o.ms)
+                        is ChainOutcome.Failed -> Outcome(null, o.error ?: "empty transcript", null, o.provider.name.lowercase(), model, o.ms)
+                    },
+                )
+            }
     }
+
+    private fun ChainOutcome.provider(): Provider =
+        when (this) {
+            is ChainOutcome.Accepted -> provider
+            is ChainOutcome.Failed -> provider
+        }
 
     /** Coroutine adapter for non-View callers, such as the Compose history screen. */
     suspend fun runAsync(
@@ -111,68 +134,4 @@ object RedoTranscribe {
                 if (continuation.isActive) continuation.resume(outcome)
             }
         }
-
-    private fun attempt(
-        ctx: Context,
-        chain: List<Provider>,
-        index: Int,
-        wav: ByteArray,
-        language: String?,
-        vocabulary: List<String>,
-        onDone: (Outcome) -> Unit,
-    ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
-        val provider =
-            chain.getOrNull(index) ?: run {
-                onDone(Outcome(null, "Every transcription provider failed"))
-                return
-            }
-        val model = ProviderConfig.sttModelFor(prefs, provider)
-        val startedAt = System.currentTimeMillis()
-        val apiKey = SecurePrefs.getSttApiKey(ctx, provider)
-        val deliver: (String?, String?, String?) -> Unit = cb@{ text, detected, error ->
-            val ms = System.currentTimeMillis() - startedAt
-            if (!text.isNullOrBlank() && error == null) {
-                ProviderHealth.clear(prefs, provider, ProviderConfig.Purpose.STT)
-                ProviderHealth.markOk(prefs, provider, ProviderConfig.Purpose.STT)
-                LogStore.add(
-                    "redo",
-                    "Re-transcribed with ${provider.displayName} in ${ms}ms, ${text.length} chars",
-                )
-                onDone(Outcome(text, null, detected ?: language, provider.name.lowercase(), model, ms))
-            } else {
-                val reason = error ?: "empty transcript"
-                val failure = ProviderHealth.classify(reason)
-                LogStore.add("redo", "Re-transcribe ${provider.displayName} failed: ${SafeError.summary(reason)}")
-                if (failure != ProviderHealth.Failure.OTHER) {
-                    ProviderHealth.block(prefs, provider, ProviderConfig.Purpose.STT, reason)
-                    if (index + 1 < chain.size) {
-                        attempt(ctx, chain, index + 1, wav, language, vocabulary, onDone)
-                        return@cb
-                    }
-                }
-                onDone(Outcome(null, reason, null, provider.name.lowercase(), model, ms))
-            }
-        }
-        when (provider) {
-            Provider.FAL -> {
-                FalTranscriber.transcribe(wav, apiKey, language) { r ->
-                    deliver(r.text, r.language, r.error)
-                }
-            }
-
-            else -> {
-                TranscriberClient.transcribe(
-                    wavData = wav,
-                    apiKey = apiKey,
-                    sttUrl = ProviderConfig.sttUrlFor(prefs, provider),
-                    sttModel = model,
-                    language = language,
-                    vocabulary = vocabulary,
-                ) { r ->
-                    deliver(r.text, r.language, r.error)
-                }
-            }
-        }
-    }
 }

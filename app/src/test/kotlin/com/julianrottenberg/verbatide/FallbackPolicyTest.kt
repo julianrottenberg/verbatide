@@ -29,8 +29,16 @@ class FallbackPolicyTest {
     @Test fun `quota on the last provider still parks it`() =
         assertEquals(Step.Fail(true), step(null, "HTTP 402", index = 1))
 
-    @Test fun `network errors fail without parking or retrying elsewhere`() =
-        assertEquals(Step.Fail(false), step(null, "timeout after 45s"))
+    @Test fun `network errors move on without parking`() =
+        assertEquals(Step.TryNext(false, "error"), step(null, "timeout after 45s"))
+
+    @Test fun `a server error or rate limit moves on without parking`() {
+        assertEquals(Step.TryNext(false, "error"), step(null, "HTTP 503"))
+        assertEquals(Step.TryNext(false, "error"), step(null, "HTTP 429"))
+    }
+
+    @Test fun `network errors on the last provider fail without parking`() =
+        assertEquals(Step.Fail(false), step(null, "timeout after 45s", index = 1))
 
     @Test fun `an error with text is still an error`() =
         assertEquals(Step.TryNext(true, "auth"), step("partial", "HTTP 403"))
