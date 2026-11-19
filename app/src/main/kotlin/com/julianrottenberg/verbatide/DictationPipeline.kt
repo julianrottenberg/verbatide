@@ -365,7 +365,9 @@ class DictationPipeline<F>(
         token: Long,
         fromLocalFallback: Boolean,
     ) {
-        val wav = WavWriter.encode(pcm)
+        // The upload body writes the WAV header and then these bytes; there is
+        // no joined copy of the recording (25 MB at the longest).
+        val audio = WavAudio.fromPcm(pcm)
         // Chain order, minus providers the usage check already knows are dry,
         // minus anything without a key or (Custom) without a URL.
         val usable = ProviderChain.usable(prefs, ProviderConfig.Purpose.STT, lookups::hasSttKey)
@@ -385,19 +387,19 @@ class DictationPipeline<F>(
         if (fromLocalFallback) ui.progress(strings.get(R.string.service_local_fallback, usable.first().displayName))
         // Keep the audio once, before the first request, so a failed dictation
         // can be retried from history.
-        recording.save(wav, token)
+        recording.save(pcm, token)
         if (token != attemptToken) {
             recording.discard(token)
             return
         }
         val language = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")
         val vocabulary = lookups.outputTerms()
-        threads.post { startStt(wav, usable, language, vocabulary, token, fromLocalFallback) }
+        threads.post { startStt(audio, usable, language, vocabulary, token, fromLocalFallback) }
     }
 
     /** Main thread. The chain tries [usable] in order: the whole backup-provider rule lives in [ProviderChain]. */
     private fun startStt(
-        wav: ByteArray,
+        audio: WavAudio,
         usable: List<Provider>,
         language: String?,
         vocabulary: List<String>,
@@ -405,10 +407,10 @@ class DictationPipeline<F>(
         fromLocalFallback: Boolean,
     ) {
         if (token != attemptToken) return
-        val budget = TranscriberClient.budgetMs(wav)
+        val budget = TranscriberClient.budgetMs(audio)
         chainRun =
             newChain(ProviderConfig.Purpose.STT, usable, token, "STT", logAccepted = true, budget + 5_000L) { ProviderConfig.sttModelFor(prefs, it) }
-                .runStt(sttTransport, wav, language, vocabulary) { o ->
+                .runStt(sttTransport, audio, language, vocabulary) { o ->
                     when (o) {
                         is ChainOutcome.Accepted -> {
                             val hint = TranscriptProcessor.languageHint(prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto") ?: "auto", o.language)

@@ -48,7 +48,7 @@ object RedoTranscribe {
             Workers.run("verbatide-redo") { runLocal(ctx, wav, handle, onDone) }
             return handle
         }
-        runCloud(ctx, wav, handle, onDone)
+        runCloud(ctx, WavAudio.fromWav(wav), handle, onDone)
         return handle
     }
 
@@ -62,7 +62,7 @@ object RedoTranscribe {
         val started = System.currentTimeMillis()
         if (!LocalEngine.ensureLoaded(ctx)) {
             if (prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)) {
-                runCloud(ctx, wav, handle, onDone)
+                runCloud(ctx, WavAudio.fromWav(wav), handle, onDone)
             } else {
                 onDone(Outcome(null, ctx.getString(R.string.service_local_missing)))
             }
@@ -87,7 +87,7 @@ object RedoTranscribe {
 
     private fun runCloud(
         ctx: Context,
-        wav: ByteArray,
+        audio: WavAudio,
         handle: RedoHandle,
         onDone: (Outcome) -> Unit,
     ) {
@@ -115,7 +115,7 @@ object RedoTranscribe {
             }
         handle.chain =
             ProviderChain(ProviderConfig.Purpose.STT, chain, PrefsHealthStore(prefs), listener = listener)
-            .runStt(CloudSttTransport(ctx), wav, pinned, DictionaryManager.outputTerms(ctx)) { o ->
+            .runStt(CloudSttTransport(ctx), audio, pinned, DictionaryManager.outputTerms(ctx)) { o ->
                 val model = ProviderConfig.sttModelFor(prefs, o.provider())
                 onDone(
                     when (o) {

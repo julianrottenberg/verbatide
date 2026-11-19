@@ -41,7 +41,7 @@ data class Reply(
 interface SttTransport {
     fun transcribe(
         provider: Provider,
-        wav: ByteArray,
+        audio: WavAudio,
         language: String?,
         vocabulary: List<String>,
         onResult: (Reply) -> Unit,
@@ -296,11 +296,11 @@ class ProviderChain(
 
 fun ProviderChain.runStt(
     transport: SttTransport,
-    wav: ByteArray,
+    audio: WavAudio,
     language: String?,
     vocabulary: List<String>,
     onDone: (ChainOutcome) -> Unit,
-): Cancellable = start(onDone) { p, _, cb -> transport.transcribe(p, wav, language, vocabulary, cb) }
+): Cancellable = start(onDone) { p, _, cb -> transport.transcribe(p, audio, language, vocabulary, cb) }
 
 fun ProviderChain.runCleanup(
     transport: ChatTransport,

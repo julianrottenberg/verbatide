@@ -2,7 +2,6 @@ package com.julianrottenberg.verbatide
 
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 
@@ -41,8 +40,8 @@ object TranscriberClient {
      * clip from dying while a slow provider warms up; the ceiling stays under the
      * documented per-request ASR limits.
      */
-    fun budgetMs(wavData: ByteArray): Long {
-        val seconds = ((wavData.size - 44).coerceAtLeast(0) / 32_000).toLong()
+    fun budgetMs(audio: WavAudio): Long {
+        val seconds = ((audio.size - 44).coerceAtLeast(0) / 32_000).toLong()
         return (30_000L + seconds * 1_000L).coerceIn(45_000L, 180_000L)
     }
 
@@ -52,7 +51,7 @@ object TranscriberClient {
      * the post-transcription replacement pass is the only dictionary effect.
      */
     fun transcribe(
-        wavData: ByteArray,
+        audio: WavAudio,
         apiKey: String,
         sttUrl: String = "https://api.openai.com/v1/audio/transcriptions",
         sttModel: String = "whisper-1",
@@ -60,8 +59,8 @@ object TranscriberClient {
         vocabulary: List<String> = emptyList(),
         callback: (Result) -> Unit,
     ): Call? {
-        if (wavData.size > MAX_WAV_BYTES) {
-            callback(Result(null, "Audio too large (${wavData.size / (1024*1024)} MB > 25 MB)"))
+        if (audio.size > MAX_WAV_BYTES) {
+            callback(Result(null, "Audio too large (${audio.size / (1024*1024)} MB > 25 MB)"))
             return null
         }
         val bodyBuilder = MultipartBody.Builder()
@@ -70,7 +69,7 @@ object TranscriberClient {
             // Together's /audio/transcriptions still drifts to English when
             // `language` is not pinned (even when cleanup is off) — always
             // pass the user's Transcription language setting when set.
-            .addFormDataPart("file", "audio.wav", wavData.toRequestBody("audio/wav".toMediaType()))
+            .addFormDataPart("file", "audio.wav", audio.requestBody("audio/wav".toMediaType()))
             // verbose_json adds a `language` field so the cleanup step can be
             // told which language to keep. Not all providers support it —
             // Together rejects it, so omit for Together.
@@ -122,7 +121,7 @@ object TranscriberClient {
                 .build()
 
         // OkHttp validates the URL scheme; caller should pre-validate custom URLs.
-        val budget = budgetMs(wavData)
+        val budget = budgetMs(audio)
         val call = client.newCall(request)
         // Whole-call ceiling: a long dictation gets more room, a short one does
         // not sit for two minutes when the provider is simply stuck.

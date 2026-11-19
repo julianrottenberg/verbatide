@@ -10,7 +10,7 @@ class CloudSttTransport(
 ) : SttTransport {
     override fun transcribe(
         provider: Provider,
-        wav: ByteArray,
+        audio: WavAudio,
         language: String?,
         vocabulary: List<String>,
         onResult: (Reply) -> Unit,
@@ -18,12 +18,12 @@ class CloudSttTransport(
         val prefs = AppPrefs.of(ctx)
         val apiKey = SecurePrefs.getSttApiKey(ctx, provider)
         if (provider == Provider.FAL) {
-            val job = FalTranscriber.transcribe(wav, apiKey, language) { r -> onResult(Reply(r.text, r.error, r.language)) }
+            val job = FalTranscriber.transcribe(audio, apiKey, language) { r -> onResult(Reply(r.text, r.error, r.language)) }
             return Cancellable { job.cancel() }
         }
         val call =
             TranscriberClient.transcribe(
-                wavData = wav,
+                audio = audio,
                 apiKey = apiKey,
                 sttUrl = ProviderConfig.sttUrlFor(prefs, provider),
                 sttModel = ProviderConfig.sttModelFor(prefs, provider),

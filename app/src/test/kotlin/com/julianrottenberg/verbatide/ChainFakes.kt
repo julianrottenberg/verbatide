@@ -49,7 +49,7 @@ class ManualStt : SttTransport, ChatTransport {
 
     override fun transcribe(
         provider: Provider,
-        wav: ByteArray,
+        audio: WavAudio,
         language: String?,
         vocabulary: List<String>,
         onResult: (Reply) -> Unit,

@@ -282,6 +282,7 @@ object BenchmarkRunner {
         offChain: Boolean = false,
     ): Sample {
         var sample: Sample? = null
+        val audio = WavAudio.fromWav(wav)
         val lock = Object()
         val started = System.currentTimeMillis()
         val settle = { ok: Boolean, text: String?, error: String? ->
@@ -306,7 +307,7 @@ object BenchmarkRunner {
         when (provider) {
             Provider.FAL -> {
                 falJobs +=
-                    FalTranscriber.transcribe(wav, SecurePrefs.getSttApiKey(ctx, provider), language) { r ->
+                    FalTranscriber.transcribe(audio, SecurePrefs.getSttApiKey(ctx, provider), language) { r ->
                         val ok = !r.text.isNullOrBlank() && r.error == null
                         settle(ok, r.text, r.error ?: if (ok) null else ctx.getString(R.string.benchmark_error_empty_transcript))
                     }
@@ -315,7 +316,7 @@ object BenchmarkRunner {
             else -> {
                 inFlight +=
                     TranscriberClient.transcribe(
-                        wavData = wav,
+                        audio = audio,
                         apiKey = SecurePrefs.getSttApiKey(ctx, provider),
                         sttUrl = ProviderConfig.sttUrlFor(prefs, provider),
                         sttModel = model,
@@ -329,7 +330,7 @@ object BenchmarkRunner {
         }
         // The clients have internal timeouts, but a wedged socket should not hang
         // the whole benchmark: budget + slack, then report a timeout and move on.
-        val deadline = System.currentTimeMillis() + TranscriberClient.budgetMs(wav) + 20_000L
+        val deadline = System.currentTimeMillis() + TranscriberClient.budgetMs(audio) + 20_000L
         synchronized(lock) {
             while (sample == null && System.currentTimeMillis() < deadline) {
                 try {

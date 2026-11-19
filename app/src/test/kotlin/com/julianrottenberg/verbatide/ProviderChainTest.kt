@@ -44,7 +44,7 @@ class ProviderChainTest {
         )
     }
 
-    private fun run(c: ProviderChain = chain()) = c.runStt(transport, ByteArray(0), null, emptyList()) { outcome = it }
+    private fun run(c: ProviderChain = chain()) = c.runStt(transport, WavAudio.fromWav(ByteArray(0)), null, emptyList()) { outcome = it }
 
     private fun answer(
         index: Int,
@@ -71,16 +71,16 @@ class ProviderChainTest {
             object : SttTransport {
                 override fun transcribe(
                     provider: Provider,
-                    wav: ByteArray,
+                    audio: WavAudio,
                     language: String?,
                     vocabulary: List<String>,
                     onResult: (Reply) -> Unit,
                 ): Cancellable {
                     if (provider == a) throw IllegalArgumentException("Invalid URL port: \"99999\"")
-                    return transport.transcribe(provider, wav, language, vocabulary, onResult)
+                    return transport.transcribe(provider, audio, language, vocabulary, onResult)
                 }
             }
-        chain().runStt(throwing, ByteArray(0), null, emptyList()) { outcome = it }
+        chain().runStt(throwing, WavAudio.fromWav(ByteArray(0)), null, emptyList()) { outcome = it }
         answer(0, "from the next provider")
         val o = outcome as ChainOutcome.Accepted
         assertEquals(b, o.provider)
