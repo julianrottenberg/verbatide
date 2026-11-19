@@ -214,12 +214,21 @@ fun rememberProviderSettingsState(
     return state
 }
 
-/** All provider settings for the purpose, in reading order. */
-fun LazyListScope.providerSettings(state: ProviderSettingsState) {
-    providerPicker(state)
+/**
+ * All provider settings for the purpose, in reading order. Basic: choose the
+ * provider and set its key (and the address for Custom). [advanced] adds keys
+ * on every row, the model override and the fallback order.
+ */
+fun LazyListScope.providerSettings(
+    state: ProviderSettingsState,
+    advanced: Boolean,
+) {
+    providerPicker(state, advanced)
     customEndpoint(state)
-    modelOverride(state)
-    fallbackOrder(state)
+    if (advanced) {
+        modelOverride(state)
+        fallbackOrder(state)
+    }
 }
 
 internal fun providerSubtitle(

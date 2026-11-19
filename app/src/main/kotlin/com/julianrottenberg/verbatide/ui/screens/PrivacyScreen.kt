@@ -29,6 +29,8 @@ import com.julianrottenberg.verbatide.ui.components.SettingsRow
 import com.julianrottenberg.verbatide.ui.components.SummaryChip
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.activeNow
+import com.julianrottenberg.verbatide.ui.components.advancedSwitch
+import com.julianrottenberg.verbatide.ui.components.rememberShowAdvanced
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberIntPref
@@ -58,6 +60,7 @@ fun PrivacyScreen(nav: AppNav) {
         scope.launch { snackbar.showSnackbar(msg) }
     }
 
+    var advanced by rememberShowAdvanced()
     var historyOn by rememberBooleanPref(HistoryManager.KEY_HISTORY_ENABLED, HistoryManager.DEF_HISTORY_ENABLED)
     var maxDays by rememberIntPref(HistoryManager.KEY_HISTORY_MAX_DAYS, HistoryManager.DEF_MAX_DAYS)
     var maxMb by rememberIntPref(HistoryManager.KEY_HISTORY_MAX_MB, HistoryManager.DEF_MAX_MB)
@@ -229,7 +232,7 @@ fun PrivacyScreen(nav: AppNav) {
                     },
                 ),
         )
-        cloudBackupGroup(
+        if (advanced) cloudBackupGroup(
             state = cloud,
             title = resources.getString(R.string.backup_title),
             footer = resources.getString(R.string.backup_footer),
@@ -244,6 +247,7 @@ fun PrivacyScreen(nav: AppNav) {
             autoOn = backupAuto,
             onAuto = { backupAuto = it },
         )
+        advancedSwitch(advanced) { advanced = it }
         },
     ) {
         activeNow(summary)
@@ -278,7 +282,7 @@ fun PrivacyScreen(nav: AppNav) {
                             enabled = historyOn,
                         ) { dialog = PrivacyDialog.HistoryDays }
                     },
-                    {
+                    *advancedOnly(advanced) {
                         SettingsRow(
                             stringResource(R.string.privacy_size_limit),
                             stringResource(R.string.privacy_size_summary, maxMb),
@@ -325,7 +329,7 @@ fun PrivacyScreen(nav: AppNav) {
                             if (!on && (s?.recordings ?: 0) > 0) dialog = PrivacyDialog.StopKeepingAudio else keepAudio = on
                         }
                     },
-                    {
+                    *advancedOnly(advanced) {
                         SettingsRow(
                             stringResource(R.string.privacy_keep_at_most),
                             pluralStringResource(R.plurals.privacy_recordings_count, audioCap, audioCap),
@@ -400,6 +404,12 @@ fun PrivacyScreen(nav: AppNav) {
         )
     }
 }
+
+/** A row that only the advanced settings show: nothing when [on] is false. */
+private fun advancedOnly(
+    on: Boolean,
+    row: @Composable () -> Unit,
+): Array<@Composable () -> Unit> = if (on) arrayOf(row) else emptyArray()
 
 internal fun mb(bytes: Long?): String = if (bytes == null) "…" else "%.1f MB".format(bytes / 1_048_576.0)
 

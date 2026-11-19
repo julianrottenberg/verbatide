@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.julianrottenberg.verbatide.AdvancedSettings
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.DictionaryManager
 import com.julianrottenberg.verbatide.DictionaryNotSaved
@@ -160,6 +161,8 @@ private fun apply(
             onDictionary = { DictionaryManager.save(app, DictionaryManager.fromJson(it)) },
         )
     if (prefs.getString(AppPrefs.KEY_MODEL_NAME, null) != modelBefore) LocalEngine.reloadAsync(app)
+    // A restored setup that the basic screens would hide stays visible.
+    AdvancedSettings.revealIfConfigured(app)
     return Applied(result, skipped)
 }
 

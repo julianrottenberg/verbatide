@@ -107,6 +107,9 @@
     <string name="summary_recordings_kept">Recordings kept</string>
     <string name="summary_recordings_not_kept">Recordings not kept</string>
     <string name="summary_clipboard_kept">Dictation stays on clipboard</string>
+    <string name="advanced_hidden">Advanced settings are hidden</string>
+    <string name="advanced_shown">Advanced settings are shown</string>
+    <string name="providers_picker_footer_basic">Pick the provider to use, then use the key button on its row to set the API key.</string>
     <string name="settings_summary_title">Your setup</string>
     <string name="settings_summary_history_on">History kept on this phone</string>
     <string name="settings_summary_history_off">History off</string>

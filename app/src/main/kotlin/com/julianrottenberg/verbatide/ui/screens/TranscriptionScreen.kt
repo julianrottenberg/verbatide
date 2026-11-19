@@ -55,6 +55,8 @@ import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
 import com.julianrottenberg.verbatide.ui.components.SummaryChip
 import com.julianrottenberg.verbatide.ui.components.activeNow
+import com.julianrottenberg.verbatide.ui.components.advancedSwitch
+import com.julianrottenberg.verbatide.ui.components.rememberShowAdvanced
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.TextFieldDialog
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
@@ -83,6 +85,7 @@ fun TranscriptionScreen(
     var modelName by rememberStringPref(AppPrefs.KEY_MODEL_NAME, "")
     var cloudFallback by rememberBooleanPref(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false)
     var language by rememberStringPref(AppPrefs.KEY_STT_LANGUAGE, "auto")
+    var advanced by rememberShowAdvanced()
 
     val installed by vm.installed.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
@@ -230,7 +233,7 @@ fun TranscriptionScreen(
                             }
                         },
                 )
-                settingsGroup(
+                if (advanced) settingsGroup(
                     title = null,
                     key = "fallback-switch",
                     rows =
@@ -247,6 +250,7 @@ fun TranscriptionScreen(
                         ),
                 )
             }
+            advancedSwitch(advanced) { advanced = it }
         },
     ) {
         activeNow(summary)
@@ -286,7 +290,7 @@ fun TranscriptionScreen(
                         },
                     ),
             )
-            providerSettings(providers)
+            providerSettings(providers, advanced)
         }
     }
 }

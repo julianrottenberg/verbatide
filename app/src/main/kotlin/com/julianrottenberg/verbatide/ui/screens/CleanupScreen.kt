@@ -50,6 +50,8 @@ import com.julianrottenberg.verbatide.ui.components.SummaryChip
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.TextFieldDialog
 import com.julianrottenberg.verbatide.ui.components.activeNow
+import com.julianrottenberg.verbatide.ui.components.advancedSwitch
+import com.julianrottenberg.verbatide.ui.components.rememberShowAdvanced
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberMainPrefs
@@ -64,6 +66,7 @@ fun CleanupScreen(nav: AppNav) {
     val resources = LocalResources.current
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
+    var advanced by rememberShowAdvanced()
     var enabled by rememberBooleanPref(AppPrefs.KEY_CLEANUP_ON, false)
     var levelKey by rememberStringPref(CleanupLevel.KEY, CleanupLevel.DEFAULT.key)
     var guard by rememberBooleanPref(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
@@ -85,8 +88,9 @@ fun CleanupScreen(nav: AppNav) {
         // Wide windows: what to change on the left, who does it and the trial on the right.
         secondary = {
             if (enabled) {
-                providerSettings(providers)
+                providerSettings(providers, advanced)
                 item(key = "try") { TryCleanupCard(level) }
+                advancedSwitch(advanced) { advanced = it }
             }
         },
     ) {
@@ -107,7 +111,7 @@ fun CleanupScreen(nav: AppNav) {
                     },
                 ),
         )
-        if (enabled) {
+        if (enabled && advanced) {
             settingsGroup(
                 title = resources.getString(R.string.cleanup_levels_title),
                 key = "levels",

@@ -107,6 +107,9 @@
     <string name="summary_recordings_kept">Aufnahmen werden behalten</string>
     <string name="summary_recordings_not_kept">Aufnahmen werden nicht behalten</string>
     <string name="summary_clipboard_kept">Diktat bleibt in der Zwischenablage</string>
+    <string name="advanced_hidden">Erweiterte Einstellungen sind ausgeblendet</string>
+    <string name="advanced_shown">Erweiterte Einstellungen sind eingeblendet</string>
+    <string name="providers_picker_footer_basic">Wähle den Anbieter, den du nutzen willst, und lege mit der Schlüsseltaste in seiner Zeile den API-Schlüssel fest.</string>
     <string name="settings_summary_title">Deine Einrichtung</string>
     <string name="settings_summary_history_on">Verlauf auf diesem Telefon</string>
     <string name="settings_summary_history_off">Verlauf aus</string>

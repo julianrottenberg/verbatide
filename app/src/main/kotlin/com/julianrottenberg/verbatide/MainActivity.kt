@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         PostProcessor.migrateLegacyDefaultPrompt(this)
+        AdvancedSettings.migrate(this)
         // Home and History show what the user dictated; keep it out of the
         // Recents thumbnail (screenshots still work).
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)

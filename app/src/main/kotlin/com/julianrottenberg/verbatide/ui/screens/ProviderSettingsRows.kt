@@ -70,14 +70,17 @@ private fun PanelGroup(
 // Provider picker
 // ---------------------------------------------------------------------------
 
-internal fun LazyListScope.providerPicker(state: ProviderSettingsState) {
+internal fun LazyListScope.providerPicker(
+    state: ProviderSettingsState,
+    advanced: Boolean,
+) {
     item(key = "providers-${state.purpose.name}") {
         val tick = state.prefsTick.value
         val providers = if (state.purpose == Purpose.STT) ProviderConfig.sttProviders else ProviderConfig.chatProviders
         val selected = remember(tick) { ProviderConfig.primary(state.prefs, state.purpose) }
         PanelGroup(
             title = stringResource(if (state.purpose == Purpose.STT) R.string.providers_cloud_title else R.string.providers_pick_title),
-            footer = stringResource(R.string.providers_picker_footer),
+            footer = stringResource(if (advanced) R.string.providers_picker_footer else R.string.providers_picker_footer_basic),
             rows =
                 providers.map { p ->
                     {
@@ -85,6 +88,8 @@ internal fun LazyListScope.providerPicker(state: ProviderSettingsState) {
                             state = state,
                             provider = p,
                             selected = p == selected,
+                            // Basic: only the chosen provider's key. Another one is chosen first.
+                            showKey = advanced || p == selected,
                             subtitle = providerSubtitle(state, p, tick),
                         )
                     }
@@ -98,9 +103,10 @@ private fun ProviderRow(
     state: ProviderSettingsState,
     provider: Provider,
     selected: Boolean,
+    showKey: Boolean,
     subtitle: String,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Box(Modifier.weight(1f)) {
             RadioRow(
                 title = provider.displayName,
@@ -109,8 +115,10 @@ private fun ProviderRow(
                 onSelect = { ProviderConfig.select(state.prefs, state.purpose, provider) },
             )
         }
-        IconButton(onClick = { state.dialog = ProviderDialog.Key(provider) }) {
-            Icon(AppIcons.Key, contentDescription = stringResource(R.string.providers_set_key_cd, provider.displayName))
+        if (showKey) {
+            IconButton(onClick = { state.dialog = ProviderDialog.Key(provider) }) {
+                Icon(AppIcons.Key, contentDescription = stringResource(R.string.providers_set_key_cd, provider.displayName))
+            }
         }
     }
 }
