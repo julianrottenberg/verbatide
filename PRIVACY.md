@@ -8,7 +8,7 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 
 ## The short version
 
-- **On-device mode:** audio and text stay on the phone. No request is made to transcribe anything.
+- **On-device mode:** your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.
 - **Cloud mode:** the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.
 - **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.
 - **Two kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, and a daily usage check that sends the word `ok` to providers you configured.

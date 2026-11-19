@@ -151,8 +151,8 @@ object ProviderHealth {
         now: Long = System.currentTimeMillis(),
     ): List<Provider> {
         val full = ProviderConfig.chain(prefs, purpose)
-        val healthy = full.filter { blocked(prefs, it, purpose, now) == null }
-        return healthy.ifEmpty { full }
+        val (healthy, paused) = full.partition { blocked(prefs, it, purpose, now) == null }
+        return healthy + paused
     }
 
     fun sttChain(prefs: SharedPreferences): List<Provider> = order(prefs, ProviderConfig.Purpose.STT)

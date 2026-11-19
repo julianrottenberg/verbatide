@@ -55,7 +55,7 @@ class ModelDownloaderTest {
 
     @Test fun `a bare directory is not installed, a complete legacy one is adopted`() {
         withTempDir { tmp ->
-            val model = MODEL_CATALOG[0].copy(sha256 = null)
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = null)
             val dir = File(tmp, model.archive).apply { mkdirs() }
             File(dir, "partial.bin").writeText("x")
             assertFalse(ModelDownloader.isInstalled(tmp, model))
@@ -73,7 +73,7 @@ class ModelDownloaderTest {
 
     @Test fun `install writes the marker and leaves no staging directory`() {
         withTempDir { tmp ->
-            val model = MODEL_CATALOG[0].copy(sha256 = null)
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = null)
             val modelsDir = File(tmp, "models")
             val archive = File(tmp, "model.tar.bz2")
             writeTarBz2(archive, modelEntries(model))
@@ -90,7 +90,7 @@ class ModelDownloaderTest {
 
     @Test fun `an incomplete archive never reaches the final path`() {
         withTempDir { tmp ->
-            val model = MODEL_CATALOG[0].copy(sha256 = null)
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = null)
             val modelsDir = File(tmp, "models")
             val archive = File(tmp, "model.tar.bz2")
             writeTarBz2(archive, mapOf("${model.archive}/tokens.txt" to "only tokens"))
@@ -105,7 +105,7 @@ class ModelDownloaderTest {
 
     @Test fun `sha mismatch deletes the archive and installs nothing`() {
         withTempDir { tmp ->
-            val model = MODEL_CATALOG[0].copy(sha256 = null)
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = null)
             val modelsDir = File(tmp, "models")
             val archive = File(tmp, "model.tar.bz2")
             writeTarBz2(archive, modelEntries(model))
@@ -122,7 +122,7 @@ class ModelDownloaderTest {
 
     @Test fun `sha match installs`() {
         withTempDir { tmp ->
-            val model = MODEL_CATALOG[0].copy(sha256 = null)
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = null)
             val modelsDir = File(tmp, "models")
             val archive = File(tmp, "model.tar.bz2")
             writeTarBz2(archive, modelEntries(model))
@@ -137,7 +137,7 @@ class ModelDownloaderTest {
 
     @Test fun `second download attaches instead of starting another`() {
         withTempDir { tmp ->
-            val model = MODEL_CATALOG[0].copy(sha256 = null)
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = null)
             val modelsDir = File(tmp, "models")
             val cache = File(tmp, "cache").apply { mkdirs() }
             val source = File(tmp, "source.tar.bz2")
@@ -209,6 +209,17 @@ class ModelDownloaderTest {
                 tar.write(bytes)
                 tar.closeArchiveEntry()
             }
+        }
+    }
+
+    @Test fun `a truncated archive is refused by its pinned size`() {
+        withTempDir { tmp ->
+            val model = MODEL_CATALOG[0].copy(sha256 = null, sizeBytes = 999_999L)
+            val archive = File(tmp, "model.tar.bz2")
+            writeTarBz2(archive, modelEntries(model))
+            val result = ModelDownloader.install(archive, File(tmp, "models"), model)
+            assertTrue(result.isFailure)
+            assertFalse("a bad archive must not stay around", archive.exists())
         }
     }
 }

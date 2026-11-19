@@ -32,10 +32,12 @@ class FallbackProviderTest {
         assertEquals(listOf(Provider.MISTRAL, Provider.MINIMAX), ProviderHealth.sttChain(prefs()))
     }
 
-    @Test fun blockedPrimaryLeavesOnlyTheBackup() {
+    @Test fun blockedPrimaryMovesBehindTheBackup() {
+        // Paused, not dropped: if the backup fails too, the paused primary is
+        // still tried once (it may have been topped up since).
         val p = prefs()
         ProviderHealth.block(p, Provider.MISTRAL, ProviderConfig.Purpose.STT, "402 out of quota")
-        assertEquals(listOf(Provider.MINIMAX), ProviderHealth.sttChain(p))
+        assertEquals(listOf(Provider.MINIMAX, Provider.MISTRAL), ProviderHealth.sttChain(p))
     }
 
     @Test fun allBlockedStillTriesThePrimaryFirst() {

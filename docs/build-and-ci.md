@@ -1,15 +1,22 @@
-(remote-only)
+# Build and CI
 
-- **Host has no JDK/SDK** — `make build`/`./gradlew` on host will fail. Use `gh` + Actions.
-- Workflow: `.github/workflows/build.yml` (`build` + `release`, `tags ["v*"]`, `workflow_dispatch`). Build: `assembleDebug` + `testDebugUnitTest` + `upload-artifact`. Release: same build + a plain `curl` step that creates the release and uploads the APK.
-- **Forgejo is canonical, and it publishes the release.** The repo lives at `git.julianrottenberg.com/julianrottenberg/verbatide`; Forgejo Actions builds and signs the APK for every `v*` tag. GitHub is a mirror — pushing there means committing to a repo that is not the source of truth.
-- The workflow must run on both hosts unchanged, which constrains what it may use: no `softprops/action-gh-release` (the Forgejo runner cannot pre-clone it), no `actions/upload-artifact` (v4's artifact API is GitHub-only), and no `python3`/`jq` (absent from the Forgejo runner image). Plain `bash`, `coreutils`, and `curl` only.
-- **The runner container has 2 GiB and no swap.** Crossing that is an instant SIGKILL, which Gradle reports as "build daemon disappeared unexpectedly". The Kotlin compile daemon is a second JVM, so `gradle.properties` pins `kotlin.compiler.execution.strategy=in-process`, a 640 MB heap, 320 MB metaspace and one worker. Keep those in `gradle.properties`: the Kotlin plugin does not reliably read the strategy from a `-D` system property.
-- Manual probe workflows were used for that blindness: `probe.yml` printed the runner's free/nproc/cgroup/df, `probe2.yml` printed `oom_kill`, swap-in/out and the job's own cgroup accounting. Both posted an issue and ran only on `workflow_dispatch`. `probe.yml`, `probe2.yml` and `probe3.yml` were removed once the investigation finished; the findings above stand.
-- Forgejo 1.22 exposes no job-log API and the runner host is not reachable from the dev laptop, so a red run is invisible. The release step tees its output and, on failure, files that log as a repo issue — read the issue, not the Actions UI, when a tag run goes red.
-- **APK naming is currently broken** — `app/build.gradle.kts` `androidComponents` used `verbatide-v${'$'}{v.versionName}` which literalized to `verbatide-.v.versionName.apk` (v0.9.7). Attempted fix to `verbatide-` + `variant.versionName.get()` hit `Unresolved reference: versionName`. Reverted to a workflow copy step `cp app-debug.apk verbatide-v${VER}.apk` before upload/release. Latest releases are single-file `verbatide-v*.apk` since v0.9.12 (v0.9.11 shipped both `app-debug.apk` + `verbatide-v0.9.11.apk`). Revisit by fixing the AGP `androidComponents` correctly or keeping the `cp` rename — don't re-introduce the literal.
-- Branch protection: repo is `julianrottenberg/verbatide` (redirect from `phone-whisper-fork`), `main` has ruleset `protect-main` — blocks deletion/`non_fast_forward` + requires `build` check. Solves earlier `Dependabot Updates` 404 on push (push checks are `build`, not dynamic Dependabot name).
-- `main` currently `v0.9.12` (`27`) is `Latest`. Some tags had versionCode regressions (`v0.9.3` shipped `16/0.8.0` after a `git reset --hard 6ca4eed` rewind) — keep monotonic.
+## Building locally
+
+- Requirements: JDK 17 or newer, the Android SDK with `platforms;android-37.0` and `build-tools;36.0.0`, and `ANDROID_HOME` pointing at it.
+- Debug APK: `./gradlew assembleDebug`. Unit tests: `./gradlew testDebugUnitTest`. Release (R8, unsigned unless the CI keystore variables are set): `./gradlew assembleRelease`.
+- Emulator builds: the APK is arm64-only. For an x86_64 emulator add `-Pverbatide.extraAbis=x86_64`.
+- Screenshot tests: `./gradlew testDebugUnitTest -Pverbatide.screenshots --tests '*ScreenshotTest*'` renders every screen in light and dark to `app/build/screenshots/` with Robolectric. They are opt-in because they need more memory than the CI container has.
+
+## CI
+
+- Workflow: `.github/workflows/build.yml`, run by Forgejo Actions on `git.julianrottenberg.com` (canonical) and by GitHub Actions on the read-only mirror. Triggers: pushes to `main`, `v*` tags, pull requests, releases and manual dispatch. A newer push to the same branch or PR cancels the older run; tag runs are never cancelled.
+- Job `build`: verify the wrapper jar and the vendored AAR, install the SDK packages (checksum-verified command-line tools when the runner has no SDK), `assembleDebug`, `testDebugUnitTest`, rename the APK to `verbatide-v<version>.apk`. The artifact upload steps run on GitHub only (`if: github.server_url == 'https://github.com'`), because Forgejo does not implement the v4 artifact API.
+- Job `release` (tags `v*` only): the same verification, then `assembleRelease` signed with the keystore from the `ANDROID_KEYSTORE_*` secrets, then a plain `curl` step that creates the release and uploads the APK through the host's API. The decoded keystore is deleted in an `if: always()` step.
+- **Forgejo is canonical and publishes the release.** GitHub is a mirror; never commit there.
+- The workflow must run unchanged on both hosts: plain `bash`, `coreutils` and `curl` only (no `python3`/`jq` on the Forgejo runner image), and no actions the Forgejo runner cannot fetch.
+- **The runner container has 2 GiB and no swap.** Crossing that is an instant SIGKILL, reported by Gradle as "build daemon disappeared unexpectedly". `gradle.properties` therefore compiles Kotlin in-process (no second JVM), runs one worker, and sizes the single JVM at `-Xmx1g -XX:MaxMetaspaceSize=640m` with the serial collector; the unit-test JVM is capped at 512 MB. AGP 9 + Kotlin 2.4 + Compose need about 600 MB of metaspace (320 MB failed with `OutOfMemoryError: Metaspace`). The settings were checked locally with `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 ./gradlew ...`.
+- Forgejo 1.22 has no job-log API, so on failure each job files its captured log as a repo issue, with every secret value replaced by `***`. Cancelled runs do not file issues. The probe workflows used to measure the container (`probe*.yml`) have been removed; their findings are the memory settings above.
+- Branch protection on `main` (`protect-main`) blocks deletion and non-fast-forward pushes and requires the `build` check. Keep `versionCode` monotonic across tags.
 
 ## Supply chain
 

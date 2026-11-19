@@ -228,6 +228,13 @@ object ModelDownloader {
         val stagingParent = modelsDir.absoluteFile.parentFile ?: modelsDir
         val staging = File(stagingParent, ".model-staging-${model.archive}-${System.nanoTime()}")
         try {
+            // Size first: cheap, and a truncated download is the common failure.
+            val expectedSize = model.sizeBytes
+            if (expectedSize != null && archive.length() != expectedSize) {
+                val got = archive.length()
+                archive.delete()
+                return Result.failure(IOException("Size mismatch for ${model.archive}: expected $expectedSize bytes, got $got"))
+            }
             if (expectedSha256 != null) {
                 val actual = sha256(archive)
                 if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
