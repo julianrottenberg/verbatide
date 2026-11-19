@@ -89,4 +89,4 @@ Before tagging, bump `versionCode` and `versionName` in `app/build.gradle.kts`. 
 
 ## Documentation
 
-Docs describe the code as it is, not as it is planned. Name the file where a claim can be checked. If a claim cannot be checked in `app/src/main`, leave it out. Do not add a license or a sponsor link that the project does not have.
+Docs describe the code as it is, not as it is planned. Name the file where a claim can be checked. If a claim cannot be checked in `app/src/main`, leave it out. Do not add a sponsor link the project does not have. Keep `LICENSE` and `NOTICE` (Apache-2.0, inherited from Phone Whisper) in every release.

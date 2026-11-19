@@ -153,4 +153,4 @@ Built on Phone Whisper by kafkasl. On-device recognition uses [sherpa-onnx](http
 
 ## License
 
-No license file yet; ask before redistributing.
+Apache License 2.0, see [LICENSE](LICENSE). Verbatide is a modified version of Phone Whisper by kafkasl, which is also Apache-2.0; [NOTICE](NOTICE) lists the attribution and the bundled third-party components.

@@ -24,7 +24,7 @@ Verbatide is built on Phone Whisper by kafkasl. The floating bubble, the accessi
 - Not a keyboard, and not a replacement for one.
 - Not a cloud service. There is no Verbatide backend, account or analytics pipeline.
 - Not a background listener. The microphone opens when you dictate and closes when you stop.
-- Not finished. It is pre-1.0: the screens work, the insertion rules and cleanup guard have unit tests, but the accessibility service has no instrumentation suite and there is no license file yet. See [architecture.md](architecture.md#screens).
+- Not finished. It is pre-1.0: the screens work, the insertion rules and cleanup guard have unit tests, but the accessibility service has no instrumentation suite. See [architecture.md](architecture.md#screens).
 
 ## Where things are
 

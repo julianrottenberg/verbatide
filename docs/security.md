@@ -196,4 +196,3 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 - The clipboard is a shared surface; 600 ms is short, not zero.
 - History and recordings are plaintext inside the app sandbox, by design, because they are the same content.
 - A user who grants accessibility to a malicious app has already lost the game; Verbatide's own scope is narrow, but the platform permission is not.
-- No `LICENSE` file, so there is no formal grant to reuse the code.

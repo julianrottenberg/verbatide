@@ -104,7 +104,6 @@ All screens are Compose, and settings import is reviewed before it is applied.
 
 ## Open threads
 
-- Add a `LICENSE` file. Until then the README says "ask before redistributing" and that is the honest position.
 - No instrumentation suite; the accessibility service and the overlay are checked by hand.
 - The landing page and docs are static HTML, so a UI change that affects user-visible flow needs them edited by hand.
 
@@ -112,4 +111,4 @@ All screens are Compose, and settings import is reviewed before it is applied.
 
 Built on Phone Whisper by kafkasl. Keep that attribution.
 
-No license file exists yet. Do not invent one.
+Apache License 2.0 (`LICENSE`), as required by upstream Phone Whisper, which is Apache-2.0. `NOTICE` carries the attribution and the bundled components. Keep both files in every release.

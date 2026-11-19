@@ -77,7 +77,6 @@ These are implemented and checkable in the source.
 - Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
 - The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
 - The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.
-- No `LICENSE` file exists yet. The source is public, but redistribution rights are not granted by a license.
 
 ## Dependencies
 
