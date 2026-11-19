@@ -187,8 +187,10 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 - Gradle distribution pinned by SHA-256; wrapper JAR checked in both jobs.
 - Android command-line tools zip checked by SHA-256 before extraction.
 - Vendored `sherpa-onnx` AAR checked against `app/libs/SHA256SUMS`.
-- Release signing key supplied only through CI secrets, decoded to a file that is deleted in an `always()` step; publishing is refused when the secret is absent.
-- Build failure logs are scrubbed of secret values before being posted as an issue.
+- Maven and plugin dependencies verified by Gradle: a PGP signature from a pinned publisher key where the artifact is signed, SHA-256 otherwise; key servers off, keys committed in `gradle/verification-keyring.keys`. Robolectric's Android runtime jar goes through the same check instead of being fetched by Robolectric.
+- Release signing key supplied only through CI secrets, decoded to a file that is deleted in an `always()` step; publishing is refused when the secret is absent. The signed APK must pass `apksigner verify` (and match `SIGNING_CERT_SHA256` when that variable is set), and its SHA-256 is published with the release.
+- Build failure logs are scrubbed of secret values and key-shaped strings before being posted as an issue.
+- No SBOM or build attestation yet; the release notes carry the APK hash, and the dependency set is the one pinned in `verification-metadata.xml`.
 
 ## Residual risks
 
