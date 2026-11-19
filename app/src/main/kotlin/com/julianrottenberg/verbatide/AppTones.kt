@@ -1,6 +1,8 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,16 +12,31 @@ data class AppToneMapping(
     val toneKey: String,
 )
 
+/**
+ * [label] and [description] hold the text of custom tones, which is entered by
+ * the user and stored. Built-in tones carry [labelRes] and [descriptionRes]
+ * instead, so the screen follows the app language; [displayLabel] and
+ * [displayDescription] pick the right one.
+ */
 data class Tone(
     val key: String,
     val label: String,
     val description: String,
     val instruction: String,
     val isCustom: Boolean = false,
-)
+    @StringRes val labelRes: Int = 0,
+    @StringRes val descriptionRes: Int = 0,
+) {
+    fun displayLabel(resources: Resources): String = if (labelRes != 0) resources.getString(labelRes) else label
+
+    fun displayDescription(resources: Resources): String = if (descriptionRes != 0) resources.getString(descriptionRes) else description
+}
 
 object ToneManager {
     private const val PREFS = "app_tones"
+
+    /** Stored description of a custom tone, kept English as data; shown via [R.string.tone_custom_desc]. */
+    private const val CUSTOM_DESCRIPTION = "Custom tone."
 
     /** The file tones actually live in, so backups read/write the right store. */
     fun prefs(context: Context): android.content.SharedPreferences =
@@ -31,40 +48,52 @@ object ToneManager {
     val TONES =
         listOf(
             Tone(
-                "default",
-                "Default",
-                "Fallback for every app without an assigned tone. No style instruction is added.",
-                "",
+                key = "default",
+                label = "",
+                description = "",
+                instruction = "",
+                labelRes = R.string.tone_default,
+                descriptionRes = R.string.tone_default_desc,
             ),
             Tone(
-                "formal",
-                "Formal",
-                "Neutralizes profanity and slang, formal capitalization. Your sentence structure stays untouched.",
-                "Formal register. Replace profanity and slang with neutral equivalents; use formal capitalization (e.g. German nouns capitalized, Sie instead of du). Do not add, drop, or restructure anything else — keep the speaker's sentences and wording intact.",
+                key = "formal",
+                label = "",
+                description = "",
+                instruction = "Formal register. Replace profanity and slang with neutral equivalents; use formal capitalization (e.g. German nouns capitalized, Sie instead of du). Do not add, drop, or restructure anything else — keep the speaker's sentences and wording intact.",
+                labelRes = R.string.tone_formal,
+                descriptionRes = R.string.tone_formal_desc,
             ),
             Tone(
-                "casual",
-                "Casual",
-                "Keeps slang, profanity and contractions as spoken. For chats with friends.",
-                "Casual register. Keep slang, profanity, and contractions exactly as spoken. Change nothing beyond the base cleanup.",
+                key = "casual",
+                label = "",
+                description = "",
+                instruction = "Casual register. Keep slang, profanity, and contractions exactly as spoken. Change nothing beyond the base cleanup.",
+                labelRes = R.string.tone_casual,
+                descriptionRes = R.string.tone_casual_desc,
             ),
             Tone(
-                "concise",
-                "Concise",
-                "Drops filler words and repetitions only; every fact and your wording stay.",
-                "Delete filler words and redundant repetitions only. Keep every fact and keep the sentence structure; never compress ideas away.",
+                key = "concise",
+                label = "",
+                description = "",
+                instruction = "Delete filler words and redundant repetitions only. Keep every fact and keep the sentence structure; never compress ideas away.",
+                labelRes = R.string.tone_concise,
+                descriptionRes = R.string.tone_concise_desc,
             ),
             Tone(
-                "email",
-                "Professional email",
-                "Greeting, structured paragraphs, sign-off. Ready to send.",
-                "Format the text as a professional email: short greeting, well-structured paragraphs, appropriate sign-off. Do not change its content, facts, or meaning.",
+                key = "email",
+                label = "",
+                description = "",
+                instruction = "Format the text as a professional email: short greeting, well-structured paragraphs, appropriate sign-off. Do not change its content, facts, or meaning.",
+                labelRes = R.string.tone_email,
+                descriptionRes = R.string.tone_email_desc,
             ),
             Tone(
-                "technical",
-                "Technical",
-                "Precise register. Identifiers, jargon and code references stay untouched.",
-                "Keep technical terms, identifiers, and code references exactly as spoken. Fix only transcription errors and punctuation.",
+                key = "technical",
+                label = "",
+                description = "",
+                instruction = "Keep technical terms, identifiers, and code references exactly as spoken. Fix only transcription errors and punctuation.",
+                labelRes = R.string.tone_technical,
+                descriptionRes = R.string.tone_technical_desc,
             ),
         )
 
@@ -102,12 +131,14 @@ object ToneManager {
             val arr = JSONArray(json)
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
+                val description = o.optString("description", CUSTOM_DESCRIPTION)
                 Tone(
                     o.getString("key"),
                     o.getString("label"),
-                    o.optString("description", "Custom tone."),
+                    description,
                     o.getString("instruction"),
                     isCustom = true,
+                    descriptionRes = if (description.isBlank() || description == CUSTOM_DESCRIPTION) R.string.tone_custom_desc else 0,
                 )
             }
         }.getOrElse { emptyList() }
@@ -226,7 +257,15 @@ object ToneManager {
         label: String,
         instruction: String,
     ): Tone {
-        val tone = Tone(makeCustomKey(label, instruction), label.trim(), "Custom tone.", instruction.trim(), isCustom = true)
+        val tone =
+            Tone(
+                makeCustomKey(label, instruction),
+                label.trim(),
+                CUSTOM_DESCRIPTION,
+                instruction.trim(),
+                isCustom = true,
+                descriptionRes = R.string.tone_custom_desc,
+            )
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val customs = parseCustomTones(prefs.getString(KEY_CUSTOM_TONES, null)) + tone
         val arr = JSONArray()

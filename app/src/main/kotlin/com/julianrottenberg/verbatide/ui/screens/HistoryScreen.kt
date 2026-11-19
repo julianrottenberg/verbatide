@@ -346,6 +346,7 @@ private fun HistoryDetail(
     onDeleted: () -> Unit,
 ) {
     var confirmDelete by rememberSaveable(entry.ts) { mutableStateOf(false) }
+    val resources = LocalResources.current
     val busyHere = state.busyEntryTs == entry.ts
     val cleanupBusy = busyHere && state.busyOperation == HistoryOperation.CLEANUP
     val transcribeBusy = busyHere && state.busyOperation == HistoryOperation.RETRANSCRIBE
@@ -405,7 +406,24 @@ private fun HistoryDetail(
                 } else {
                     // Strike-through and highlight are visual only; TalkBack reads
                     // a spoken version that names each removed and added run.
-                    val spoken = remember(diff) { TextDiff.describe(diff.orEmpty()) }
+                    val spoken =
+                        remember(diff) {
+                            val runs = TextDiff.runs(diff.orEmpty())
+                            if (runs.none { it.kind != TextDiffKind.UNCHANGED }) {
+                                resources.getString(R.string.history_diff_unchanged)
+                            } else {
+                                runs
+                                    .filter { it.text.isNotBlank() }
+                                    .joinToString(" ") { run ->
+                                        val text = run.text.trim()
+                                        when (run.kind) {
+                                            TextDiffKind.REMOVED -> resources.getString(R.string.history_diff_removed, text)
+                                            TextDiffKind.ADDED -> resources.getString(R.string.history_diff_added, text)
+                                            TextDiffKind.UNCHANGED -> text
+                                        }
+                                    }
+                            }
+                        }
                     SelectionContainer {
                         Text(
                             text = diffAnnotated(diff.orEmpty()),

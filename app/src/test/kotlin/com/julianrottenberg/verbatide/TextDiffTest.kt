@@ -63,11 +63,18 @@ class TextDiffTest {
         assertEquals(listOf(TextDiffPart("old text", TextDiffKind.REMOVED)), TextDiff.wordDiff("old text", ""))
     }
 
-    @Test fun `describe names removed and added runs for screen readers`() {
+    @Test fun `runs merge neighbours and keep the text in order`() {
         val parts = TextDiff.wordDiff("um i think their late", "I think they're late.")
-        val spoken = TextDiff.describe(parts)
-        org.junit.Assert.assertTrue(spoken, spoken.contains("Removed:"))
-        org.junit.Assert.assertTrue(spoken, spoken.contains("Added:"))
-        org.junit.Assert.assertEquals("No changes.", TextDiff.describe(TextDiff.wordDiff("same", "same")))
+        val runs = TextDiff.runs(parts)
+        assertTrue(runs.any { it.kind == TextDiffKind.REMOVED && it.text.contains("um") })
+        assertTrue(runs.any { it.kind == TextDiffKind.ADDED && it.text.contains("they're") })
+        // Every run is non-empty and same-kind neighbours are merged.
+        assertTrue(runs.all { it.text.isNotEmpty() })
+        assertTrue(runs.zipWithNext().none { (a, b) -> a.kind == b.kind })
+    }
+
+    @Test fun `runs of identical text are unchanged only`() {
+        val runs = TextDiff.runs(TextDiff.wordDiff("same", "same"))
+        assertEquals(listOf(TextDiffPart("same", TextDiffKind.UNCHANGED)), runs)
     }
 }

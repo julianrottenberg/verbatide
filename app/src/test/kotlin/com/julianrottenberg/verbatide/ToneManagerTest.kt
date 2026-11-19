@@ -21,8 +21,11 @@ class ToneManagerTest {
     fun everyNonDefaultToneHasAnInstructionAndDescription() {
         ToneManager.TONES.drop(1).forEach { tone ->
             assert(tone.instruction.isNotBlank()) { "tone ${tone.key} needs an instruction" }
-            assert(tone.description.isNotBlank()) { "tone ${tone.key} needs a description" }
+            assert(tone.labelRes != 0) { "tone ${tone.key} needs a label resource" }
+            assert(tone.descriptionRes != 0) { "tone ${tone.key} needs a description resource" }
         }
+        // Built-in text lives in resources, not in the class.
+        assertTrue(ToneManager.TONES.all { it.label.isEmpty() && it.description.isEmpty() })
     }
 
     @Test

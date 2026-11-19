@@ -1,11 +1,13 @@
 package com.julianrottenberg.verbatide.ui.screens
 
+import androidx.annotation.StringRes
 import com.julianrottenberg.verbatide.ProviderConfig
+import com.julianrottenberg.verbatide.R
 import java.util.Locale
 
 /**
  * Pure helpers shared by the Transcription, Cleanup and Diagnostics screens.
- * No Android types, so they are covered by plain JUnit tests.
+ * No Android types beyond resource ids, so they are covered by plain JUnit tests.
  */
 object SettingsLogic {
     /**
@@ -20,17 +22,25 @@ object SettingsLogic {
         return "•••• " + k.takeLast(4)
     }
 
+    /** What is wrong with a typed endpoint address; the UI resolves [messageRes]. */
+    enum class EndpointProblem(
+        @StringRes val messageRes: Int,
+    ) {
+        NOT_HTTPS(R.string.settings_endpoint_https),
+        HTTP_NOT_LOCALHOST(R.string.settings_endpoint_localhost),
+    }
+
     /**
-     * Error text for an endpoint address typed into a field, or null when it is
+     * Problem with an endpoint address typed into a field, or null when it is
      * acceptable. Blank is acceptable (it clears the address). Same rules as the
      * old dialogs: https, or http only for localhost / 127.0.0.1.
      */
-    fun validateEndpoint(raw: String): String? {
+    fun validateEndpoint(raw: String): EndpointProblem? {
         val t = raw.trim()
         if (t.isEmpty()) return null
-        if (!ProviderConfig.isValidCustomUrl(t)) return "Enter a full web address that starts with https://"
+        if (!ProviderConfig.isValidCustomUrl(t)) return EndpointProblem.NOT_HTTPS
         if (t.startsWith("http://", ignoreCase = true) && !ProviderConfig.isLoopbackHttp(t)) {
-            return "http:// is only allowed for localhost. Use https://"
+            return EndpointProblem.HTTP_NOT_LOCALHOST
         }
         return null
     }
@@ -44,26 +54,26 @@ object SettingsLogic {
         }
 
     data class Language(
-        val label: String,
         val code: String,
+        @StringRes val labelRes: Int,
     )
 
     val languages =
         listOf(
-            Language("Auto-detect", "auto"),
-            Language("English", "en"),
-            Language("German", "de"),
-            Language("Spanish", "es"),
-            Language("French", "fr"),
-            Language("Italian", "it"),
-            Language("Portuguese", "pt"),
-            Language("Dutch", "nl"),
-            Language("Polish", "pl"),
-            Language("Russian", "ru"),
-            Language("Turkish", "tr"),
-            Language("Japanese", "ja"),
-            Language("Korean", "ko"),
-            Language("Chinese", "zh"),
+            Language("auto", R.string.language_auto),
+            Language("en", R.string.language_en),
+            Language("de", R.string.language_de),
+            Language("es", R.string.language_es),
+            Language("fr", R.string.language_fr),
+            Language("it", R.string.language_it),
+            Language("pt", R.string.language_pt),
+            Language("nl", R.string.language_nl),
+            Language("pl", R.string.language_pl),
+            Language("ru", R.string.language_ru),
+            Language("tr", R.string.language_tr),
+            Language("ja", R.string.language_ja),
+            Language("ko", R.string.language_ko),
+            Language("zh", R.string.language_zh),
         )
 
     /** Two or three lowercase letters after trimming; null when it is not a language code. */
@@ -72,26 +82,43 @@ object SettingsLogic {
         return code.takeIf { it.matches(Regex("^[a-z]{2,3}$")) }
     }
 
-    fun languageLabel(code: String): String = languages.firstOrNull { it.code == code }?.label ?: "Custom ($code)"
+    /**
+     * Display name for [code] as a resource. Unknown codes resolve to
+     * [R.string.language_custom], which takes the code as its only argument.
+     */
+    @StringRes
+    fun languageLabelRes(code: String): Int = languages.firstOrNull { it.code == code }?.labelRes ?: R.string.language_custom
+
+    /**
+     * English fallback name for callers without a Context. Only the
+     * transcription screen still calls this; prefer [languageLabelRes] there.
+     */
+    fun languageLabel(code: String): String =
+        when (code) {
+            "auto" -> "Auto-detect"
+            "en" -> "English"
+            "de" -> "German"
+            "es" -> "Spanish"
+            "fr" -> "French"
+            "it" -> "Italian"
+            "pt" -> "Portuguese"
+            "nl" -> "Dutch"
+            "pl" -> "Polish"
+            "ru" -> "Russian"
+            "tr" -> "Turkish"
+            "ja" -> "Japanese"
+            "ko" -> "Korean"
+            "zh" -> "Chinese"
+            else -> "Custom ($code)"
+        }
 
     fun audioSeconds(wavBytes: Int): Double = (wavBytes - 44).coerceAtLeast(0) / 32000.0
 
-    /** Body text of the "Run benchmark?" confirmation. */
-    fun benchmarkConfirmText(
-        sttCount: Int,
-        chatCount: Int,
-        localCount: Int,
-        missingCount: Int,
+    /** One decimal place with a dot, for the benchmark confirmation. */
+    fun secondsLabel(
         seconds: Double,
-    ): String {
-        val secs = String.format(Locale.US, "%.1f", seconds)
-        val localNote = if (localCount > 0) " plus $localCount installed on-device model(s)" else ""
-        val missingNote =
-            if (missingCount > 0) " $missingCount on-device model(s) are not installed; you can add them before the run." else ""
-        return "$sttCount transcription and $chatCount cleanup provider(s)$localNote will each get one " +
-            "request with the same ${secs}s of audio. Providers outside the fallback order are " +
-            "tested too. Every cloud provider is billed once.$missingNote"
-    }
+        locale: Locale = Locale.getDefault(),
+    ): String = String.format(locale, "%.1f", seconds)
 
     /** Newest-first log text, capped at [maxChars] without cutting a line in half. */
     fun newestFirst(

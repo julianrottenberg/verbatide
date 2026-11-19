@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,7 +88,7 @@ fun DiagnosticsScreen(
 
     // The usage summary is stored in the same prefs file, so the tick keeps it current;
     // `checking` re-reads it once a manual check finishes.
-    val usageSummary = remember(tick, checking) { QuotaChecker.describe(prefs) }
+    val usageSummary = remember(tick, checking) { QuotaChecker.describe(context, prefs) }
     val benchActive = bench is BenchmarkState.Preparing || bench is BenchmarkState.Installing || bench is BenchmarkState.Running
 
     BenchmarkDialogs(vm, bench)
@@ -153,7 +154,7 @@ fun DiagnosticsScreen(
             item(key = "bench-progress") { BenchmarkProgressCard(bench, vm::cancelBenchmark) }
         }
         report?.let { r ->
-            item(key = "bench-report") { BenchmarkReport(r.asText(), onClear = vm::clearReport) }
+            item(key = "bench-report") { BenchmarkReport(r.asText(context), onClear = vm::clearReport) }
         }
 
         settingsGroup(
@@ -185,6 +186,34 @@ fun DiagnosticsScreen(
 // Benchmark
 // ---------------------------------------------------------------------------
 
+/** Body of the "Run benchmark?" confirmation, composed from plurals in strings.xml. */
+@Composable
+private fun benchmarkConfirmText(plan: BenchmarkPlan): String {
+    val seconds = SettingsLogic.secondsLabel(plan.seconds)
+    val localNote =
+        if (plan.localCount > 0) {
+            " " + pluralStringResource(R.plurals.benchmark_confirm_local, plan.localCount, plan.localCount)
+        } else {
+            ""
+        }
+    val body =
+        pluralStringResource(
+            R.plurals.benchmark_confirm_body,
+            plan.sttCount + plan.chatCount,
+            plan.sttCount,
+            plan.chatCount,
+            localNote,
+            seconds,
+        )
+    val missingNote =
+        if (plan.missing.isNotEmpty()) {
+            " " + pluralStringResource(R.plurals.benchmark_confirm_missing, plan.missing.size, plan.missing.size)
+        } else {
+            ""
+        }
+    return body + missingNote
+}
+
 @Composable
 private fun BenchmarkDialogs(
     vm: DiagnosticsViewModel,
@@ -206,7 +235,7 @@ private fun BenchmarkDialogs(
             val p = state.plan
             ConfirmDialog(
                 title = stringResource(R.string.benchmark_confirm_title, p.sttCount + p.chatCount + p.localCount),
-                text = SettingsLogic.benchmarkConfirmText(p.sttCount, p.chatCount, p.localCount, p.missing.size, p.seconds),
+                text = benchmarkConfirmText(p),
                 confirmLabel = stringResource(R.string.benchmark_run),
                 destructive = false,
                 onConfirm = { vm.confirmRun(p) },

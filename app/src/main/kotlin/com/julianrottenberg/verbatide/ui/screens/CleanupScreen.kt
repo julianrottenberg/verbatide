@@ -148,7 +148,11 @@ fun CleanupScreen(nav: AppNav) {
                             val reasoning = PostProcessor.Reasoning.fromKey(reasoningKey)
                             SettingsRow(
                                 stringResource(R.string.cleanup_reasoning_title),
-                                stringResource(R.string.cleanup_reasoning_summary, reasoning.label, reasoning.subtitle),
+                                stringResource(
+                                    R.string.cleanup_reasoning_summary,
+                                    stringResource(reasoning.labelRes),
+                                    stringResource(reasoning.subtitleRes),
+                                ),
                                 AppIcons.Speed,
                             ) { choosingReasoning = true }
                         },
@@ -174,12 +178,14 @@ fun CleanupScreen(nav: AppNav) {
         )
     }
     if (choosingReasoning) {
+        val labels = PostProcessor.Reasoning.entries.associateWith { resources.getString(it.labelRes) }
+        val descriptions = PostProcessor.Reasoning.entries.associateWith { resources.getString(it.subtitleRes) }
         ChoiceDialog(
             title = stringResource(R.string.cleanup_reasoning_title),
             options = PostProcessor.Reasoning.entries.toList(),
             selected = PostProcessor.Reasoning.fromKey(reasoningKey),
-            label = { it.label },
-            description = { it.subtitle },
+            label = { labels.getValue(it) },
+            description = { descriptions.getValue(it) },
             onSelect = { reasoningKey = it.key },
             onDismiss = { choosingReasoning = false },
         )

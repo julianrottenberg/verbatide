@@ -2,6 +2,7 @@ package com.julianrottenberg.verbatide
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -254,15 +255,17 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
      */
     enum class Reasoning(
         val key: String,
+        /** English label for log lines; the UI uses [labelRes]. */
         val label: String,
-        val subtitle: String,
+        @StringRes val labelRes: Int,
+        @StringRes val subtitleRes: Int,
     ) {
-        DEFAULT("default", "Provider default", "Use whatever the model/provider defaults to"),
-        AUTO("auto", "Auto (fastest)", "Lowest effort the provider accepts — MiniMax always thinks"),
-        OFF("off", "Off", "Disable reasoning"),
-        LOW("low", "Low", "Minimal thinking — fastest/cheapest for cleanup"),
-        MEDIUM("medium", "Medium", "Balanced thinking"),
-        HIGH("high", "High", "Maximum thinking (slowest, rarely useful for cleanup)"),
+        DEFAULT("default", "Provider default", R.string.reasoning_default, R.string.reasoning_default_sub),
+        AUTO("auto", "Auto (fastest)", R.string.reasoning_auto, R.string.reasoning_auto_sub),
+        OFF("off", "Off", R.string.reasoning_off, R.string.reasoning_off_sub),
+        LOW("low", "Low", R.string.reasoning_low, R.string.reasoning_low_sub),
+        MEDIUM("medium", "Medium", R.string.reasoning_medium, R.string.reasoning_medium_sub),
+        HIGH("high", "High", R.string.reasoning_high, R.string.reasoning_high_sub),
         ;
 
         companion object {

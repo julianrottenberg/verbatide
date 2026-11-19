@@ -127,6 +127,20 @@
     <string name="cleanup_level_custom">Eigener Prompt</string>
     <string name="cleanup_level_custom_summary">Deine eigenen Anweisungen.</string>
 
+    <!-- Reasoning effort -->
+    <string name="reasoning_default">Anbieter-Standard</string>
+    <string name="reasoning_default_sub">Was das Modell bzw. der Anbieter standardmäßig macht</string>
+    <string name="reasoning_auto">Auto (am schnellsten)</string>
+    <string name="reasoning_auto_sub">Geringster Aufwand, den der Anbieter erlaubt – MiniMax denkt immer</string>
+    <string name="reasoning_off">Aus</string>
+    <string name="reasoning_off_sub">Denkprozess deaktivieren</string>
+    <string name="reasoning_low">Niedrig</string>
+    <string name="reasoning_low_sub">Minimales Nachdenken – am schnellsten und günstigsten für die Bereinigung</string>
+    <string name="reasoning_medium">Mittel</string>
+    <string name="reasoning_medium_sub">Ausgewogenes Nachdenken</string>
+    <string name="reasoning_high">Hoch</string>
+    <string name="reasoning_high_sub">Maximales Nachdenken (am langsamsten, für die Bereinigung selten nützlich)</string>
+
     <!-- Privacy & data -->
     <string name="privacy_history_title">Verlauf</string>
     <string name="privacy_history_footer">Der Verlauf bleibt auf diesem Gerät, im privaten Speicher von Verbatide. Er wird nie hochgeladen und ist nicht in Android-Backups enthalten.</string>
@@ -239,6 +253,21 @@
     <string name="transcription_delete_model_title">%1$s löschen?</string>
     <string name="transcription_delete_model_body">Das gibt %1$d MB frei. Du kannst es später erneut herunterladen.</string>
     <string name="transcription_delete_model">Modell löschen</string>
+    <string name="language_auto">Automatisch erkennen</string>
+    <string name="language_en">Englisch</string>
+    <string name="language_de">Deutsch</string>
+    <string name="language_es">Spanisch</string>
+    <string name="language_fr">Französisch</string>
+    <string name="language_it">Italienisch</string>
+    <string name="language_pt">Portugiesisch</string>
+    <string name="language_nl">Niederländisch</string>
+    <string name="language_pl">Polnisch</string>
+    <string name="language_ru">Russisch</string>
+    <string name="language_tr">Türkisch</string>
+    <string name="language_ja">Japanisch</string>
+    <string name="language_ko">Koreanisch</string>
+    <string name="language_zh">Chinesisch</string>
+    <string name="language_custom">Eigene (%1$s)</string>
     <string name="transcription_other_language">Anderer Sprachcode…</string>
     <string name="transcription_other_language_title">Anderer Sprachcode</string>
     <string name="transcription_language_code">Sprachcode</string>
@@ -310,6 +339,8 @@
     <string name="providers_custom_url_title">Eigene Adresse für %1$s</string>
     <string name="providers_custom_url_support">Leer lassen zum Entfernen. Nur https:// (http:// funktioniert für localhost).</string>
     <string name="providers_custom_model_title">Eigenes Modell für %1$s</string>
+    <string name="settings_endpoint_https">Gib eine vollständige Webadresse ein, die mit https:// beginnt</string>
+    <string name="settings_endpoint_localhost">http:// ist nur für localhost erlaubt. Nutze https://</string>
     <string name="providers_model_placeholder_stt">z. B. voxtral-mini-2602</string>
     <string name="providers_model_placeholder_chat">z. B. mistral-small-latest</string>
     <string name="providers_default_is">Der Standard ist %1$s.</string>
@@ -344,6 +375,9 @@
     <string name="history_final_text">Endgültiger Text</string>
     <string name="history_diff_title">Was die Bereinigung geändert hat</string>
     <string name="history_diff_body">Entfernte Wörter sind durchgestrichen, hinzugefügte hervorgehoben.</string>
+    <string name="history_diff_removed">Entfernt: %1$s.</string>
+    <string name="history_diff_added">Hinzugefügt: %1$s.</string>
+    <string name="history_diff_unchanged">Keine Änderungen.</string>
     <string name="history_details">Details</string>
     <string name="history_label_time">Zeit</string>
     <string name="history_label_provider">Transkriptions-Anbieter</string>
@@ -486,6 +520,19 @@
     <string name="tones_instruction_empty">Die Anweisung darf nicht leer sein</string>
     <string name="tones_instruction_sent">Wird für zugeordnete Apps an das Bereinigungsmodell gesendet</string>
     <string name="tones_create">Erstellen</string>
+    <string name="tone_default">Standard</string>
+    <string name="tone_default_desc">Rückfall für jede App ohne zugewiesenen Schreibstil. Es wird keine Stilanweisung hinzugefügt.</string>
+    <string name="tone_formal">Formell</string>
+    <string name="tone_formal_desc">Entschärft Kraftausdrücke und Umgangssprache, formelle Großschreibung. Dein Satzbau bleibt unangetastet.</string>
+    <string name="tone_casual">Locker</string>
+    <string name="tone_casual_desc">Behält Umgangssprache, Kraftausdrücke und Verkürzungen wie gesprochen. Für Chats mit Freunden.</string>
+    <string name="tone_concise">Knapp</string>
+    <string name="tone_concise_desc">Entfernt nur Füllwörter und Wiederholungen; jeder Fakt und deine Formulierung bleiben.</string>
+    <string name="tone_email">Geschäftliche E-Mail</string>
+    <string name="tone_email_desc">Anrede, gegliederte Absätze, Grußformel. Fertig zum Senden.</string>
+    <string name="tone_technical">Technisch</string>
+    <string name="tone_technical_desc">Präzises Register. Bezeichner, Fachbegriffe und Code-Referenzen bleiben unangetastet.</string>
+    <string name="tone_custom_desc">Eigener Schreibstil.</string>
     <plurals name="tones_assigned_count">
         <item quantity="one">%1$d zugeordnete App</item>
         <item quantity="other">%1$d zugeordnete Apps</item>
@@ -546,6 +593,45 @@
     <string name="benchmark_starting">Startet…</string>
     <string name="benchmark_installing_progress">%1$s (%2$d von %3$d)</string>
     <string name="benchmark_installing_percent">%1$s (%2$d von %3$d) %4$d%%</string>
+    <string name="benchmark_progress_transcribing">Transkribiere mit %1$s…</string>
+    <string name="benchmark_progress_transcribing_local">Transkribiere lokal mit %1$s…</string>
+    <string name="benchmark_progress_cleaning">Bereinige mit %1$s…</string>
+    <string name="benchmark_error_model_load">Modell konnte nicht geladen werden</string>
+    <string name="benchmark_error_empty_transcript">leeres Transkript</string>
+    <string name="benchmark_error_local">lokaler Fehler</string>
+    <string name="benchmark_error_timeout">Zeitüberschreitung</string>
+    <string name="benchmark_error_empty_response">leere Antwort</string>
+    <string name="benchmark_report_header">Verbatide-Benchmark – %1$s s Audio, %2$d Zeichen Eingabe</string>
+    <string name="benchmark_stage_transcription">Transkription</string>
+    <string name="benchmark_stage_cleanup">Bereinigung</string>
+    <string name="benchmark_report_not_in_chain">nicht in der Reihenfolge</string>
+    <string name="benchmark_report_chars">%1$d Zeichen</string>
+
+    <!-- Usage check -->
+    <string name="quota_never_checked">Noch nie geprüft – läuft täglich im Hintergrund</string>
+    <string name="quota_checked">Geprüft %1$s · %2$s%3$s</string>
+    <string name="quota_due_now">jetzt fällig</string>
+    <string name="quota_paused">pausiert: %1$s</string>
+    <string name="quota_ago_just_now">gerade eben</string>
+    <string name="quota_ago_minutes">vor %1$d Min.</string>
+    <string name="quota_ago_hours">vor %1$d Std.</string>
+    <string name="quota_ago_days">vor %1$d T.</string>
+    <string name="quota_in_less_minute">in &lt;1 Min.</string>
+    <string name="quota_in_minutes">in %1$d Min.</string>
+    <string name="quota_in_hours">in %1$d Std.</string>
+    <string name="quota_in_days">in %1$d T.</string>
+    <plurals name="benchmark_confirm_body">
+        <item quantity="one">%1$d Transkriptions- und %2$d Bereinigungsanbieter%3$s bekommen je eine Anfrage mit denselben %4$s s Audio. Anbieter außerhalb der Ausweichreihenfolge werden auch getestet. Jeder Cloud-Anbieter wird einmal abgerechnet.</item>
+        <item quantity="other">%1$d Transkriptions- und %2$d Bereinigungsanbieter%3$s bekommen je eine Anfrage mit denselben %4$s s Audio. Anbieter außerhalb der Ausweichreihenfolge werden auch getestet. Jeder Cloud-Anbieter wird einmal abgerechnet.</item>
+    </plurals>
+    <plurals name="benchmark_confirm_local">
+        <item quantity="one">plus %1$d installiertes Modell auf dem Gerät</item>
+        <item quantity="other">plus %1$d installierte Modelle auf dem Gerät</item>
+    </plurals>
+    <plurals name="benchmark_confirm_missing">
+        <item quantity="one">%1$d Modell auf dem Gerät ist nicht installiert; du kannst es vor dem Lauf hinzufügen.</item>
+        <item quantity="other">%1$d Modelle auf dem Gerät sind nicht installiert; du kannst sie vor dem Lauf hinzufügen.</item>
+    </plurals>
 
     <!-- About -->
     <string name="about_title">Über</string>
@@ -692,4 +778,17 @@
     <string name="dictation_reason_empty">hat nichts zurückgegeben</string>
     <string name="dictation_reason_failed">fehlgeschlagen</string>
     <string name="dictation_switch_notice">%1$s %2$s. Versuche %3$s…</string>
+    <!-- Bubble messages from TranscriptProcessor and AudioCapture. The bubble
+         resolves these once WhisperAccessibilityService takes resource ids. -->
+    <string name="dictation_cleanup_skip_too_long">Zu lang für die Bereinigung. Wird wie gesprochen eingefügt.</string>
+    <string name="dictation_cleanup_skip_no_key">Für die Bereinigung fehlt ein API-Schlüssel. Wird wie gesprochen eingefügt.</string>
+    <string name="dictation_cleanup_kept_words">Deine Wörter behalten: Die Bereinigung hat zu viel geändert</string>
+    <string name="dictation_cleanup_failed">Bereinigung fehlgeschlagen. Wird wie gesprochen eingefügt.</string>
+    <string name="dictation_cleanup_failed_reason">Bereinigung fehlgeschlagen (%1$s). Wird wie gesprochen eingefügt.</string>
+    <string name="audio_error_unavailable">Audioaufnahme ist auf diesem Gerät nicht verfügbar</string>
+    <string name="audio_error_permission">Mikrofonberechtigung ist aus</string>
+    <string name="audio_error_open">Das Mikrofon ließ sich nicht öffnen</string>
+    <string name="audio_error_busy">Mikrofon ist belegt (Anruf oder andere App)</string>
+    <string name="audio_error_stopped">Das Mikrofon hat aufgehört (Fehler %1$d)</string>
+    <string name="audio_error_stopped_audio">Das Mikrofon liefert kein Audio mehr</string>
 </resources>

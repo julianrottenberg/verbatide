@@ -64,19 +64,50 @@ object QuotaChecker {
 
     /** Settings-row subtitle. */
     fun describe(
+        ctx: Context,
         prefs: SharedPreferences,
         now: Long = System.currentTimeMillis(),
     ): String {
         val last = lastCheckAt(prefs)
-        if (last <= 0L) return "Never checked — runs daily in the background"
+        if (last <= 0L) return ctx.getString(R.string.quota_never_checked)
         val paused =
             providersToCheck(prefs).filter { p ->
                 ProviderConfig.Purpose.entries.any { ProviderHealth.isBlocked(prefs, p, it, now) }
             }
-        val next = nextIn(prefs, now).let { if (it <= 0L) "due now" else timeUntil(it) }
-        val pausedText = if (paused.isEmpty()) "" else " · paused: ${paused.joinToString(", ") { p -> p.displayName }}"
-        return "Checked ${timeAgo(now - last)} · $next$pausedText"
+        val next = nextIn(prefs, now).let { if (it <= 0L) ctx.getString(R.string.quota_due_now) else timeUntilText(ctx, it) }
+        val pausedText =
+            if (paused.isEmpty()) {
+                ""
+            } else {
+                " · " + ctx.getString(R.string.quota_paused, paused.joinToString(", ") { p -> p.displayName })
+            }
+        return ctx.getString(R.string.quota_checked, timeAgoText(ctx, now - last), next, pausedText)
     }
+
+    /** Resource-backed age label for the Diagnostics row. */
+    private fun timeAgoText(
+        ctx: Context,
+        ageMs: Long,
+    ): String =
+        when {
+            ageMs < 2 * 60 * 1000 -> ctx.getString(R.string.quota_ago_just_now)
+            ageMs < 60 * 60 * 1000 -> ctx.getString(R.string.quota_ago_minutes, ageMs / (60 * 1000))
+            ageMs < DAY_MS -> ctx.getString(R.string.quota_ago_hours, ageMs / (60 * 60 * 1000))
+            else -> ctx.getString(R.string.quota_ago_days, ageMs / DAY_MS)
+        }
+
+    /** Resource-backed countdown label for the diagnostics row. */
+    private fun timeUntilText(
+        ctx: Context,
+        inMs: Long,
+    ): String =
+        when {
+            inMs <= 0L -> ctx.getString(R.string.quota_due_now)
+            inMs < 60 * 1000 -> ctx.getString(R.string.quota_in_less_minute)
+            inMs < 60 * 60 * 1000 -> ctx.getString(R.string.quota_in_minutes, inMs / (60 * 1000))
+            inMs < DAY_MS -> ctx.getString(R.string.quota_in_hours, inMs / (60 * 60 * 1000))
+            else -> ctx.getString(R.string.quota_in_days, inMs / DAY_MS)
+        }
 
     /** Milliseconds until the next scheduled automatic check (0 when one is due). */
     fun nextIn(

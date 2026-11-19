@@ -251,6 +251,21 @@ class ScreenshotTest {
         compose.onNodeWithText("Diktate speichern").assertExists()
     }
 
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun tonesGerman() {
+        shoot("08-tones-de", false) { TonesScreen(it) }
+        compose.onNodeWithText("Formell").assertExists()
+        compose.onNodeWithText("Geschäftliche E-Mail").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun diagnosticsGerman() {
+        shoot("10-diagnostics-de", false) { DiagnosticsScreen(it) }
+        compose.onNodeWithText("Noch nie geprüft – läuft täglich im Hintergrund", substring = true).assertExists()
+    }
+
     /** 200% font scale: text must wrap, not clip, and rows must grow. */
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)

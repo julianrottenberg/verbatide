@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,6 +62,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TonesScreen(nav: AppNav) {
     val viewModel: TonesViewModel = viewModel()
+    val resources = LocalResources.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val visibleApps by viewModel.filteredApps.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -103,8 +105,8 @@ fun TonesScreen(nav: AppNav) {
     ScreenScaffold(
         title =
             when {
-                pickerOpen && selectedTone != null -> stringResource(R.string.tones_apps_for, selectedTone.label)
-                selectedTone != null -> selectedTone.label
+                pickerOpen && selectedTone != null -> stringResource(R.string.tones_apps_for, selectedTone.displayLabel(resources))
+                selectedTone != null -> selectedTone.displayLabel(resources)
                 else -> stringResource(R.string.tones_title)
             },
         onBack = navigateBack,
@@ -217,7 +219,7 @@ fun TonesScreen(nav: AppNav) {
                         val otherTone =
                             currentMapping
                                 ?.takeIf { it.toneKey != selectedTone.key }
-                                ?.let { mapping -> state.tones.firstOrNull { it.key == mapping.toneKey }?.label }
+                                ?.let { mapping -> state.tones.firstOrNull { it.key == mapping.toneKey }?.displayLabel(resources) }
                         AppPickerRow(
                             app = app,
                             selected = app.packageName in pickerSelection,
@@ -251,7 +253,7 @@ fun TonesScreen(nav: AppNav) {
 
                 item(key = "description") {
                     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tone.description, style = MaterialTheme.typography.bodyLarge)
+                        Text(tone.displayDescription(resources), style = MaterialTheme.typography.bodyLarge)
                         if (isDefault) {
                             Text(
                                 stringResource(R.string.tones_default_note),
@@ -418,7 +420,7 @@ fun TonesScreen(nav: AppNav) {
 
     if (showCreateTone) {
         CreateToneDialog(
-            existingTones = state.tones,
+            existingLabels = state.tones.map { it.displayLabel(resources) },
             saving = saving,
             onDismiss = { showCreateTone = false },
             onCreate = { label, instruction ->
@@ -466,6 +468,7 @@ private fun ToneRow(
     apps: List<LauncherApp>,
     onClick: () -> Unit,
 ) {
+    val resources = LocalResources.current
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -476,8 +479,8 @@ private fun ToneRow(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(tone.label, style = MaterialTheme.typography.titleMedium)
-            Text(tone.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tone.displayLabel(resources), style = MaterialTheme.typography.titleMedium)
+            Text(tone.displayDescription(resources), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (assigned.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     assigned.take(5).forEach { mapping ->
@@ -594,7 +597,7 @@ private fun AppIcon(
 
 @Composable
 private fun CreateToneDialog(
-    existingTones: List<Tone>,
+    existingLabels: List<String>,
     saving: Boolean,
     onCreate: (String, String) -> Unit,
     onDismiss: () -> Unit,
@@ -603,7 +606,7 @@ private fun CreateToneDialog(
     var instruction by rememberSaveable { mutableStateOf("") }
     val normalizedLabel = label.trim()
     val normalizedInstruction = instruction.trim()
-    val duplicate = existingTones.any { it.label.equals(normalizedLabel, ignoreCase = true) }
+    val duplicate = existingLabels.any { it.equals(normalizedLabel, ignoreCase = true) }
     val labelError =
         when {
             normalizedLabel.isEmpty() -> stringResource(R.string.tones_name_empty)

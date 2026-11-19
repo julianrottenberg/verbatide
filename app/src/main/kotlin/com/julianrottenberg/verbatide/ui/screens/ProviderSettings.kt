@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.julianrottenberg.verbatide.Provider
@@ -485,6 +486,7 @@ private fun keyPlaceholder(p: Provider): String =
 
 @Composable
 fun ProviderSettingsDialogs(state: ProviderSettingsState) {
+    val resources = LocalResources.current
     // Checked when a dialog is open; SecurePrefs caches the keystore handle.
     val keysEncrypted =
         androidx.compose.runtime.produceState(true, state.dialog) {
@@ -557,7 +559,7 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                     if (stt) "https://api.example.com/v1/audio/transcriptions" else "https://api.example.com/v1/chat/completions",
                 supportingText = stringResource(R.string.providers_custom_url_support),
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                validate = { SettingsLogic.validateEndpoint(it) },
+                validate = { v -> SettingsLogic.validateEndpoint(v)?.let { resources.getString(it.messageRes) } },
                 onSave = {
                     if (stt) ProviderConfig.saveCustom(state.prefs, sttUrl = it) else ProviderConfig.saveCustom(state.prefs, chatUrl = it)
                 },
