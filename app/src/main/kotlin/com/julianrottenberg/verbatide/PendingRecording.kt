@@ -51,19 +51,20 @@ class PendingRecording(
         }
     }
 
-    /** True when this dictation's audio should be kept (so it is worth encoding a WAV for it). */
+    /** True when this dictation's audio should be kept. */
     override fun wanted(): Boolean {
         val p = AppPrefs.of(ctx)
         return RecordingStore.enabled(p) && HistoryManager.enabled(p)
     }
 
     /**
-     * Writes [wav] for dictation [owner] when the user opted into keeping
-     * audio. The id is only published once the write worked, and never over
-     * the handle of a newer dictation: a stale save deletes its own file.
+     * Writes [pcm], with its WAV header, for dictation [owner] when the user
+     * opted into keeping audio. The id is only published once the write worked,
+     * and never over the handle of a newer dictation: a stale save deletes its
+     * own file.
      */
     override fun save(
-        wav: ByteArray,
+        pcm: ByteArray,
         owner: Long,
     ) {
         val p = AppPrefs.of(ctx)
@@ -72,7 +73,7 @@ class PendingRecording(
         // Marked before the write: a prune running meanwhile (another entry's
         // retention) must not delete the file before an entry owns it.
         RecordingStore.registerInFlight(newId)
-        if (RecordingStore.save(ctx, newId, wav) == null) {
+        if (RecordingStore.savePcm(ctx, newId, pcm) == null) {
             RecordingStore.releaseInFlight(newId)
             return
         }
@@ -84,7 +85,7 @@ class PendingRecording(
                     // An older handle still held here was never claimed by an entry.
                     id?.takeIf { this.owner < owner }?.let { deleteLater(it) }
                     id = newId
-                    durMs = (wav.size - 44).coerceAtLeast(0) / 32
+                    durMs = pcm.size / 32
                     this.owner = owner
                     false
                 }
@@ -101,7 +102,7 @@ class PendingRecording(
         fallbackDepth: Int,
         sttMs: Long,
     ): HistoryEntry {
-        val kept = id?.takeIf { RecordingStore.fileFor(ctx, it).isFile }
+        val kept = id?.takeIf { RecordingStore.exists(ctx, it) }
         return HistoryEntry(
             ts = System.currentTimeMillis(),
             text = text,

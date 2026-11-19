@@ -61,9 +61,9 @@ interface RecordingSink {
 
     fun wanted(): Boolean
 
-    /** Keeps [wav] for dictation [owner] (its attempt token). */
+    /** Keeps [pcm] (16 kHz mono 16-bit, no header) for dictation [owner] (its attempt token); the WAV header is added as it is written. */
     fun save(
-        wav: ByteArray,
+        pcm: ByteArray,
         owner: Long,
     )
 
@@ -305,9 +305,8 @@ class DictationPipeline<F>(
             }
             return
         }
-        // Keep audio for local dictations too, when the user opted in (and
-        // only then pay for a WAV copy of the recording).
-        if (recording.wanted()) recording.save(WavWriter.encode(pcm), token)
+        // Keep audio for local dictations too, when the user opted in.
+        if (recording.wanted()) recording.save(pcm, token)
         if (token != attemptToken) {
             recording.discard(token)
             return

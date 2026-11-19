@@ -406,10 +406,11 @@ internal class HistoryViewModel(
         releasePlayer()
         val gen = ++playGeneration
         viewModelScope.launch {
-            val file = RecordingStore.fileFor(getApplication(), entry.recording)
-            val exists = withContext(Dispatchers.IO) { file.isFile }
+            // Decrypted into memory only (never to a file), so no plaintext copy
+            // of the audio outlives the playback.
+            val wav = withContext(Dispatchers.IO) { RecordingStore.read(getApplication(), entry.recording) }
             if (gen != playGeneration) return@launch
-            if (!exists) {
+            if (wav == null || wav.isEmpty()) {
                 snapshot.update { it.copy(playingRecordingId = null) }
                 _messages.emit(str(R.string.history_recording_missing))
                 return@launch
@@ -441,7 +442,7 @@ internal class HistoryViewModel(
                 true
             }
             try {
-                player.setDataSource(file.absolutePath)
+                player.setDataSource(BytesDataSource(wav))
                 player.prepareAsync()
             } catch (_: Exception) {
                 releasePlayer()
@@ -500,4 +501,25 @@ internal class HistoryViewModel(
                 HistoryDay(date, label, dayEntries)
             }.sortedByDescending { it.date }
     }
+}
+
+/** The decrypted WAV of a kept recording, handed to [MediaPlayer] without a file. */
+private class BytesDataSource(
+    private val bytes: ByteArray,
+) : android.media.MediaDataSource() {
+    override fun readAt(
+        position: Long,
+        buffer: ByteArray,
+        offset: Int,
+        size: Int,
+    ): Int {
+        if (position >= bytes.size) return -1
+        val n = minOf(size.toLong(), bytes.size - position).toInt()
+        System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+        return n
+    }
+
+    override fun getSize(): Long = bytes.size.toLong()
+
+    override fun close() = Unit
 }

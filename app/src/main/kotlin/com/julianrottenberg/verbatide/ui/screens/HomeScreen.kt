@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
+import com.julianrottenberg.verbatide.LocalData
 import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.QuotaChecker
@@ -136,6 +137,16 @@ fun HomeScreen(nav: AppNav) {
                     onOpen = { nav.open(Routes.TRANSCRIPTION) },
                     onDismiss = {
                         SecurePrefs.dismissKeysNeedReentry(context.applicationContext)
+                        resumes++
+                    },
+                )
+            }
+        }
+        if (s.historyLocked) {
+            item(key = "history-locked") {
+                HistoryLockedCard(
+                    onDismiss = {
+                        LocalData.dismissLockedNotice(context.applicationContext)
                         resumes++
                     },
                 )
@@ -563,6 +574,30 @@ private fun CloudPickerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+/**
+ * Once, when the key that protects stored history is gone (a reset keystore, app
+ * data restored onto another phone): the old file is set aside unread, so say
+ * so instead of letting History look empty without a reason.
+ */
+@Composable
+private fun HistoryLockedCard(onDismiss: () -> Unit) {
+    val ext = VerbatideThemeExt.colors
+    Surface(
+        color = ext.warningContainer,
+        contentColor = ext.onWarningContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_history_locked_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.home_history_locked_body), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_history_locked_dismiss)) }
+            }
+        }
+    }
 }
 
 /**

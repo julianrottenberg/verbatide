@@ -28,6 +28,8 @@ data class SetupStatus(
     val sideloaded: Boolean,
     /** Keys from before 0.12 could not be carried into the new key store. */
     val keysNeedReentry: Boolean = false,
+    /** Stored history could not be read on this phone (its key was lost) and was set aside; said once. */
+    val historyLocked: Boolean = false,
 ) {
     val engineReady: Boolean get() = if (useLocal) modelInstalled else cloudReady
 
@@ -76,6 +78,11 @@ data class SetupStatus(
                 sideloaded = isSideloaded(context),
                 // After the key reads above, which drop the old store once.
                 keysNeedReentry = SecurePrefs.keysNeedReentry(context),
+                // Opening the data key is what finds a lost one, so do that first.
+                historyLocked = run {
+                    LocalData.access(context)
+                    LocalData.lockedNoticePending(context)
+                },
             )
         }
 

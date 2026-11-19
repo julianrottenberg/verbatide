@@ -13,8 +13,9 @@ import java.io.FileOutputStream
  * Defaults: enabled, 50 MB cap OR 90 days, whichever fires first; oldest
  * entries are dropped. The user can set max MB (0 = unlimited) and max days
  * (0 = keep forever) independently, plus clear-all. Stored at
- * filesDir/transcription_history.json; search runs over the loaded entries,
- * which is enough at these caps, so there is no database.
+ * filesDir/transcription_history.json, one AES-GCM sealed line per entry (see
+ * [HistoryCodec]); search runs over the loaded entries, which is enough at
+ * these caps, so there is no database.
  */
 data class HistoryEntry(
     val ts: Long,
@@ -89,6 +90,7 @@ object HistoryManager {
     private const val CORRUPT_SUFFIX = ".corrupt"
     private const val MAX_RECOVERY_BYTES = 1024L * 1024L
     private const val TEMP_SUFFIX = ".tmp"
+    private const val LOCKED_SUFFIX = ".locked"
 
     fun historyFile(ctx: Context): File = File(ctx.filesDir, FILENAME)
 
@@ -104,9 +106,67 @@ object HistoryManager {
             main,
             File(main.parentFile, main.name + CORRUPT_SUFFIX),
             File(main.parentFile, main.name + TEMP_SUFFIX),
-        )
+        ) + lockedFiles(main)
+
+    /** Histories set aside because their key was lost; reads ignore them, Delete all removes them. */
+    internal fun lockedFiles(main: File): List<File> =
+        main.parentFile
+            ?.listFiles { f -> f.name == main.name + LOCKED_SUFFIX || f.name.startsWith(main.name + LOCKED_SUFFIX + "-") }
+            ?.toList()
+            .orEmpty()
+
+    /**
+     * Moves a history that holds sealed lines out of the way, untouched, when
+     * its key is gone. False when there was nothing sealed in it (a plain
+     * history stays where it is, to be encrypted by the migration) or the move
+     * failed. Called by [LocalData], without the history lock: it runs before
+     * any codec exists, so no other call can be using the file.
+     */
+    internal fun setAside(file: File): Boolean {
+        if (!hasSealedLines(file)) return false
+        var target = File(file.parentFile, file.name + LOCKED_SUFFIX)
+        var n = 2
+        while (target.exists()) target = File(file.parentFile, file.name + LOCKED_SUFFIX + "-" + n++)
+        return runCatching { file.renameTo(target) }.getOrDefault(false)
+    }
+
+    internal fun hasSealedLines(file: File): Boolean = runCatching { HistoryStore(file).hasLineStartingWith { HistoryCodec.isSealed(it) } }.getOrDefault(false)
 
     fun enabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_HISTORY_ENABLED, DEF_HISTORY_ENABLED)
+
+    /** The codec for the data key as it is now; see [LocalData.access]. */
+    private fun codecFor(ctx: Context): HistoryCodec =
+        when (val access = LocalData.access(ctx)) {
+            is LocalData.Access.Ready -> HistoryCodec.Sealed(access.crypto)
+            LocalData.Access.Plain -> HistoryCodec.Plain
+            LocalData.Access.Unavailable -> HistoryCodec.Locked
+        }
+
+    // The key the plain lines were last converted under; a new key (or a new
+    // process) checks again, which is two small reads when there is nothing to do.
+    @Volatile
+    private var migratedUnder: Any? = null
+
+    /**
+     * The store for the history file. The first time a working key is
+     * available it also converts older plain lines (and the pre-JSON-Lines
+     * array) by one rewrite through the usual temp file, under the lock.
+     */
+    private fun store(
+        ctx: Context,
+        prefs: SharedPreferences? = null,
+    ): HistoryStore {
+        val codec = codecFor(ctx)
+        val store = HistoryStore(historyFile(ctx), prefs, codec)
+        if (codec is HistoryCodec.Sealed && migratedUnder !== codec.crypto) {
+            synchronized(this) {
+                if (migratedUnder !== codec.crypto) {
+                    if (!store.hasPlainLines() || store.rewriteAll()) migratedUnder = codec.crypto
+                }
+            }
+        }
+        return store
+    }
 
     /**
      * Bumped by [clear]. A dictation notes it when it starts; its entry is
@@ -131,7 +191,7 @@ object HistoryManager {
         if (!enabled(prefs)) return false
         synchronized(this) {
             if (startEpoch != null && startEpoch != epoch.get()) return false
-            val store = HistoryStore(historyFile(ctx), prefs)
+            val store = store(ctx, prefs)
             val result = store.append(entry)
             if (result == null) {
                 LogStore.add("history", "Couldn't save a dictation to history (storage error)")
@@ -150,7 +210,7 @@ object HistoryManager {
     fun load(ctx: Context): List<HistoryEntry> =
         synchronized(this) {
             try {
-                HistoryStore(historyFile(ctx)).load()
+                store(ctx).load()
             } catch (_: Exception) {
                 emptyList()
             }
@@ -170,6 +230,8 @@ object HistoryManager {
             // every transcript, and the temp file may hold the last few.
             val files = filesFor(historyFile(ctx))
             files.forEach { runCatching { it.delete() } }
+            // The set-aside history the notice talks about is gone with them.
+            LocalData.dismissLockedNotice(ctx)
             val historyGone = files.none { runCatching { it.exists() }.getOrDefault(true) }
             val audioGone = RecordingStore.clear(ctx)
             if (!historyGone || !audioGone) LogStore.add("history", "Delete all left files behind (history ${!historyGone}, recordings ${!audioGone})")
@@ -186,7 +248,7 @@ object HistoryManager {
         synchronized(this) {
             try {
                 val prefs = AppPrefs.of(ctx)
-                val store = HistoryStore(historyFile(ctx), prefs)
+                val store = store(ctx, prefs)
                 val result = store.tidyIfDue() ?: return
                 if (result.tidySkipped) LogStore.add("history", "Couldn't read history to tidy it; will retry later")
                 if (result.kept != null) syncAudio(ctx, prefs, result.kept) { store.loadOrNull() }
@@ -199,7 +261,7 @@ object HistoryManager {
     fun loadOrNull(ctx: Context): List<HistoryEntry>? =
         synchronized(this) {
             try {
-                HistoryStore(historyFile(ctx)).loadOrNull()
+                store(ctx).loadOrNull()
             } catch (_: Exception) {
                 null
             }
@@ -217,7 +279,7 @@ object HistoryManager {
                 val length = f.length()
                 val modified = f.lastModified()
                 countCache?.let { (l, m, c) -> if (l == length && m == modified) return@synchronized c }
-                HistoryStore(f).count().also { countCache = Triple(length, modified, it) }
+                store(ctx).count().also { countCache = Triple(length, modified, it) }
             } catch (_: Exception) {
                 0
             }
@@ -227,7 +289,7 @@ object HistoryManager {
     fun latest(ctx: Context): HistoryEntry? =
         synchronized(this) {
             try {
-                HistoryStore(historyFile(ctx)).latest()
+                store(ctx).latest()
             } catch (_: Exception) {
                 null
             }
@@ -237,7 +299,7 @@ object HistoryManager {
     fun latestWithRecording(ctx: Context): HistoryEntry? =
         synchronized(this) {
             try {
-                HistoryStore(historyFile(ctx)).latest { it.recording.isNotBlank() }
+                store(ctx).latest { it.recording.isNotBlank() }
             } catch (_: Exception) {
                 null
             }
@@ -250,7 +312,7 @@ object HistoryManager {
         limit: Int = PAGE_SIZE,
     ): HistoryStore.Page =
         try {
-            HistoryStore(historyFile(ctx)).page(skip, limit)
+            store(ctx).page(skip, limit)
         } catch (_: Exception) {
             HistoryStore.Page(emptyList(), 0, false)
         }
@@ -269,7 +331,7 @@ object HistoryManager {
         val q = query.trim().lowercase(java.util.Locale.ROOT)
         if (q.isEmpty()) return HistoryStore.Found(emptyList(), false)
         return try {
-            HistoryStore(historyFile(ctx)).search(limit, keepGoing) { searchText(it).contains(q) }
+            store(ctx).search(limit, keepGoing) { searchText(it).contains(q) }
         } catch (_: Exception) {
             HistoryStore.Found(emptyList(), false)
         }
@@ -291,7 +353,7 @@ object HistoryManager {
     ) {
         synchronized(this) {
             // JSON first: if the write fails the entry stays and so must its audio.
-            val removed = HistoryStore(historyFile(ctx)).removeByTs(ts) ?: return
+            val removed = store(ctx).removeByTs(ts) ?: return
             removed.forEach { RecordingStore.delete(ctx, it.recording) }
         }
     }
@@ -308,7 +370,7 @@ object HistoryManager {
         entry: HistoryEntry,
     ): Boolean =
         synchronized(this) {
-            HistoryStore(historyFile(ctx)).replace(ts, entry)
+            store(ctx).replace(ts, entry)
         }
 
     /**
@@ -355,6 +417,7 @@ object HistoryManager {
     internal class HistoryStore(
         private val file: File,
         private val prefs: SharedPreferences? = null,
+        private val codec: HistoryCodec = HistoryCodec.Plain,
     ) {
         /**
          * Result of an append: [kept] is set when retention rewrote the file;
@@ -373,6 +436,7 @@ object HistoryManager {
             maxDays: Int = prefs?.getInt(KEY_HISTORY_MAX_DAYS, DEF_MAX_DAYS) ?: DEF_MAX_DAYS,
         ): Appended? {
             synchronized(this) {
+                if (!codec.writable) return null
                 val legacy = isLegacyArray()
                 if (!legacy && !appendLine(entry)) return null
                 val ageDue = maxDays > 0 && now - lastCompactedAt() > COMPACT_INTERVAL_MS
@@ -555,7 +619,30 @@ object HistoryManager {
             return Found(out, capped)
         }
 
-        private fun parse(line: String): HistoryEntry? = runCatching { fromJson(JSONObject(line)) }.getOrNull()
+        private fun parse(line: String): HistoryEntry? = codec.decode(line)?.let { json -> runCatching { fromJson(JSONObject(json)) }.getOrNull() }
+
+        /** True when the first or the last non-blank line satisfies [test]; two small reads. */
+        fun hasLineStartingWith(test: (String) -> Boolean): Boolean {
+            if (!file.isFile || file.length() == 0L) return false
+            val first = file.bufferedReader().useLines { lines -> lines.firstOrNull { it.isNotBlank() } }
+            if (first != null && test(first)) return true
+            var last: String? = null
+            forEachLineFromEnd { line ->
+                last = line
+                false
+            }
+            return last?.let(test) ?: false
+        }
+
+        /** True when a line, or the old single-array format, is still plain JSON. */
+        fun hasPlainLines(): Boolean = isLegacyArray() || hasLineStartingWith { it.trimStart().startsWith("{") }
+
+        /** Rewrites every readable entry through the codec (the conversion of plain lines to sealed ones). */
+        fun rewriteAll(): Boolean =
+            synchronized(this) {
+                val all = readOldestFirst() ?: return false
+                rewrite(all)
+            }
 
         /**
          * Calls [visit] with each non-blank line, last line first, until it
@@ -678,7 +765,7 @@ object HistoryManager {
 
         // Bytes on disk (UTF-8), to compare with the file length and the cap;
         // counting characters undercounted every non-ASCII transcript.
-        private fun sizeOf(e: HistoryEntry): Long = toJson(e).toString().toByteArray(Charsets.UTF_8).size + 1L
+        private fun sizeOf(e: HistoryEntry): Long = codec.diskBytes(toJson(e).toString().toByteArray(Charsets.UTF_8).size)
 
         private fun isLegacyArray(): Boolean {
             if (!file.isFile || file.length() == 0L) return false
@@ -709,7 +796,7 @@ object HistoryManager {
                         }.getOrDefault(true)
                 FileOutputStream(file, true).bufferedWriter().use {
                     if (needsBreak) it.write("\n")
-                    it.write(toJson(entry).toString() + "\n")
+                    it.write(codec.encode(toJson(entry).toString()) + "\n")
                 }
                 true
             } catch (_: Exception) {
@@ -745,16 +832,36 @@ object HistoryManager {
             // needed.
             val good = ArrayList<HistoryEntry>()
             val bad = ArrayList<String>()
+            val sealedUnreadable = ArrayList<String>()
+            var sealedOpened = 0
             try {
                 file.bufferedReader().useLines { lines ->
                     lines.filter { it.isNotBlank() }.forEach { line ->
-                        runCatching { good += fromJson(JSONObject(line)) }.onFailure { bad += line }
+                        val json = codec.decode(line)
+                        if (json == null) {
+                            sealedUnreadable += line
+                        } else {
+                            runCatching { good += fromJson(JSONObject(json)) }
+                                .onSuccess { if (HistoryCodec.isSealed(line)) sealedOpened++ }
+                                .onFailure { bad += line }
+                        }
                     }
                 }
             } catch (_: Exception) {
                 return null
             }
-            if (bad.isNotEmpty()) {
+            if (sealedUnreadable.isNotEmpty()) {
+                // Sealed lines that do not open are not "corrupt" while nothing
+                // sealed opens at all: that is a missing or different key, and
+                // moving or rewriting them would destroy history that a key
+                // could still read. Report an unreadable file and touch nothing.
+                // Among lines that do open, a failing one is a damaged line
+                // (a write cut off by a crash, or a changed byte) and is
+                // handled like any other.
+                if (sealedOpened == 0) return null
+                bad += sealedUnreadable
+            }
+            if (bad.isNotEmpty() && codec.writable) {
                 // Keep what could not be read, then drop it from the main file.
                 runCatching {
                     File(file.parentFile, file.name + CORRUPT_SUFFIX).appendText(bad.joinToString("\n", postfix = "\n"))
@@ -767,10 +874,11 @@ object HistoryManager {
 
         /** Whole-file rewrite via a temp file, oldest first. True on success. */
         private fun rewrite(entries: List<HistoryEntry>): Boolean {
+            if (!codec.writable) return false
             val tmp = File(file.parentFile, file.name + TEMP_SUFFIX)
             return try {
                 tmp.bufferedWriter().use { w ->
-                    entries.sortedBy { it.ts }.forEach { w.write(toJson(it).toString()); w.write("\n") }
+                    entries.sortedBy { it.ts }.forEach { w.write(codec.encode(toJson(it).toString())); w.write("\n") }
                 }
                 if (!tmp.renameTo(file)) {
                     tmp.copyTo(file, overwrite = true)
@@ -804,7 +912,7 @@ object HistoryManager {
         if (!enabled(prefs)) return null
         synchronized(this) {
             return try {
-                HistoryStore(historyFile(ctx), prefs).merge(entries.map { it.copy(recording = "", durMs = 0) })
+                store(ctx, prefs).merge(entries.map { it.copy(recording = "", durMs = 0) })
             } catch (_: Exception) {
                 null
             }
