@@ -68,7 +68,7 @@ These are implemented and checkable in the source.
 - The Gradle distribution is pinned by `distributionSha256Sum`; the wrapper JAR is checked against Gradle's published SHA-256 in both jobs.
 - The Android command-line tools zip is checked against its SHA-256 before extraction.
 - The vendored `sherpa-onnx` AAR is checked with `sha256sum -c app/libs/SHA256SUMS` before every build.
-- Release builds are minified with R8 and signed only when CI supplies the keystore through secrets. A tag build refuses to publish an unsigned APK. The decoded keystore is deleted by an `if: always()` step, and the failure reporter scrubs secret values before posting a build log to an issue.
+- Release builds are minified with R8 and signed only when CI supplies the keystore through secrets. A tag build refuses to publish an unsigned APK, checks the signature with `apksigner verify` before publishing, and attaches a `.sha256` file next to the APK so a download can be verified (`sha256sum -c verbatide-v*.apk.sha256`). The decoded keystore is deleted by an `if: always()` step, and the failure reporter scrubs secret values before posting a build log to an issue.
 - On-device models are verified against a SHA-256 and size pinned in `ModelDownloader.kt`; a mismatch is refused before extraction. Extraction happens in a staging directory and a `.complete` marker is written only after every file the recognizer needs is present.
 
 ## Known limitations

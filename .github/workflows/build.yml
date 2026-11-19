@@ -187,7 +187,9 @@ jobs:
               [ -n "$value" ] || continue
               text="${text//"$value"/"***"}"
             done
-            printf '%s' "$text"
+            # Credential-shaped strings a tool may have printed (provider keys,
+            # bearer headers) go too, not only the values this job holds.
+            printf '%s' "$text" | sed -E 's/(Bearer |token |sk-|gsk_|sk-or-)[A-Za-z0-9._~+\/=-]{8,}/\1***/g'
           }
           REPO="$GITHUB_REPOSITORY"
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
@@ -338,6 +340,40 @@ jobs:
           cp "$APK" "app/build/outputs/apk/release/verbatide-v${VER}.apk"
           ls -lh app/build/outputs/apk/release/
 
+      - name: Verify the signed APK and write its checksum
+        # A broken signature or a debug-signed APK fails here instead of on a
+        # user's phone. The SHA-256 is published next to the APK so a download
+        # can be checked with `sha256sum -c`. When the repository variable
+        # SIGNING_CERT_SHA256 is set, the signer must also match it, so a
+        # swapped keystore secret cannot ship silently.
+        shell: bash
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          echo "=== Verify the signed APK ==="
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          APKSIGNER="$SDK/build-tools/36.0.0/apksigner"
+          cd app/build/outputs/apk/release
+          APK="$(ls verbatide-v*.apk)"
+          OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$OUT"
+          printf '%s\n' "$OUT" | grep -Eq "Verified using v(2|3|3\.1) scheme .*: true" \
+            || { echo "::error::$APK has no valid v2/v3 signature"; exit 1; }
+          if printf '%s\n' "$OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::$APK is signed with a debug key"
+            exit 1
+          fi
+          CERT="$(printf '%s\n' "$OUT" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')"
+          WANT="$(printf '%s' "${EXPECTED_CERT_SHA256:-}" | tr -d ': ' | tr 'A-F' 'a-f')"
+          if [ -n "$WANT" ] && [ "$CERT" != "$WANT" ]; then
+            echo "::error::signing certificate $CERT does not match SIGNING_CERT_SHA256"
+            exit 1
+          fi
+          sha256sum "$APK" > "$APK.sha256"
+          cat "$APK.sha256"
+
         # The Forgejo runner pre-clones every `uses:` action in the job file
         # at job start (before evaluating step conditions), and its tools
         # mirror does not carry softprops/action-gh-release — so no third-
@@ -370,6 +406,7 @@ jobs:
             TAG="$GITHUB_REF_NAME"
             APK="$(ls app/build/outputs/apk/release/verbatide-*.apk)"
             [ -f "$APK" ] || { echo "::error::no APK found"; exit 1; }
+            [ -f "$APK.sha256" ] || { echo "::error::no checksum for $APK"; exit 1; }
 
             PREV="$(git describe --tags --abbrev=0 HEAD~1 2>/dev/null || true)"
             if [ -n "$PREV" ]; then
@@ -377,6 +414,8 @@ jobs:
             else
               LOG="$(git log --oneline --no-decorate -20)"
             fi
+            SUM="$(cut -d' ' -f1 "$APK.sha256")"
+            LOG="$(printf 'SHA-256 of %s: %s\n\n%s' "$(basename "$APK")" "$SUM" "$LOG")"
             BODY="\"$(printf '%s' "$LOG" | json_escape)\""
 
             if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
@@ -398,10 +437,14 @@ jobs:
               echo "Created release $TAG (id $ID)"
             else
               echo "Release $TAG already exists (id $ID)"
-              # Both APIs reject duplicate asset names — drop an existing one
-              # first (the two hosts also use different DELETE paths).
+            fi
+
+            for FILE in "$APK" "$APK.sha256"; do
+              NAME="$(basename "$FILE")"
+              # Both APIs reject duplicate asset names — on a re-run drop the
+              # existing one first (the two hosts use different DELETE paths).
               AID="$(printf '%s' "$REL" | tr '{' '\n' \
-                     | grep -F "\"name\":\"$(basename "$APK")\"" | head -n 1 | json_first_id || true)"
+                     | grep -F "\"name\":\"$NAME\"" | head -n 1 | json_first_id || true)"
               if [ -n "${AID:-}" ]; then
                 if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
                   DEL="$API/repos/$REPO/releases/assets/$AID"
@@ -409,15 +452,14 @@ jobs:
                   DEL="$API/repos/$REPO/releases/$ID/assets/$AID"
                 fi
                 curl -fsS -X DELETE -H "Authorization: token $TOKEN" "$DEL" > /dev/null
-                echo "Deleted existing asset $(basename "$APK") (id $AID)"
+                echo "Deleted existing asset $NAME (id $AID)"
               fi
-            fi
-
-            curl -fsS -X POST -H "Authorization: token $TOKEN" \
-              -H "Content-Type: application/octet-stream" \
-              --data-binary "@$APK" \
-              "$UPLOAD/repos/$REPO/releases/$ID/assets?name=$(basename "$APK")" > /dev/null
-            echo "Uploaded $(basename "$APK") to release $TAG"
+              curl -fsS -X POST -H "Authorization: token $TOKEN" \
+                -H "Content-Type: application/octet-stream" \
+                --data-binary "@$FILE" \
+                "$UPLOAD/repos/$REPO/releases/$ID/assets?name=$NAME" > /dev/null
+              echo "Uploaded $NAME to release $TAG"
+            done
           }
 
           publish
@@ -446,7 +488,9 @@ jobs:
               [ -n "$value" ] || continue
               text="${text//"$value"/"***"}"
             done
-            printf '%s' "$text"
+            # Credential-shaped strings a tool may have printed (provider keys,
+            # bearer headers) go too, not only the values this job holds.
+            printf '%s' "$text" | sed -E 's/(Bearer |token |sk-|gsk_|sk-or-)[A-Za-z0-9._~+\/=-]{8,}/\1***/g'
           }
           REPO="$GITHUB_REPOSITORY"
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then

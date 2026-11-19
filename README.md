@@ -30,7 +30,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 
 ## Install
 
-1. Download the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). Release APKs are built and signed by CI for `arm64-v8a` phones.
+1. Download the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). Release APKs are built and signed by CI for `arm64-v8a` phones. Each release also carries a `.sha256` file; `sha256sum -c verbatide-v*.apk.sha256` checks the download.
 2. Open the file on the phone and install it. Android 11 or newer is required.
 3. **If the accessibility switch is greyed out:** Android 13 and later block accessibility for apps installed from a browser or file manager. Try the switch once, then open **App info › ⋮ › Allow restricted settings**, confirm, and come back. The app's Home screen has the same instructions under "Switch greyed out?".
 4. Open Verbatide and follow the three steps on the Home screen: allow the microphone, turn on the dictation service, then download a model or add a cloud key.
