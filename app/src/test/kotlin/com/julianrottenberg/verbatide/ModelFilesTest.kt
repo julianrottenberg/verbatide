@@ -61,4 +61,10 @@ class ModelFilesTest {
         val firstCut = parts[0].size
         assertTrue("cut at $firstCut", firstCut in rate * 25..rate * 25 + rate / 5)
     }
+
+    @Test fun `whisper language - english models stay english, multilingual ones detect or use the pinned language`() {
+        assertEquals("en", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base.en", "de"))
+        assertEquals("", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base", "auto"))
+        assertEquals("de", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base", "de"))
+    }
 }

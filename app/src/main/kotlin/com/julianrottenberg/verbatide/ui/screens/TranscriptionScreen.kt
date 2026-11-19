@@ -114,7 +114,12 @@ fun TranscriptionScreen(
             selected = if (language in knownCodes) language else CUSTOM_LANGUAGE,
             label = { c -> if (c == CUSTOM_LANGUAGE) "Other language code…" else SettingsLogic.languageLabel(c) },
             onSelect = { c ->
-                if (c == CUSTOM_LANGUAGE) customLanguageDialog = true else language = c
+                if (c == CUSTOM_LANGUAGE) {
+                    customLanguageDialog = true
+                } else {
+                    language = c
+                    if (useLocal) LocalEngine.reloadAsync(context)
+                }
             },
             onDismiss = { languageDialog = false },
         )
@@ -126,7 +131,12 @@ fun TranscriptionScreen(
             label = "Language code",
             placeholder = "ISO 639-1 code, for example uk",
             validate = { if (SettingsLogic.normalizeLanguageCode(it) == null) "Use two or three letters, like uk" else null },
-            onSave = { raw -> SettingsLogic.normalizeLanguageCode(raw)?.let { language = it } },
+            onSave = { raw ->
+                SettingsLogic.normalizeLanguageCode(raw)?.let {
+                    language = it
+                    if (useLocal) LocalEngine.reloadAsync(context)
+                }
+            },
             onDismiss = { customLanguageDialog = false },
         )
     }
@@ -199,7 +209,10 @@ fun TranscriptionScreen(
                     ),
             )
         }
-        if (!useLocal || cloudFallback) {
+        // Multilingual Whisper on the phone reads the language too; Parakeet
+        // and the English-only models detect or ignore it.
+        val localWhisper = useLocal && modelName.contains("whisper") && !modelName.contains(".en")
+        if (!useLocal || cloudFallback || localWhisper) {
             settingsGroup(
                 title = "Language",
                 key = "language",
@@ -209,11 +222,15 @@ fun TranscriptionScreen(
                             SettingsRow(
                                 "Spoken language",
                                 SettingsLogic.languageLabel(language).let {
+                                    val scope =
+                                        when {
+                                            localWhisper -> "Used by Whisper on this phone and by cloud providers."
+                                            else -> "Applies to cloud transcription."
+                                        }
                                     if (language == "auto") {
-                                        "Auto-detect. Some providers translate non-English speech, so pick yours to be safe. " +
-                                            "Applies to cloud transcription only."
+                                        "Auto-detect. Some providers translate non-English speech, so pick yours to be safe. $scope"
                                     } else {
-                                        "$it. Applies to cloud transcription only."
+                                        "$it. $scope"
                                     }
                                 },
                                 icon = AppIcons.Language,

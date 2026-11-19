@@ -63,7 +63,9 @@ class LocalTranscriber private constructor(
                 return null
             }
 
-            val config = detectModelConfig(modelDir) ?: run {
+            val pinned = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+                .getString("stt_language", "auto").orEmpty()
+            val config = detectModelConfig(modelDir, whisperLanguage(modelName, pinned)) ?: run {
                 Log.e(TAG, "Could not detect model type in $modelDir")
                 return null
             }
@@ -87,7 +89,26 @@ class LocalTranscriber private constructor(
         private val threads: Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
         /** Auto-detect model type from files present in the directory. */
-        private fun detectModelConfig(dir: File): OfflineRecognizerConfig? {
+        /**
+         * Language for a Whisper model. sherpa-onnx defaults to "en", which
+         * made the multilingual model transcribe every language as English.
+         * English-only (".en") models keep "en"; multilingual ones use the
+         * pinned language, or "" to let Whisper detect it.
+         */
+        internal fun whisperLanguage(
+            modelName: String,
+            pinned: String,
+        ): String =
+            when {
+                modelName.contains(".en") -> "en"
+                pinned.isBlank() || pinned == "auto" -> ""
+                else -> pinned
+            }
+
+        private fun detectModelConfig(
+            dir: File,
+            whisperLanguage: String,
+        ): OfflineRecognizerConfig? {
             val p = dir.absolutePath
             // Whisper archives prefix every file with the model size
             // ("base-tokens.txt", "base-encoder.int8.onnx"); the old
@@ -119,6 +140,8 @@ class LocalTranscriber private constructor(
                         whisper = OfflineWhisperModelConfig(
                             encoder = whisperEncoder,
                             decoder = whisperDecoder,
+                            language = whisperLanguage,
+                            task = "transcribe",
                         ),
                         tokens = tokens,
                         numThreads = threads,
