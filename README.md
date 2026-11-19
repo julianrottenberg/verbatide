@@ -24,6 +24,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 ## What it does
 
 - **A dictation button, not a keyboard.** The bubble appears only while a non-password text field has focus, and while a dictation is running. It never replaces your keyboard.
+- **Stopping, cancelling, discarding.** Tap the bubble to stop and transcribe. While it transcribes, tap twice to cancel (one stray tap only asks). To throw a recording away, hold the bubble until it buzzes and release; slide away instead to keep it. TalkBack users get the same as accessibility actions.
 - **Three ways to start.** Tap the bubble, add the **Dictate** Quick Settings tile, or assign Verbatide to the accessibility button or shortcut.
 - **On-device transcription.** Five sherpa-onnx models, downloaded once, then used offline. If the model is missing or still loading, nothing is sent anywhere unless you turn on "Use the cloud if the model isn't ready". That switch is off by default, and the app tells you when it is used.
 - **Cloud transcription.** OpenAI, Groq, OpenRouter, Together AI, Venice AI, Mistral, NanoGPT, MiniMax, fal.ai (transcription only) and a Custom OpenAI-compatible endpoint. Requests go from your phone straight to the provider with your key.

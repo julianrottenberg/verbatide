@@ -782,6 +782,7 @@
     <string name="bubble_action_move_other_side">Move to the other side</string>
     <string name="bubble_action_move_up">Move up</string>
     <string name="bubble_action_move_down">Move down</string>
+    <string name="bubble_release_to_discard">Release to discard · slide away to keep</string>
     <string name="bubble_moved_left">Moved to the left edge</string>
     <string name="bubble_moved_right">Moved to the right edge</string>
     <string name="bubble_moved_up">Moved up</string>

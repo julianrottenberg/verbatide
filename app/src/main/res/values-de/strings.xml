@@ -782,6 +782,7 @@
     <string name="bubble_action_move_other_side">Auf die andere Seite verschieben</string>
     <string name="bubble_action_move_up">Nach oben verschieben</string>
     <string name="bubble_action_move_down">Nach unten verschieben</string>
+    <string name="bubble_release_to_discard">Loslassen zum Verwerfen · wegziehen zum Behalten</string>
     <string name="bubble_moved_left">An den linken Rand verschoben</string>
     <string name="bubble_moved_right">An den rechten Rand verschoben</string>
     <string name="bubble_moved_up">Nach oben verschoben</string>

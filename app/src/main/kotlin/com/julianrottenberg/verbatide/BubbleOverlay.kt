@@ -310,13 +310,17 @@ class BubbleOverlay(
         private var touchX = 0f
         private var touchY = 0f
         private var dragging = false
-        private var longPressed = false
+        // Holding the bubble arms a discard; it happens on release, and sliding
+        // away first keeps the recording. A long tap meant to stop must not
+        // throw the dictation away without warning.
+        private var discardArmed = false
         private val slop = ViewConfiguration.get(service).scaledTouchSlop
         private val longPress =
             Runnable {
                 if (canDiscard() && !dragging) {
-                    longPressed = true
-                    onDiscard()
+                    discardArmed = true
+                    haptic(confirm = false)
+                    showMessage(service.getString(R.string.bubble_release_to_discard), durationMs = 0, announce = false)
                 }
             }
 
@@ -332,8 +336,8 @@ class BubbleOverlay(
                     touchX = ev.rawX
                     touchY = ev.rawY
                     dragging = false
-                    longPressed = false
-                    handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                    discardArmed = false
+                    handler.postDelayed(longPress, maxOf(ViewConfiguration.getLongPressTimeout().toLong(), HOLD_TO_DISCARD_MS))
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -342,6 +346,11 @@ class BubbleOverlay(
                     if (!dragging && abs(dx) + abs(dy) > slop) {
                         dragging = true
                         handler.removeCallbacks(longPress)
+                        if (discardArmed) {
+                            // Slid away: keep the recording.
+                            discardArmed = false
+                            hideMessage()
+                        }
                     }
                     if (dragging) {
                         params.x = (startX + dx).toInt()
@@ -354,7 +363,11 @@ class BubbleOverlay(
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPress)
                     when {
-                        longPressed -> Unit
+                        discardArmed -> {
+                            discardArmed = false
+                            hideMessage()
+                            if (canDiscard()) onDiscard()
+                        }
                         dragging -> snapToSide()
                         else -> v.performClick()
                     }
@@ -362,6 +375,10 @@ class BubbleOverlay(
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPress)
+                    if (discardArmed) {
+                        discardArmed = false
+                        hideMessage()
+                    }
                     if (dragging) snapToSide()
                     true
                 }
@@ -370,6 +387,8 @@ class BubbleOverlay(
     }
 
     companion object {
+        /** How long the bubble must be held before releasing discards the recording. */
+        private const val HOLD_TO_DISCARD_MS = 800L
         private const val MARGIN_DP = 8
         private const val GAP_DP = 4
         private const val KEY_SIDE_END = "bubble_side_end"
