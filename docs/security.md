@@ -190,6 +190,7 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 - Maven and plugin dependencies verified by Gradle: a PGP signature from a pinned publisher key where the artifact is signed, SHA-256 otherwise; key servers off, keys committed in `gradle/verification-keyring.keys`. Robolectric's Android runtime jar goes through the same check instead of being fetched by Robolectric.
 - Release signing key supplied only through CI secrets, decoded to a file that is deleted in an `always()` step; publishing is refused when the secret is absent. The signed APK must pass `apksigner verify` (and match `SIGNING_CERT_SHA256` when that variable is set), and its SHA-256 is published with the release.
 - Build failure logs are scrubbed of secret values and key-shaped strings before being posted as an issue.
+- A weekly workflow lists newer stable releases of every pinned dependency in one issue, so updates are prompted rather than remembered.
 - No SBOM or build attestation yet; the release notes carry the APK hash, and the dependency set is the one pinned in `verification-metadata.xml`.
 
 ## Residual risks
