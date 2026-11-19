@@ -95,7 +95,7 @@
     </table>
 
     <p>fal.ai is different from the others: the app asks <code>rest.fal.ai</code> for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.</p>
-    <p>If you turn on <strong>Keep recordings</strong>, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are encrypted on the phone (new ones; older ones from before this version stay as they were until they leave history) and are decrypted in memory only for playback or a re-run. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.</p>
+    <p>If you turn on <strong>Keep recordings</strong>, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are encrypted on the phone (new ones; older ones from before this version stay as they were until they leave history) and are decrypted only in memory, as they are played or read for a re-run. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.</p>
     <p><strong>On-device fallback:</strong> if the on-device model is missing or still loading, nothing is sent anywhere unless you enabled "Use the cloud if the model isn't ready". That setting is off by default. When it triggers, the app says so on screen and records the fact in the diagnostic log.</p>
 
     <h2>Transcripts</h2>

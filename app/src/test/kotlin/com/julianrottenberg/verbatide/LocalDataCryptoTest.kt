@@ -8,7 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.Base64
@@ -79,9 +78,9 @@ class LocalDataCryptoTest {
 
     @Test fun `the context is bound in, so a history line is not a recording and the reverse`() {
         val plain = "payload".toByteArray()
-        val sealed = crypto.seal(plain, LocalDataCrypto.recordingAad("a"))
-        assertArrayEquals(plain, crypto.open(sealed, LocalDataCrypto.recordingAad("a")))
-        for (aad in listOf(LocalDataCrypto.recordingAad("b"), "verbatide-history-v1".toByteArray())) {
+        val sealed = crypto.seal(plain, "verbatide-recording-v2:a".toByteArray())
+        assertArrayEquals(plain, crypto.open(sealed, "verbatide-recording-v2:a".toByteArray()))
+        for (aad in listOf("verbatide-recording-v2:b".toByteArray(), "verbatide-history-v1".toByteArray())) {
             try {
                 crypto.open(sealed, aad)
                 fail("opened under the wrong context")
@@ -94,29 +93,6 @@ class LocalDataCryptoTest {
             fail("a recording must not open as a history line")
         } catch (_: LocalDataCrypto.Unreadable) {
         }
-    }
-
-    // ---------- recordings ----------
-
-    @Test fun `a recording streams out sealed and reads back`() {
-        val dir = Files.createTempDirectory("rec-test").toFile()
-        val pcm = ByteArray(32_000) { (it * 7).toByte() }
-        val file = File(dir, "id1.wav.enc")
-        file.outputStream().buffered().use { raw ->
-            val out = crypto.sealingStream(raw, "id1")
-            WavWriter.writeTo(out, pcm)
-            out.close()
-        }
-        val onDisk = file.readBytes()
-        assertEquals("iv + wav + tag", 12 + 44 + pcm.size + 16, onDisk.size)
-        assertFalse("no RIFF in the clear", String(onDisk, Charsets.ISO_8859_1).contains("RIFF"))
-        assertArrayEquals(WavWriter.encode(pcm), crypto.openRecording(file, "id1"))
-        assertNull("another entry's id does not open it", crypto.openRecording(file, "id2"))
-        onDisk[onDisk.size - 20] = (onDisk[onDisk.size - 20].toInt() xor 1).toByte()
-        file.writeBytes(onDisk)
-        assertNull("a changed byte opens nothing, not a partial result", crypto.openRecording(file, "id1"))
-        assertNull(crypto.openRecording(File(dir, "missing.wav.enc"), "missing"))
-        dir.deleteRecursively()
     }
 
     // ---------- the history file ----------
@@ -252,13 +228,5 @@ class LocalDataCryptoTest {
             val json = "x".repeat(n)
             assertEquals(crypto.sealLine(json).length + 1L, HistoryCodec.Sealed(crypto).diskBytes(n))
         }
-    }
-
-    @Test fun `the streaming sink output equals the buffered one`() {
-        val out = ByteArrayOutputStream()
-        val sealing = crypto.sealingStream(out, "z")
-        sealing.write(byteArrayOf(1, 2, 3))
-        sealing.close()
-        assertArrayEquals(byteArrayOf(1, 2, 3), crypto.open(out.toByteArray(), LocalDataCrypto.recordingAad("z")))
     }
 }

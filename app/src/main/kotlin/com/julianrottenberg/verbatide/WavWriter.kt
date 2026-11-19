@@ -45,23 +45,7 @@ object WavWriter {
     /** Writes the WAV of [pcm] to [out]: the header, then the PCM, with no joined copy. */
     fun writeTo(out: OutputStream, pcm: ByteArray, sampleRate: Int = 16000, channels: Int = 1, bitsPerSample: Int = 16) {
         out.write(header(pcm.size, sampleRate, channels, bitsPerSample))
-        writeInChunks(out, pcm, 0, pcm.size)
-    }
-
-    private const val CHUNK = 64 * 1024
-
-    /**
-     * Writes in pieces: a cipher stream answers every write with an array as
-     * long as the write, so one 25 MB write would allocate another 25 MB.
-     */
-    internal fun writeInChunks(out: OutputStream, data: ByteArray, offset: Int, length: Int) {
-        var at = offset
-        val end = offset + length
-        while (at < end) {
-            val n = minOf(CHUNK, end - at)
-            out.write(data, at, n)
-            at += n
-        }
+        out.write(pcm)
     }
 }
 
@@ -85,7 +69,7 @@ class WavAudio private constructor(
 
     fun writeTo(out: OutputStream) {
         out.write(header)
-        WavWriter.writeInChunks(out, data, offset, length)
+        out.write(data, offset, length)
     }
 
     /** A streaming body of known length: nothing is copied before the sink takes it. */

@@ -30,8 +30,8 @@ These are implemented and checkable in the source.
 
 **History and recordings at rest**
 
-- History lines and kept recordings are encrypted with AES-256-GCM under a random data key that is itself held in the Keystore-backed key store (`LocalDataCrypto.kt`, `LocalData`). A history line is `v1:` + base64(IV | ciphertext | tag); a recording is `<id>.wav.enc` with the entry id bound in as associated data, so a file moved to another id does not open. The data key is its own slot, not an API key: it is never in an export, a backup or the key list.
-- Older plain history is converted by one rewrite on the first use with a working key; older `.wav` files stay readable. Playback and re-transcription decrypt into memory only.
+- History lines and kept recordings are encrypted with AES-256-GCM under a random data key that is itself held in the Keystore-backed key store (`LocalDataCrypto.kt`, `LocalData`). A history line is `v1:` + base64(IV | ciphertext | tag); a recording is `<id>.wav.enc`, sealed in 64 KiB AES-GCM segments that are bound to their position, to which one is last and to the entry id, so a truncated, reordered or changed file, or one moved to another id, does not open. The data key is its own slot, not an API key: it is never in an export, a backup or the key list.
+- Older plain history is converted by one rewrite on the first use with a working key; older `.wav` files stay readable. Playback decrypts segment by segment and re-transcription into memory only.
 - If this phone has no working encrypted store, history and recordings stay plain, as before, and **Privacy & data › API keys** shows the same state for keys.
 - If the key is lost, the old history is set aside untouched (`.locked`), a new key starts, and Home says so once; Delete all history removes the old file.
 

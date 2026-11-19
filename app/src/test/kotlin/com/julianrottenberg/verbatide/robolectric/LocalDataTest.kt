@@ -273,6 +273,27 @@ class LocalDataTest {
         assertTrue(RecordingStore.bytesUsed(ctx) > 0)
     }
 
+    @Test fun `playback opens sealed and legacy recordings for random access`() {
+        useStoreWith(aesKey())
+        val pcm = ByteArray(200_000) { (it * 3).toByte() }
+        RecordingStore.savePcm(ctx, "new", pcm)
+        val legacy = WavWriter.encode(pcm)
+        File(RecordingStore.dir(ctx), "old.wav").writeBytes(legacy)
+        for (id in listOf("new", "old")) {
+            RecordingStore.openSource(ctx, id)!!.use { src ->
+                assertEquals(legacy.size.toLong(), src.size)
+                val t = ByteArray(100)
+                assertEquals(100, src.readAt(65_530, t, 0, 100))
+                assertArrayEquals(legacy.copyOfRange(65_530, 65_630), t)
+            }
+        }
+        assertNull(RecordingStore.openSource(ctx, "missing"))
+        val sealed = File(RecordingStore.dir(ctx), "new.wav.enc")
+        sealed.writeBytes(sealed.readBytes().copyOf(sealed.length().toInt() - 1))
+        assertNull("a cut file does not open", RecordingStore.openSource(ctx, "new"))
+        assertNull(RecordingStore.read(ctx, "new"))
+    }
+
     @Test fun `prune, delete and clear handle both extensions and in-flight files`() {
         useStoreWith(aesKey())
         val dir = RecordingStore.dir(ctx)

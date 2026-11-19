@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.R
+import com.julianrottenberg.verbatide.RecordingSource
 import com.julianrottenberg.verbatide.RecordingStore
 import com.julianrottenberg.verbatide.RedoCleanup
 import com.julianrottenberg.verbatide.RedoTranscribe
@@ -406,11 +407,15 @@ internal class HistoryViewModel(
         releasePlayer()
         val gen = ++playGeneration
         viewModelScope.launch {
-            // Decrypted into memory only (never to a file), so no plaintext copy
-            // of the audio outlives the playback.
-            val wav = withContext(Dispatchers.IO) { RecordingStore.read(getApplication(), entry.recording) }
-            if (gen != playGeneration) return@launch
-            if (wav == null || wav.isEmpty()) {
+            // Decrypted segment by segment as MediaPlayer reads, never to a
+            // file and never all at once.
+            val source = withContext(Dispatchers.IO) { RecordingStore.openSource(getApplication(), entry.recording) }
+            if (gen != playGeneration) {
+                source?.close()
+                return@launch
+            }
+            if (source == null || source.size == 0L) {
+                source?.close()
                 snapshot.update { it.copy(playingRecordingId = null) }
                 _messages.emit(str(R.string.history_recording_missing))
                 return@launch
@@ -442,9 +447,10 @@ internal class HistoryViewModel(
                 true
             }
             try {
-                player.setDataSource(BytesDataSource(wav))
+                player.setDataSource(SourceDataSource(source))
                 player.prepareAsync()
             } catch (_: Exception) {
+                source.close()
                 releasePlayer()
                 snapshot.update { it.copy(playingRecordingId = null) }
                 _messages.emit(str(R.string.history_play_failed))
@@ -503,23 +509,18 @@ internal class HistoryViewModel(
     }
 }
 
-/** The decrypted WAV of a kept recording, handed to [MediaPlayer] without a file. */
-private class BytesDataSource(
-    private val bytes: ByteArray,
+/** A kept recording handed to [MediaPlayer] without a file: sealed audio is decrypted as it is read. */
+private class SourceDataSource(
+    private val source: RecordingSource,
 ) : android.media.MediaDataSource() {
     override fun readAt(
         position: Long,
         buffer: ByteArray,
         offset: Int,
         size: Int,
-    ): Int {
-        if (position >= bytes.size) return -1
-        val n = minOf(size.toLong(), bytes.size - position).toInt()
-        System.arraycopy(bytes, position.toInt(), buffer, offset, n)
-        return n
-    }
+    ): Int = source.readAt(position, buffer, offset, size)
 
-    override fun getSize(): Long = bytes.size.toLong()
+    override fun getSize(): Long = source.size
 
-    override fun close() = Unit
+    override fun close() = source.close()
 }

@@ -7,7 +7,6 @@ import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
-import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -77,33 +76,31 @@ internal class LocalDataCrypto(
     }
 
     /**
-     * Writes [id]'s recording to [out] sealed: the IV first, then the
-     * ciphertext as it is written, then the tag when the stream is closed.
-     * Close the returned stream to finish.
+     * Seals [id]'s recording into [out] in 64 KiB segments (see [RecordingFormat]);
+     * close the returned stream to write the final segment.
      */
     fun sealingStream(
         out: OutputStream,
         id: String,
-    ): OutputStream {
-        val iv = ByteArray(IV_BYTES).also(random::nextBytes)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
-        cipher.updateAAD(recordingAad(id))
-        out.write(iv)
-        return CipherOutputStream(out, cipher)
-    }
+    ): OutputStream = SealingOutputStream(key, out, id)
+
+    /** [id]'s recording in [file] for random access, or null when it does not open. */
+    fun openSource(
+        file: File,
+        id: String,
+    ): SealedRecording? = SealedRecording.open(key, file, id)
 
     /**
-     * The recording [id] from [file], or null (never a partial result) when
-     * it does not open. The tag is checked before any byte is returned, which
-     * a decrypting stream does not promise on every platform.
+     * The whole recording [id] from [file], or null (never a partial result)
+     * when it does not open. Decrypts segment by segment into one array of the
+     * exact size: no ciphertext copy of the file is held.
      */
     fun openRecording(
         file: File,
         id: String,
     ): ByteArray? =
         try {
-            open(file.readBytes(), recordingAad(id))
+            openSource(file, id)?.use { it.readAll() }
         } catch (_: Exception) {
             null
         }
@@ -116,8 +113,6 @@ internal class LocalDataCrypto(
         const val LINE_PREFIX = "v1:"
         private val HISTORY_AAD = "verbatide-history-v1".toByteArray(Charsets.UTF_8)
         private val random = SecureRandom()
-
-        fun recordingAad(id: String): ByteArray = "verbatide-recording-v1:$id".toByteArray(Charsets.UTF_8)
 
         /** True for a line this class wrote (whether or not it can be opened). */
         fun isSealedLine(line: String): Boolean = line.trimStart().startsWith(LINE_PREFIX)

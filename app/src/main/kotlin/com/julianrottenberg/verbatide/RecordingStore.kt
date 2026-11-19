@@ -13,15 +13,18 @@ import java.io.File
  * ~320 kB and the default cap of 50 files is ~16 MB at typical lengths.
  *
  * Files live in filesDir (app-private, no permission). New recordings are
- * written as `<id>.wav.enc`: the whole WAV sealed with AES-256-GCM under the
- * local data key ([LocalDataCrypto]), with the entry's id as associated data
- * (`verbatide-recording-v1:<id>`), so a file renamed to another entry's id does
- * not open. Files written before that (`<id>.wav`) stay readable, and so do the
- * plain files on a phone without a working encrypted store, where new
+ * written as `<id>.wav.enc`: the WAV sealed in 64 KiB AES-256-GCM segments
+ * under the local data key ([LocalDataCrypto]), each bound to its position, to
+ * whether it is the last, and to the entry's id (layout in [RecordingFormat]), so
+ * a truncated, reordered or changed file, or one renamed to another entry's id,
+ * does not open. Files written before that (`<id>.wav`) stay readable, and so do
+ * the plain files on a phone without a working encrypted store, where new
  * recordings stay plain as well. The WAV header and the PCM are written straight
- * into the sealing stream: no plaintext copy of the audio is ever on disk, and
- * playback and re-transcription decrypt into memory only. Backups are off
- * app-wide (`android:allowBackup="false"`), so the files never leave the device.
+ * into the sealing stream, which holds one segment at a time: no plaintext copy
+ * of the audio is ever on disk. Re-transcription reads into memory once, exactly
+ * the plaintext size; playback decrypts only the segments it plays
+ * ([openSource]). Backups are off app-wide (`android:allowBackup="false"`), so
+ * the files never leave the device.
  */
 object RecordingStore {
     const val KEY_KEEP_AUDIO = "keep_audio"
@@ -78,7 +81,7 @@ object RecordingStore {
         ctx: Context,
         id: String,
         wav: ByteArray,
-    ): String? = write(ctx, id) { WavWriter.writeInChunks(it, wav, 0, wav.size) }
+    ): String? = write(ctx, id) { it.write(wav) }
 
     /** Keeps [pcm] as recording [id], with its WAV header written ahead of it; no joined copy is made. */
     fun savePcm(
@@ -151,6 +154,26 @@ object RecordingStore {
                 file.name.endsWith(SEALED_EXT) ->
                     (LocalData.access(ctx) as? LocalData.Access.Ready)?.crypto?.openRecording(file, id)
                 else -> file.readBytes()
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+    /**
+     * [id]'s audio for random access (playback), or null when it is missing or
+     * does not open. Sealed audio is decrypted segment by segment as it is read.
+     * The caller closes it.
+     */
+    internal fun openSource(
+        ctx: Context,
+        id: String,
+    ): RecordingSource? =
+        try {
+            val file = fileFor(ctx, id).takeIf { it.isFile }
+            when {
+                file == null -> null
+                file.name.endsWith(SEALED_EXT) -> (LocalData.access(ctx) as? LocalData.Access.Ready)?.crypto?.openSource(file, id)
+                else -> PlainRecording(file)
             }
         } catch (_: Exception) {
             null
