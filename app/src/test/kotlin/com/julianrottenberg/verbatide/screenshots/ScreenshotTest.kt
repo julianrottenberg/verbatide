@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.compose.rememberNavController
@@ -49,6 +50,7 @@ class ScreenshotTest {
     private fun shoot(
         name: String,
         dark: Boolean,
+        waitForText: String? = null,
         content: @Composable (AppNav) -> Unit,
     ) {
         compose.setContent {
@@ -59,8 +61,14 @@ class ScreenshotTest {
             }
         }
         compose.waitForIdle()
+        // A screen whose state arrives from a view model: wait for the text that proves it.
+        if (waitForText != null) {
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(waitForText).fetchSemanticsNodes().isNotEmpty() }
+        }
         // Screens load on Dispatchers.IO; give them a moment, then settle.
         Thread.sleep(1000)
+        // Results that view models post back to the main thread.
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         compose.waitForIdle()
         val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
         File(outDir, "$name-${if (dark) "dark" else "light"}.png").outputStream().use {
@@ -325,26 +333,26 @@ class ScreenshotTest {
     /** A model installed and in use beside ones still to download: the chips and the leading icons. */
     @Test fun transcriptionInstalledLight() {
         readyState()
-        shoot("03-transcription-installed", false) { TranscriptionScreen(it) }
+        shoot("03-transcription-installed", false, waitForText = "Installed, in use") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
     }
 
     @Test fun transcriptionInstalledDark() {
         readyState()
-        shoot("03-transcription-installed", true) { TranscriptionScreen(it) }
+        shoot("03-transcription-installed", true, waitForText = "Installed, in use") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
     fun transcriptionInstalledLargeFont() {
         readyState()
-        shoot("12-transcription-font200", false) { TranscriptionScreen(it) }
+        shoot("12-transcription-font200", false, waitForText = "Installed, in use") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
     fun transcriptionGerman() {
         readyState()
-        shoot("03-transcription-de", false) { TranscriptionScreen(it) }
+        shoot("03-transcription-de", false, waitForText = "Installiert, in Verwendung") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
     }
 
     /** A large tablet: Settings list plus a two-column detail pane. */

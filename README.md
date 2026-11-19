@@ -14,8 +14,8 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - GitHub is a read-only mirror: <https://github.com/julianrottenberg/verbatide>
 
 <p align="center">
-  <img src="docs/images/home.png" width="240" alt="Home screen, ready to dictate: on-device model Parakeet 110M, a field to try dictation, the last dictation">
-  <img src="docs/images/transcription.png" width="240" alt="Transcription settings: on this phone or a cloud provider, and the on-device models with their download sizes">
+  <img src="docs/images/home.png" width="240" alt="Home screen during first setup: step 1 downloads the Parakeet 110M speech model with its progress, while the microphone and dictation service steps wait below">
+  <img src="docs/images/transcription.png" width="240" alt="Transcription settings: on this phone or a cloud provider, and the on-device models with their size, languages and speed as chips">
   <img src="docs/images/history-dark.png" width="240" alt="History in the dark theme: dictations grouped by day, with provider, cleanup and kept-audio badges">
 </p>
 

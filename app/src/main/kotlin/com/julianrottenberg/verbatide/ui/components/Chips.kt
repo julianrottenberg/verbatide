@@ -65,7 +65,7 @@ data class SummaryChip(
 fun LazyListScope.activeNow(chips: List<SummaryChip>) {
     if (chips.isEmpty()) return
     item(key = "active-now") {
-        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.summary_active_now),
                 style = MaterialTheme.typography.labelLarge,
