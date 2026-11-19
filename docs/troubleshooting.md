@@ -49,7 +49,7 @@ Cleanup ran, but the answer changed more of your words than the selected level a
 
 - This is the guard doing its job. **Cleanup › Protect my wording** is on by default.
 - The guard measures weighted word changes. A respelling of a word (`their` → `there`) costs a quarter of an edit, and any other word change costs a full edit, so a one-word dictation cannot be swapped for another word for free.
-- Some things are rejected at every level: every number the speaker said must still appear, and the number of negations (`not`, `never`, `n't`, `nicht`, `kein`…) must be unchanged.
+- Some things are rejected at every level: every number the speaker said must still appear, and the number of negations (`not`, `never`, `n't`, `nicht`, `kein`, `niet`, `inte`, `не`…, in the 14 languages listed in the README) must be unchanged.
 - If the level is too strict for what you want, move up one step: Exact → Light → Standard → Polished.
 - If a per-app tone is assigned, the allowance rises to at most 60% for that app, because an email tone adds a greeting and sign-off.
 - The history entry records the rejection and the percentage. If cleanup later succeeds on the same entry, **History** shows "What cleanup changed" with a word diff of the before and after text.

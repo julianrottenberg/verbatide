@@ -26,7 +26,7 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 | Dictionary | `files/dictionary.json` | Kept |
 | Downloaded models | `files/models/` | Kept until you delete them |
 
-Everything above is inside the app's private storage. Other apps cannot read it without root. None of it is uploaded by Verbatide.
+Everything above is inside the app's private storage. Other apps cannot read it without root. Verbatide never uploads these files as such; the only things that leave the phone are the ones listed under "Network requests, in full" below, each when you use the feature (a cloud dictation, a re-run from History, the benchmark, a key check).
 
 ## Audio
 

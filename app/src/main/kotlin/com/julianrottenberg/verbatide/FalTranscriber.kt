@@ -188,7 +188,7 @@ object FalTranscriber {
             try {
                 JSONObject(resp.body)
             } catch (e: Exception) {
-                return Result(null, "fal.ai: invalid JSON (${e.message})")
+                return Result(null, "fal.ai: invalid JSON (${e.javaClass.simpleName})")
             }
 
         val requestId = obj.optString("request_id", "").ifBlank { null }?.takeIf { REQUEST_ID.matches(it) }
@@ -307,7 +307,9 @@ object FalTranscriber {
             try {
                 JSONObject(resp.body)
             } catch (e: Exception) {
-                logW("fetch invalid JSON: ${e.message} — ${resp.body.take(500)}")
+                // Never the body or org.json's message: both can hold the
+                // transcript itself.
+                logW("fetch invalid JSON (${e.javaClass.simpleName}, ${resp.body.length} chars)")
                 return Result(null, failure ?: "fal.ai: the result was not valid JSON")
             }
         // wizper returns {text, chunks, languages} top-level, sometimes
@@ -382,7 +384,8 @@ private class OkHttpFalApi(
                 call(initReq, job).use { r ->
                     val body = runCatching { HttpBodies.readCapped(r) }.getOrDefault("")
                     if (!r.isSuccessful) {
-                        runCatching { Log.e("FalTranscriber", "storage initiate ${r.code}: $body") }
+                        // Status and size only: the body can carry signed URLs.
+                        runCatching { Log.e("FalTranscriber", "storage initiate HTTP ${r.code} (${body.length} chars)") }
                         return null
                     }
                     val obj = JSONObject(body)
@@ -412,8 +415,7 @@ private class OkHttpFalApi(
         try {
             call(putReq, job).use { r ->
                 if (!r.isSuccessful) {
-                    val body = runCatching { HttpBodies.readCapped(r) }.getOrDefault("").take(500)
-                    runCatching { Log.e("FalTranscriber", "storage PUT ${r.code}: $body") }
+                    runCatching { Log.e("FalTranscriber", "storage PUT HTTP ${r.code}") }
                     return null
                 }
             }

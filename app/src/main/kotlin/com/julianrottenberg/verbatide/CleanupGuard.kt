@@ -82,14 +82,32 @@ object CleanupGuard {
     /** Cost of replacing a word with a respelling of itself (their/there, gonna/going). */
     internal const val SIMILAR_COST = 0.25
 
-    private val NEGATIONS = setOf("not", "no", "never", "nicht", "kein", "keine", "nie", "nein", "non", "pas", "jamais", "nunca")
+    /**
+     * Negation words the guard counts, for the languages it knows: English,
+     * German, French, Spanish, Italian, Portuguese, Dutch, Polish, Swedish,
+     * Danish, Norwegian, Russian, Ukrainian and Bulgarian. Words that are
+     * also something else in a supported language are left out ("nu" is
+     * "now" in Dutch and Swedish, "ei" an egg in German, French "ne" is
+     * optional in speech, so a cleanup that restores it would look like an
+     * added negation).
+     */
+    private val NEGATIONS =
+        setOf(
+            "not", "no", "never", "nicht", "kein", "keine", "nie", "nein", "non", "pas", "jamais", "nunca",
+            "não", "niet", "nooit", "geen", "nigdy", "inte", "aldrig", "ikke", "aldri",
+            "не", "нет", "никогда", "ні", "ніколи", "никога",
+        )
 
     /**
      * Negations that always carry meaning. "no" and "nein" are left out: they
      * are also interjections ("no wait, Wednesday") that Standard may drop when
      * applying a self-correction.
      */
-    private val HARD_NEGATIONS = setOf("not", "never", "nicht", "kein", "keine", "nie", "nunca", "jamais")
+    private val HARD_NEGATIONS =
+        setOf(
+            "not", "never", "nicht", "kein", "keine", "nie", "nunca", "jamais",
+            "niet", "nooit", "geen", "nigdy", "inte", "aldrig", "ikke", "aldri", "не", "никогда", "ніколи", "никога",
+        )
 
     private fun hardNegation(w: String) = w in HARD_NEGATIONS || w.endsWith("n't") || w in CONTRACTED_NEG
 

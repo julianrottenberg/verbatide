@@ -406,6 +406,20 @@ class DictationPipelineTest {
         assertEquals(listOf("service_inserted" to 1200L), ui.finished)
     }
 
+    @Test fun `a decode that fails after a newer dictation began leaves that dictation's audio alone`() {
+        local.onDecode = {
+            // A newer dictation takes over and keeps its audio...
+            pipeline.invalidate()
+            recording.save(ByteArray(8), Long.MAX_VALUE)
+        }
+        // ...and only then does the old decode fail.
+        local.failure = IllegalStateException("decoder crashed")
+        dictate()
+        assertTrue("no failure entry for a dictation that was replaced", recording.recorded.isEmpty())
+        assertEquals("the newer dictation still owns its recording", "rec-2", recording.id)
+        assertTrue(ui.finished.isEmpty())
+    }
+
     @Test fun `text refused because the field became a password field is not kept in history`() {
         field.outcome = TextInjector.Outcome.REFUSED
         dictate()

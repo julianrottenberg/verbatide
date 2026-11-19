@@ -159,6 +159,27 @@ class CleanupTest {
         assertFalse(accept("ich komme nicht", "Ich komme.", CleanupLevel.STANDARD))
     }
 
+    @Test fun `a dropped negation is caught in the other supported languages too`() {
+        // Dutch, Swedish, Polish, Russian, Portuguese: a cleanup that loses the
+        // negation must not pass at any level.
+        assertFalse(accept("ik kom morgen niet", "Ik kom morgen.", CleanupLevel.STANDARD))
+        assertFalse(accept("jag kan inte komma", "Jag kan komma.", CleanupLevel.STANDARD))
+        assertFalse(accept("nigdy tego nie widziałem", "Tego nie widziałem.", CleanupLevel.POLISHED))
+        assertFalse(accept("я не приду завтра", "Я приду завтра.", CleanupLevel.STANDARD))
+        assertFalse(accept("eu nunca vou lá", "Eu vou lá.", CleanupLevel.STANDARD))
+        // Portuguese "não", like "no" and "nein", is also a bare answer that a
+        // self-correction may drop ("não, quarta"), so it is counted as an
+        // edit but not as a hard fact.
+        // Kept negations pass.
+        assertTrue(accept("ik kom morgen niet", "Ik kom morgen niet.", CleanupLevel.LIGHT))
+        assertTrue(accept("я не приду завтра", "Я не приду завтра.", CleanupLevel.LIGHT))
+    }
+
+    @Test fun `words that only look like negations elsewhere are not counted`() {
+        // Dutch "nu" (now) dropped by a cleanup is an ordinary edit.
+        assertTrue(accept("ik ga nu naar huis", "Ik ga naar huis.", CleanupLevel.POLISHED))
+    }
+
     @Test fun `filler-only input accepts only an answer that says nothing`() {
         assertTrue(accept("um", "Um.", CleanupLevel.LIGHT))
         assertFalse(accept("um", "The capital of France is Paris.", CleanupLevel.LIGHT))

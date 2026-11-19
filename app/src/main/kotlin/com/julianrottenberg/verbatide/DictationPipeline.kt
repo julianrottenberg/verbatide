@@ -332,6 +332,12 @@ class DictationPipeline<F>(
         } catch (e: Exception) {
             log.error("Local transcription failed", e)
             log.diag("On-device transcription failed: ${e.javaClass.simpleName}")
+            // A decode that failed after this dictation was cancelled or
+            // replaced must not record against the recording the new one owns.
+            if (token != attemptToken) {
+                recording.discard(token)
+                return
+            }
             recordLocalFailure(localModel, "on-device error: ${e.javaClass.simpleName}")
             // The exception text is English and technical; it is in the log.
             finish(token, strings.get(R.string.service_local_failed))
