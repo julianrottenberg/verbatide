@@ -97,6 +97,10 @@ object ProviderHealth {
         val e = error?.lowercase().orEmpty().trim()
         if (e.isEmpty()) return Failure.OTHER
         if (e.contains("<html") || e.contains("<!doctype")) return Failure.OTHER
+        // A server error is a server error, whatever its body mentions: a 503
+        // page that talks about "credit" or "billing" must not park a working
+        // account for a day.
+        if (Regex("""\bhttp\s*5\d\d\b""").containsMatchIn(e)) return Failure.OTHER
         // Match real status codes, not digits inside ids ("14032", "4031 ms").
         val http402 = Regex("""\b402\b""").containsMatchIn(e)
         val http401or403 = Regex("""\b40[13]\b""").containsMatchIn(e)

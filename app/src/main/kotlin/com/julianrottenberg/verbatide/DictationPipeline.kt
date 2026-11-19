@@ -72,7 +72,14 @@ interface RecordingSink {
         sttMs: Long,
     ): HistoryEntry
 
-    fun record(e: HistoryEntry)
+    /** The history's epoch now ([HistoryManager.epoch]); a dictation notes it when it starts. */
+    fun historyEpoch(): Long
+
+    /** Appends [e] unless the history was cleared since [epoch]; the kept audio goes with it or is deleted. */
+    fun record(
+        e: HistoryEntry,
+        epoch: Long,
+    )
 }
 
 /** The user's setup beyond plain settings. Production: [ContextDictationLookups]. */
@@ -170,6 +177,9 @@ class DictationPipeline<F>(
     /** This dictation's running STT or cleanup chain; cancelling it never touches a benchmark's or redo's calls. */
     @Volatile private var chainRun: Cancellable? = null
 
+    /** [RecordingSink.historyEpoch] when this dictation stopped recording. */
+    @Volatile private var startEpoch = 0L
+
     /** The field captured when recording stopped; the only place text may go. */
     @Volatile private var pendingTarget: F? = null
 
@@ -212,6 +222,7 @@ class DictationPipeline<F>(
     ) {
         pendingNotice = notice
         pendingTarget = null
+        startEpoch = recording.historyEpoch()
         val token = attemptToken
         // Any handle still held belongs to a dictation that was superseded
         // before it reached history; it must not leak into this one.
@@ -317,7 +328,7 @@ class DictationPipeline<F>(
         failure: String,
     ) {
         if (recording.id == null) return
-        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure))
+        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure), startEpoch)
     }
 
     /** Worker thread. */
@@ -398,7 +409,7 @@ class DictationPipeline<F>(
             threads.background("verbatide-history") {
                 // A cancel since the last reply: the dictation gets no entry.
                 if (token != attemptToken) return@background
-                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary))
+                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary), startEpoch)
             }
         }
         val message =
@@ -534,7 +545,10 @@ class DictationPipeline<F>(
         val reasoning = request.reasoning
         val detail = { provider: Provider -> "${ProviderConfig.chatModelFor(prefs, provider)}, ${level.key}, ${reasoning.label}" }
         chainRun =
-            newChain(ProviderConfig.Purpose.CHAT, usable, token, "Cleanup", logAccepted = false, detail = detail)
+            // A provider that keeps the connection open without answering is
+            // treated like any other failure after CLEANUP_ATTEMPT_MS: the
+            // next provider is tried, and in the end the words go in as spoken.
+            newChain(ProviderConfig.Purpose.CHAT, usable, token, "Cleanup", logAccepted = false, timeoutMs = CLEANUP_ATTEMPT_MS, detail = detail)
                 .runCleanup(chatTransport, request) { o ->
                     when (o) {
                         is ChainOutcome.Accepted ->
@@ -586,7 +600,7 @@ class DictationPipeline<F>(
             if (token != attemptToken) return@post
             val keep = prefs.getBoolean(AppPrefs.KEY_KEEP_CLIPBOARD, false)
             val outcome = field.insert(pendingTarget, text, keep)
-            entry?.let { recording.record(it.copy(ts = clock.nowMs())) }
+            entry?.let { recording.record(it.copy(ts = clock.nowMs()), startEpoch) }
             val outcomeText =
                 when (outcome) {
                     TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
@@ -602,5 +616,8 @@ class DictationPipeline<F>(
 
     private companion object {
         const val SAMPLE_RATE = AudioCapture.SAMPLE_RATE
+
+        /** Longest one cleanup attempt may take: generous for a long text, short of "stuck". */
+        const val CLEANUP_ATTEMPT_MS = 60_000L
     }
 }

@@ -129,10 +129,19 @@ private class FakeRecording : RecordingSink {
         recording = id.orEmpty(),
     )
 
-    override fun record(e: HistoryEntry) {
+    var epoch = 0L
+    val recordedEpochs = mutableListOf<Long>()
+
+    override fun historyEpoch() = epoch
+
+    override fun record(
+        e: HistoryEntry,
+        epoch: Long,
+    ) {
         id = null
         owner = Long.MIN_VALUE
         recorded += e
+        recordedEpochs += epoch
     }
 }
 
@@ -620,5 +629,24 @@ class DictationPipelineTest {
         assertTrue(field.inserts.isEmpty())
         assertTrue(recording.saved.isEmpty())
         assertEquals(listOf("service_nothing_heard" to 4000L), ui.finished)
+    }
+
+    @Test fun `an entry carries the history epoch from when recording stopped, not from delivery`() {
+        useCleanup()
+        recording.epoch = 7
+        dictate()
+        // "Delete all history" while cleanup is still running.
+        recording.epoch = 8
+        answer(chat, 0, "Hello world.")
+        assertEquals(listOf(7L), recording.recordedEpochs)
+    }
+
+    @Test fun `a cleanup provider that never answers times out and the words go in as spoken`() {
+        useCleanup()
+        dictate()
+        // The provider never replies; the per-attempt timer fires.
+        threads.timer.fireLast()
+        assertEquals(listOf(notes to "hello world"), field.inserts)
+        assertTrue(chat.calls.single().cancelled)
     }
 }

@@ -69,6 +69,10 @@ class TranscriptionViewModel(
 
     init {
         refreshInstalled()
+        // A download keeps running when the user leaves this screen (it is in
+        // a foreground service); coming back shows its progress again instead
+        // of a Download button for a model that is already on its way.
+        for (model in MODEL_CATALOG) ModelDownloader.attach(model, listenerFor(model))
     }
 
     fun refreshInstalled() {
@@ -94,34 +98,38 @@ class TranscriptionViewModel(
         if (isBusy()) return
         _progress.update { it + (model.archive to ModelProgress.Downloading(0f)) }
         viewModelScope.launch(Dispatchers.IO) {
-            ModelDownloader.download(getApplication(), model) { state ->
-                when (state) {
-                    is DownloadState.Downloading ->
-                        _progress.update { it + (model.archive to ModelProgress.Downloading(state.progress)) }
-                    DownloadState.Extracting -> _progress.update { it + (model.archive to ModelProgress.Extracting) }
-                    DownloadState.Done -> {
-                        _progress.update { it - model.archive }
-                        _installed.update { it + model.archive }
-                        select(model)
-                        _messages.trySend(str(R.string.transcription_model_ready, model.name))
-                    }
-                    is DownloadState.Error -> {
-                        LogStore.add("model", "Download of ${model.name} failed: ${SecurePrefs.redact(state.message)}")
-                        val reason =
-                            when (state.reason) {
-                                DownloadState.Error.Reason.NO_SPACE -> str(R.string.download_error_space, state.neededMb, state.freeMb)
-                                DownloadState.Error.Reason.CANCELLED -> str(R.string.download_error_cancelled)
-                                DownloadState.Error.Reason.VERIFY -> str(R.string.download_error_verify)
-                                DownloadState.Error.Reason.NETWORK -> str(R.string.download_error_network)
-                                DownloadState.Error.Reason.OTHER -> str(R.string.download_error_other)
-                            } + if (state.resumable) " " + str(R.string.download_error_resume) else ""
-                        _progress.update { it + (model.archive to ModelProgress.Failed(reason)) }
-                        _messages.trySend(str(R.string.transcription_download_failed, model.name, reason))
-                    }
+            ModelDownloader.download(getApplication(), model, listenerFor(model))
+        }
+    }
+
+    /** What a download's progress does to this screen; shared by new and resumed listeners. */
+    private fun listenerFor(model: Model): (DownloadState) -> Unit =
+        { state ->
+            when (state) {
+                is DownloadState.Downloading ->
+                    _progress.update { it + (model.archive to ModelProgress.Downloading(state.progress)) }
+                DownloadState.Extracting -> _progress.update { it + (model.archive to ModelProgress.Extracting) }
+                DownloadState.Done -> {
+                    _progress.update { it - model.archive }
+                    _installed.update { it + model.archive }
+                    select(model)
+                    _messages.trySend(str(R.string.transcription_model_ready, model.name))
+                }
+                is DownloadState.Error -> {
+                    LogStore.add("model", "Download of ${model.name} failed: ${SecurePrefs.redact(state.message)}")
+                    val reason =
+                        when (state.reason) {
+                            DownloadState.Error.Reason.NO_SPACE -> str(R.string.download_error_space, state.neededMb, state.freeMb)
+                            DownloadState.Error.Reason.CANCELLED -> str(R.string.download_error_cancelled)
+                            DownloadState.Error.Reason.VERIFY -> str(R.string.download_error_verify)
+                            DownloadState.Error.Reason.NETWORK -> str(R.string.download_error_network)
+                            DownloadState.Error.Reason.OTHER -> str(R.string.download_error_other)
+                        } + if (state.resumable) " " + str(R.string.download_error_resume) else ""
+                    _progress.update { it + (model.archive to ModelProgress.Failed(reason)) }
+                    _messages.trySend(str(R.string.transcription_download_failed, model.name, reason))
                 }
             }
         }
-    }
 
     /** Stops a download; the partial file stays, so Retry resumes it. */
     fun cancel(model: Model) {

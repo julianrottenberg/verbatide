@@ -98,23 +98,40 @@ object HistoryManager {
 
     fun enabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_HISTORY_ENABLED, DEF_HISTORY_ENABLED)
 
+    /**
+     * Bumped by [clear]. A dictation notes it when it starts; its entry is
+     * written only if no "Delete all" happened in between, so a dictation
+     * that was still in flight cannot bring a deleted history back.
+     */
+    private val epoch = java.util.concurrent.atomic.AtomicLong(0)
+
+    fun epoch(): Long = epoch.get()
+
+    /**
+     * Appends [entry]. False when nothing was written: history is off, the
+     * history was cleared since [startEpoch], or storage failed. The caller
+     * then owns the entry's kept recording and must delete it.
+     */
     fun append(
         ctx: Context,
         entry: HistoryEntry,
-    ) {
+        startEpoch: Long? = null,
+    ): Boolean {
         val prefs = AppPrefs.of(ctx)
-        if (!enabled(prefs)) return
+        if (!enabled(prefs)) return false
         synchronized(this) {
+            if (startEpoch != null && startEpoch != epoch.get()) return false
             val store = HistoryStore(historyFile(ctx), prefs)
             val result = store.append(entry)
             if (result == null) {
                 LogStore.add("history", "Couldn't save a dictation to history (storage error)")
-                return
+                return false
             }
             // Prune recordings only against what is actually on disk. A plain
             // append doesn't read the file; it is read only when recordings
             // are over their cap.
             syncAudio(ctx, prefs, result.kept) { store.load() }
+            return true
         }
     }
 
@@ -132,6 +149,7 @@ object HistoryManager {
         // Same monitor as append/replace/remove: a clear that races an append used
         // to leave the file deleted but the audio referenced (or vice versa).
         synchronized(this) {
+            epoch.incrementAndGet()
             try {
                 // Not just the main file: the corrupt sidecar is a full copy of
                 // every transcript, and the temp file may hold the last few.

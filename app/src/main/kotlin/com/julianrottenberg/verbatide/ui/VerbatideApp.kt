@@ -102,6 +102,22 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
     val current = backStack?.destination?.route
     val showTabs = tabs.any { it.route == current }
 
+    // Android 13+ hides the Recents thumbnail for the whole app (MainActivity).
+    // Before that the only way to keep a transcript out of Recents is
+    // FLAG_SECURE, which also blocks screenshots, so it is set only on the two
+    // screens that show what the user dictated.
+    val activity = androidx.activity.compose.LocalActivity.current
+    val secure = android.os.Build.VERSION.SDK_INT < 33 && (current == Routes.HOME || current == Routes.HISTORY)
+    androidx.compose.runtime.DisposableEffect(activity, secure) {
+        val window = activity?.window
+        if (secure) {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {}
+    }
+
     // The outer scaffold only owns the tab bar. Its content insets are zero so
     // each screen's own Scaffold still pads for the status bar; when the tab
     // bar is shown, consuming its height stops screens padding for the

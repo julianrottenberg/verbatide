@@ -818,6 +818,7 @@
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
     <string name="service_nothing_heard">Nichts gehört, also wurde nichts gesendet. Ist das Mikrofon stummgeschaltet oder verdeckt?</string>
     <string name="service_no_speech">Keine Sprache erkannt</string>
+    <string name="redo_too_long" tools:ignore="PluralsCandidate">Zu lang für die Bereinigung (über %1$d Zeichen). Der Eintrag bleibt, wie er ist.</string>
     <string name="redo_no_cleanup_provider">Kein Bereinigungsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Bereinigung hinzu.</string>
     <string name="redo_no_stt_provider">Kein Transkriptionsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Transkription hinzu.</string>
     <string name="service_transcription_failed">Transkription fehlgeschlagen: %1$s</string>

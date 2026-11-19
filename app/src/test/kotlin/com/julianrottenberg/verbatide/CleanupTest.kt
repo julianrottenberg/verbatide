@@ -178,4 +178,31 @@ class CleanupTest {
         // Exact allows punctuation only, so even a respelling in a short dictation fails.
         assertFalse(accept("hello their", "Hello there.", CleanupLevel.EXACT))
     }
+
+    // --- numbers said as words are facts too ---
+
+    @Test fun `a number said as a word may become digits but may not disappear or change`() {
+        assertTrue(accept("call fifteen people", "Call 15 people.", CleanupLevel.STANDARD))
+        assertFalse(accept("call fifteen people", "Call people.", CleanupLevel.STANDARD))
+        assertFalse(accept("call fifteen people", "Call 16 people.", CleanupLevel.POLISHED))
+    }
+
+    @Test fun `compound numbers are read as one value`() {
+        assertTrue(accept("meet at twenty one", "Meet at 21.", CleanupLevel.POLISHED))
+        assertFalse(accept("meet at twenty one", "Meet at 22.", CleanupLevel.POLISHED))
+        assertTrue(accept("it was one hundred and five", "It was 105.", CleanupLevel.POLISHED))
+        assertTrue(accept("in two thousand twenty six", "In 2026.", CleanupLevel.POLISHED))
+        assertTrue(accept("two thousand people", "2,000 people.", CleanupLevel.POLISHED))
+    }
+
+    @Test fun `german number words are protected too`() {
+        assertTrue(accept("ruf fünfzehn leute an", "Ruf 15 Leute an.", CleanupLevel.STANDARD))
+        assertFalse(accept("ruf fünfzehn leute an", "Ruf Leute an.", CleanupLevel.STANDARD))
+        assertTrue(accept("um einundzwanzig uhr", "Um 21 Uhr.", CleanupLevel.POLISHED))
+    }
+
+    @Test fun `a lone one and german articles are not treated as numbers`() {
+        assertTrue(accept("no one came to the meeting", "Nobody came to the meeting.", CleanupLevel.POLISHED))
+        assertTrue(accept("ich habe einen termin", "Ich habe einen Termin.", CleanupLevel.LIGHT))
+    }
 }

@@ -132,8 +132,16 @@ internal class HistoryViewModel(
         searchQuery.value = query
     }
 
+    // A reload asked for while one is running (a redo finished meanwhile)
+    // runs once more afterwards, so the list never shows the older state.
+    private var reloadAgain = false
+
     fun reload() {
-        if (reloadJob?.isActive == true) return
+        if (reloadJob?.isActive == true) {
+            reloadAgain = true
+            return
+        }
+        reloadAgain = false
         reloadJob =
             viewModelScope.launch {
                 val (entries, enabled) =
@@ -150,6 +158,8 @@ internal class HistoryViewModel(
                 snapshot.update {
                     it.copy(entries = entries, historyEnabled = enabled, isLoading = false)
                 }
+            }.also { job ->
+                job.invokeOnCompletion { if (reloadAgain) viewModelScope.launch { reload() } }
             }
     }
 

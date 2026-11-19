@@ -32,6 +32,12 @@ object RedoCleanup {
         onDone: (Outcome) -> Unit,
     ): RedoHandle {
         val handle = RedoHandle()
+        // Same limit as live dictation. The request would be cut at the cap
+        // and the entry replaced with a cleaned copy of only its beginning.
+        if (text.length > PostProcessor.MAX_INPUT_CHARS) {
+            onDone(Outcome(null, ctx.getString(R.string.redo_too_long, PostProcessor.MAX_INPUT_CHARS)))
+            return handle
+        }
         val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {

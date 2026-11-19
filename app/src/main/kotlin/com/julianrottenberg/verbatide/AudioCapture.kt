@@ -117,7 +117,10 @@ class AudioCapture(
             emptyReads = 0
             val room = maxBytes - pcm.size()
             val take = minOf(n, room).coerceAtLeast(0)
-            synchronized(pcm) { pcm.write(buf, 0, take) }
+            // After stop() has handed the recording over, a late chunk from a
+            // driver that was slow to return is dropped, never appended to a
+            // buffer that already left.
+            synchronized(pcm) { if (!handedOver) pcm.write(buf, 0, take) }
             capturedBytes = pcm.size()
             val now = System.nanoTime()
             if (now - lastLevelAt > 50_000_000L) {
@@ -140,12 +143,19 @@ class AudioCapture(
             // read() returns once the record is stopped; wait for the loop to
             // flush its last chunk before taking the buffer.
             runCatching { worker?.join(1_000) }
+            if (worker?.isAlive == true) android.util.Log.w("AudioCapture", "Capture thread still running 1 s after stop; its last chunk is dropped")
             runCatching { r.release() }
         }
         record = null
         worker = null
-        return synchronized(pcm) { pcm.take() }
+        return synchronized(pcm) {
+            handedOver = true
+            pcm.take()
+        }
     }
+
+    // Set once stop() has taken the recording; guarded by the pcm monitor.
+    private var handedOver = false
 
     /**
      * The recording so far. Unlike ByteArrayOutputStream (whose reset() keeps

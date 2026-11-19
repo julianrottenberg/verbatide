@@ -818,6 +818,7 @@
     <string name="service_timeout">%1$s didn\'t answer in %2$d s. Try again.</string>
     <string name="service_nothing_heard">Nothing heard, so nothing was sent. Is the microphone muted or covered?</string>
     <string name="service_no_speech">No speech detected</string>
+    <string name="redo_too_long" tools:ignore="PluralsCandidate">Too long to clean up (over %1$d characters). The entry was left as it is.</string>
     <string name="redo_no_cleanup_provider">No cleanup provider has an API key. Add one in Settings › Cleanup.</string>
     <string name="redo_no_stt_provider">No transcription provider has an API key. Add one in Settings › Transcription.</string>
     <string name="service_transcription_failed">Transcription failed: %1$s</string>

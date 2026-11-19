@@ -66,6 +66,8 @@ Cleanup providers are the same list as above, minus fal.ai, which has no chat en
 
 If cleanup fails, the raw transcript is inserted and the failure is noted. A cleanup that changes more words than your level allows is rejected, and your original words are inserted.
 
+The app's own screens keep transcripts out of the system's Recents thumbnails. On Android 13 and later that applies to the whole app and screenshots still work. Android 11 and 12 offer no such switch, so there the Home and History screens are marked secure, which also blocks screenshots of those two screens.
+
 ## API keys
 
 Keys are stored per provider and per pipeline stage (transcription or cleanup) in `EncryptedSharedPreferences` backed by the Android Keystore (AES-256-GCM values, AES-256-SIV keys). They are used only in the `Authorization` header of requests to the provider they belong to.

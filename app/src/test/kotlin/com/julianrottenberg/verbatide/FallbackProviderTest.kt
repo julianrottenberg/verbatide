@@ -181,6 +181,8 @@ class FallbackProviderTest {
         assertEquals(ProviderHealth.Failure.QUOTA, ProviderHealth.classify("{\"base_resp\":{\"status_code\":1008}}"))
         assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("status_code 1004"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("HTTP 500 trace 7a10084f req 210041"))
+        // Keywords in a server error's body never park the provider.
+        assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("HTTP 503: billing service unavailable, credit check failed"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("503 overloaded"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify(null))
     }

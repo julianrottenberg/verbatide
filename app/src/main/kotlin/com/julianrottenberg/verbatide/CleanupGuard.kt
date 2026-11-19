@@ -51,8 +51,10 @@ object CleanupGuard {
         maxChange: Double,
         keepFillers: Boolean = false,
     ): Verdict {
-        val a = words(transcript, dropFillers = !keepFillers)
-        val b = words(cleaned, dropFillers = !keepFillers)
+        // Numbers are compared as values on both sides, so writing "twenty
+        // one" as "21" (or "2,000" as "2000") is not a change.
+        val a = NumberWords.canonical(words(transcript, dropFillers = !keepFillers))
+        val b = NumberWords.canonical(words(cleaned, dropFillers = !keepFillers))
         if (a.isEmpty()) {
             // Nothing but fillers or punctuation was said. The only acceptable
             // answer is one that also says nothing; anything else is the model
@@ -101,11 +103,21 @@ object CleanupGuard {
         a: List<String>,
         b: List<String>,
     ): Boolean {
-        val numbersB = b.filter { w -> w.any(Char::isDigit) }.groupingBy { it }.eachCount()
+        // Every number the speaker said must still be there. Both sides are
+        // canonical ([NumberWords.canonical]): "fifteen" and "15" are the
+        // same token, so a number may change form but not disappear or change.
+        val numbersB = numberForms(b).groupingBy { it }.eachCount()
         val numbersA = a.filter { w -> w.any(Char::isDigit) }.groupingBy { it }.eachCount()
         if (numbersA.any { (n, count) -> (numbersB[n] ?: 0) < count }) return false
         return a.count(::hardNegation) == b.count(::hardNegation)
     }
+
+    /** Digit tokens as written, plus the leading digits of tokens like "5pm" or "15th". */
+    private fun numberForms(words: List<String>): List<String> =
+        words.filter { it.any(Char::isDigit) }.flatMap { w ->
+            val lead = w.takeWhile(Char::isDigit)
+            if (lead.isNotEmpty() && lead != w) listOf(w, lead) else listOf(w)
+        }
 
     private fun negated(w: String) = w in NEGATIONS || w.endsWith("n't") || w in CONTRACTED_NEG
 
@@ -202,5 +214,115 @@ object CleanupGuard {
             cur = t
         }
         return prev[b.size]
+    }
+}
+
+/**
+ * Cardinal numbers written as words, in English and German, read as values
+ * so the guard can protect them like digits. Runs of number words form one
+ * number ("twenty one", "one hundred and five", "zwei tausend"); German
+ * compounds are one word ("einundzwanzig"). A lone "one" and the German
+ * articles ("ein", "eine") are not counted: they are mostly not numbers
+ * ("no one", "ein Termin"), and treating them as facts would reject good
+ * cleanups.
+ */
+internal object NumberWords {
+    private val SMALL =
+        mapOf(
+            "zero" to 0, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7,
+            "eight" to 8, "nine" to 9, "ten" to 10, "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14,
+            "fifteen" to 15, "sixteen" to 16, "seventeen" to 17, "eighteen" to 18, "nineteen" to 19,
+            "twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90,
+            "null" to 0, "eins" to 1, "zwei" to 2, "drei" to 3, "vier" to 4, "fünf" to 5, "sechs" to 6, "sieben" to 7,
+            "acht" to 8, "neun" to 9, "zehn" to 10, "elf" to 11, "zwölf" to 12, "dreizehn" to 13, "vierzehn" to 14,
+            "fünfzehn" to 15, "sechzehn" to 16, "siebzehn" to 17, "achtzehn" to 18, "neunzehn" to 19,
+            "zwanzig" to 20, "dreißig" to 30, "vierzig" to 40, "fünfzig" to 50, "sechzig" to 60, "siebzig" to 70, "achtzig" to 80, "neunzig" to 90,
+        )
+    private val SCALES = mapOf("hundred" to 100, "hundert" to 100, "thousand" to 1000, "tausend" to 1000, "million" to 1_000_000, "millionen" to 1_000_000)
+    private val GERMAN_UNITS = mapOf("ein" to 1, "zwei" to 2, "drei" to 3, "vier" to 4, "fünf" to 5, "sechs" to 6, "sieben" to 7, "acht" to 8, "neun" to 9)
+    private val GERMAN_TENS = mapOf("zwanzig" to 20, "dreißig" to 30, "vierzig" to 40, "fünfzig" to 50, "sechzig" to 60, "siebzig" to 70, "achtzig" to 80, "neunzig" to 90)
+    private val GERMAN_COMPOUND = Regex("^(ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und(zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)$")
+
+    private fun small(w: String): Int? =
+        SMALL[w] ?: GERMAN_COMPOUND.find(w)?.let { GERMAN_UNITS.getValue(it.groupValues[1]) + GERMAN_TENS.getValue(it.groupValues[2]) }
+
+    private fun isNumberWord(w: String) = small(w) != null || w in SCALES
+
+    /**
+     * [words] with every run of number words replaced by its value, and runs
+     * of digit tokens joined ("2,000" arrives as "2" "000"), so both sides of
+     * a comparison spell numbers the same way.
+     */
+    fun canonical(words: List<String>): List<String> {
+        val out = ArrayList<String>()
+        var i = 0
+        while (i < words.size) {
+            val w = words[i]
+            if (w.all(Char::isDigit) && w.isNotEmpty()) {
+                val joined = StringBuilder(w)
+                var j = i + 1
+                while (j < words.size && words[j].isNotEmpty() && words[j].all(Char::isDigit)) joined.append(words[j++])
+                out += joined.toString()
+                i = j
+                continue
+            }
+            val (end, value) = run(words, i)
+            if (value != null) {
+                out += value.toString()
+                i = end
+            } else {
+                out += w
+                i++
+            }
+        }
+        return out
+    }
+
+    /**
+     * The number-word run starting at [start]: the index after it and its
+     * value, or a null value when none starts there (or it is a lone "one").
+     */
+    private fun run(
+        words: List<String>,
+        start: Int,
+    ): Pair<Int, Long?> {
+        if (!isNumberWord(words[start])) return start + 1 to null
+        var j = start
+        val run = ArrayList<String>()
+        while (j < words.size) {
+            val w = words[j]
+            if (isNumberWord(w)) {
+                run += w
+                j++
+            } else if ((w == "and" || w == "und") && run.isNotEmpty() && j + 1 < words.size && isNumberWord(words[j + 1])) {
+                j++
+            } else {
+                break
+            }
+        }
+        if (run.size == 1 && run[0] == "one") return start + 1 to null
+        return j to value(run)
+    }
+
+    private fun value(run: List<String>): Long? {
+        var total = 0L
+        var current = 0L
+        for (w in run) {
+            val s = small(w)
+            when {
+                s != null -> current += s
+                w in SCALES -> {
+                    val scale = SCALES.getValue(w)
+                    if (scale == 100) {
+                        current = (if (current == 0L) 1L else current) * 100
+                    } else {
+                        total += (if (current == 0L) 1L else current) * scale
+                        current = 0
+                    }
+                }
+                else -> return null
+            }
+        }
+        return total + current
     }
 }
