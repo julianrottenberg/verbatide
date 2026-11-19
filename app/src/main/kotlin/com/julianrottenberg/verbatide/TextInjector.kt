@@ -150,9 +150,7 @@ class TextInjector(
         text: String,
     ): Boolean {
         val canSet = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
-        if (!canSet) return false
-        val empty = node.isShowingHintText || node.text.isNullOrEmpty()
-        if (!empty) return false
+        if (!InsertionRules.canFillDirectly(canSet, node.isShowingHintText, node.text)) return false
         val args =
             Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
@@ -202,15 +200,12 @@ class TextInjector(
     ): Boolean {
         if (node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) return false
         val current = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
-        val start = node.textSelectionStart.takeIf { it in 0..current.length } ?: current.length
-        val end = node.textSelectionEnd.takeIf { it in 0..current.length } ?: start
-        val updated = current.replaceRange(minOf(start, end), maxOf(start, end), text)
+        val (updated, caret) = InsertionRules.insertAtCaret(current, node.textSelectionStart, node.textSelectionEnd, text)
         val args =
             Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
             }
         if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
-        val caret = minOf(start, end) + text.length
         val sel =
             Bundle().apply {
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret)
@@ -234,13 +229,11 @@ class TextInjector(
         if (target.packageName != lastPackage) return false
         val node = target.node
         val current = node.text?.toString().orEmpty()
-        val idx = current.lastIndexOf(needle)
-        if (idx < 0) return false
         // Only when the inserted text is still where we put it relative to the
         // caret; otherwise a different, user-typed copy could be removed.
-        val caret = node.textSelectionEnd
-        if (caret >= 0 && caret != idx + needle.length) return false
-        val updated = current.removeRange(idx, idx + needle.length)
+        val range = InsertionRules.deletionRange(current, needle, node.textSelectionEnd) ?: return false
+        val idx = range.first
+        val updated = current.removeRange(range)
         val args =
             Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
@@ -264,15 +257,14 @@ class TextInjector(
         private const val DELETE_WINDOW_MS = 15 * 60 * 1000L
 
         /** "Can take text" — shared with the bubble's visibility check. Passwords excluded. */
-        fun isTextInput(node: AccessibilityNodeInfo): Boolean {
-            if (node.isPassword) return false
-            val className = node.className?.toString().orEmpty()
-            if (node.isEditable) return true
-            if (className.contains("EditText")) return true
-            if (className.contains("TerminalView")) return true
-            if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) return true
-            return customPasteAction(node) != null
-        }
+        fun isTextInput(node: AccessibilityNodeInfo): Boolean =
+            InsertionRules.isTextInput(
+                isPassword = node.isPassword,
+                isEditable = node.isEditable,
+                className = node.className?.toString().orEmpty(),
+                hasSetText = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT },
+                hasPasteAction = customPasteAction(node) != null,
+            )
 
         fun customPasteAction(node: AccessibilityNodeInfo): AccessibilityNodeInfo.AccessibilityAction? =
             node.actionList.firstOrNull { action ->
