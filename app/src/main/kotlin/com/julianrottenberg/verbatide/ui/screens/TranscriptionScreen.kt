@@ -42,6 +42,7 @@ import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.MODEL_CATALOG
 import com.julianrottenberg.verbatide.Model
 import com.julianrottenberg.verbatide.ModelDownloader
+import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.WhisperAccessibilityService
@@ -52,6 +53,8 @@ import com.julianrottenberg.verbatide.ui.components.ConfirmDialog
 import com.julianrottenberg.verbatide.ui.components.RadioRow
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
+import com.julianrottenberg.verbatide.ui.components.SummaryChip
+import com.julianrottenberg.verbatide.ui.components.activeNow
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.TextFieldDialog
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
@@ -187,7 +190,66 @@ fun TranscriptionScreen(
         )
     }
 
-    ScreenScaffold(title = stringResource(R.string.transcription_title), onBack = nav::back, snackbarHostState = snackbar) {
+    // Wide windows: engine and cloud settings on the left, the model list and
+    // the fallback on the right. In one column the same order reads top down.
+    val localWhisper = useLocal && modelName.contains("whisper") && !modelName.contains(".en")
+    val showLanguage = !useLocal || cloudFallback || localWhisper
+    val summary = transcriptionSummary(useLocal, modelName, installed, language, showLanguage, providers)
+    ScreenScaffold(
+        title = stringResource(R.string.transcription_title),
+        onBack = nav::back,
+        snackbarHostState = snackbar,
+        secondary = {
+            if (useLocal) {
+                settingsGroup(
+                    title = resources.getString(R.string.transcription_models_title),
+                    key = "models",
+                    footer =
+                        if (installed.isEmpty()) {
+                            resources.getString(R.string.transcription_no_model)
+                        } else {
+                            resources.getString(R.string.transcription_tap_model)
+                        },
+                    rows =
+                        MODEL_CATALOG.map { m ->
+                            {
+                                ModelRow(
+                                    model = m,
+                                    isInstalled = m.archive in installed,
+                                    selected = m.archive == modelName,
+                                    state = progress[m.archive],
+                                    anyBusy = busy,
+                                    onUse = {
+                                        modelName = m.archive
+                                        LocalEngine.reloadAsync(context)
+                                    },
+                                    onDownload = { confirmDownload = m },
+                                    onDelete = { confirmDelete = m },
+                                    onCancel = { vm.cancel(m) },
+                                )
+                            }
+                        },
+                )
+                settingsGroup(
+                    title = null,
+                    key = "fallback-switch",
+                    rows =
+                        listOf<@Composable () -> Unit>(
+                            {
+                                SwitchRow(
+                                    stringResource(R.string.transcription_fallback_title),
+                                    stringResource(if (cloudFallback) R.string.toggle_on else R.string.toggle_off),
+                                    icon = AppIcons.Cloud,
+                                    checked = cloudFallback,
+                                    detail = stringResource(R.string.transcription_fallback_body),
+                                ) { cloudFallback = it }
+                            },
+                        ),
+                )
+            }
+        },
+    ) {
+        activeNow(summary)
         settingsGroup(
             title = resources.getString(R.string.transcription_engine_title),
             rows =
@@ -208,57 +270,7 @@ fun TranscriptionScreen(
                     },
                 ),
         )
-
-        if (useLocal) {
-            settingsGroup(
-                title = resources.getString(R.string.transcription_models_title),
-                key = "models",
-                footer =
-                    if (installed.isEmpty()) {
-                        resources.getString(R.string.transcription_no_model)
-                    } else {
-                        resources.getString(R.string.transcription_tap_model)
-                    },
-                rows =
-                    MODEL_CATALOG.map { m ->
-                        {
-                            ModelRow(
-                                model = m,
-                                isInstalled = m.archive in installed,
-                                selected = m.archive == modelName,
-                                state = progress[m.archive],
-                                anyBusy = busy,
-                                onUse = {
-                                    modelName = m.archive
-                                    LocalEngine.reloadAsync(context)
-                                },
-                                onDownload = { confirmDownload = m },
-                                onDelete = { confirmDelete = m },
-                                onCancel = { vm.cancel(m) },
-                            )
-                        }
-                    },
-            )
-            settingsGroup(
-                title = null,
-                key = "fallback-switch",
-                rows =
-                    listOf<@Composable () -> Unit>(
-                        {
-                            SwitchRow(
-                                stringResource(R.string.transcription_fallback_title),
-                                stringResource(R.string.transcription_fallback_body),
-                                icon = AppIcons.Cloud,
-                                checked = cloudFallback,
-                            ) { cloudFallback = it }
-                        },
-                    ),
-            )
-        }
-        // Multilingual Whisper on the phone reads the language too; Parakeet
-        // and the English-only models detect or ignore it.
-        val localWhisper = useLocal && modelName.contains("whisper") && !modelName.contains(".en")
-        if (!useLocal || cloudFallback || localWhisper) {
+        if (showLanguage) {
             settingsGroup(
                 title = resources.getString(R.string.transcription_language_title),
                 key = "language",
@@ -277,6 +289,42 @@ fun TranscriptionScreen(
             providerSettings(providers)
         }
     }
+}
+
+/** The "Active now" chips: the engine in use, the language where it matters, and the cloud fallback when it is on. */
+@Composable
+private fun transcriptionSummary(
+    useLocal: Boolean,
+    modelName: String,
+    installed: Set<String>,
+    language: String,
+    showLanguage: Boolean,
+    providers: ProviderSettingsState,
+): List<SummaryChip> {
+    val chips = ArrayList<SummaryChip>()
+    if (useLocal) {
+        val active = MODEL_CATALOG.firstOrNull { it.archive == modelName && it.archive in installed } ?: MODEL_CATALOG.firstOrNull { it.archive in installed }
+        chips +=
+            if (active != null) {
+                SummaryChip(stringResource(R.string.engine_local_model, active.name), AppIcons.PhoneAndroid)
+            } else {
+                SummaryChip(stringResource(R.string.engine_local_no_model), AppIcons.PhoneAndroid, warning = true)
+            }
+    } else {
+        val primary = ProviderConfig.primary(providers.prefs, Purpose.STT).also { providers.prefsTick.value }
+        // Keys load off the main thread; until then nothing is flagged.
+        val keyMissing = providers.keysLoaded && !providers.hasKey(primary)
+        chips +=
+            if (keyMissing) {
+                SummaryChip(stringResource(R.string.engine_cloud_no_key), AppIcons.Cloud, warning = true)
+            } else {
+                SummaryChip(stringResource(R.string.engine_cloud_ready, primary.displayName), AppIcons.Cloud)
+            }
+    }
+    if (showLanguage) {
+        chips += SummaryChip(stringResource(R.string.summary_language, stringResource(SettingsLogic.languageLabelRes(language), language)), AppIcons.Language)
+    }
+    return chips
 }
 
 /** The "Spoken language" subtitle: the chosen language plus what it affects. */
@@ -304,108 +352,4 @@ private fun isActiveNetworkMetered(context: Context): Boolean =
         (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered == true
     } catch (_: Exception) {
         false
-    }
-
-@Composable
-private fun ModelRow(
-    model: Model,
-    isInstalled: Boolean,
-    selected: Boolean,
-    state: ModelProgress?,
-    anyBusy: Boolean,
-    onUse: () -> Unit,
-    onDownload: () -> Unit,
-    onDelete: () -> Unit,
-    onCancel: () -> Unit = {},
-) {
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val working = state is ModelProgress.Downloading || state == ModelProgress.Extracting
-    val status =
-        when {
-            state is ModelProgress.Downloading -> stringResource(R.string.transcription_status_downloading, (state.fraction * 100).toInt())
-            state == ModelProgress.Extracting -> stringResource(R.string.transcription_status_extracting)
-            state is ModelProgress.Failed -> stringResource(R.string.transcription_status_error, state.message)
-            isInstalled && selected -> stringResource(R.string.transcription_status_in_use)
-            isInstalled -> stringResource(R.string.transcription_status_installed)
-            else -> stringResource(R.string.transcription_status_not_downloaded)
-        }
-    Column {
-        if (!isInstalled && state == null) {
-            // Not on the phone yet: one tap target that says what it does,
-            // instead of an empty radio next to a separate download icon.
-            SettingsRow(
-                title = model.name,
-                subtitle = stringResource(R.string.transcription_model_subtitle_download, modelQuality(model), model.sizeMb),
-                icon = AppIcons.Download,
-                enabled = !anyBusy,
-                onClick = onDownload,
-            )
-            return@Column
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                RadioRow(
-                    title = model.name,
-                    subtitle = stringResource(R.string.transcription_model_subtitle, modelQuality(model), model.sizeMb, status),
-                    selected = selected && isInstalled,
-                    enabled = !working && (isInstalled || !anyBusy),
-                    onSelect = { if (isInstalled) onUse() else onDownload() },
-                )
-            }
-            when {
-                state is ModelProgress.Downloading ->
-                    TextButton(
-                        onClick = onCancel,
-                        modifier = Modifier.semantics { contentDescription = resources.getString(R.string.transcription_cancel_download_cd, model.name) },
-                    ) { Text(stringResource(R.string.transcription_cancel_download)) }
-                working -> Unit
-                state is ModelProgress.Failed ->
-                    TextButton(onClick = onDownload, enabled = !anyBusy) { Text(stringResource(R.string.transcription_retry)) }
-                !selected ->
-                    IconButton(onClick = onDelete) {
-                        Icon(AppIcons.Delete, contentDescription = stringResource(R.string.transcription_delete_cd, model.name))
-                    }
-            }
-        }
-        when (state) {
-            is ModelProgress.Downloading ->
-                LinearProgressIndicator(
-                    progress = { state.fraction },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .semantics {
-                                contentDescription =
-                                    resources.getString(
-                                        R.string.transcription_downloading_cd,
-                                        model.name,
-                                        (state.fraction * 100).toInt(),
-                                    )
-                            },
-                )
-            ModelProgress.Extracting ->
-                LinearProgressIndicator(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .semantics { contentDescription = resources.getString(R.string.transcription_extracting_cd, model.name) },
-                )
-            else -> Unit
-        }
-    }
-}
-
-/** The catalog's description of [model] in the UI language. */
-@Composable
-private fun modelQuality(model: Model): String =
-    when (model.archive) {
-        "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8" -> stringResource(R.string.model_quality_parakeet_small)
-        "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" -> stringResource(R.string.model_quality_parakeet_v3)
-        "sherpa-onnx-whisper-base" -> stringResource(R.string.model_quality_whisper)
-        "sherpa-onnx-whisper-base.en" -> stringResource(R.string.model_quality_whisper_en)
-        "sherpa-onnx-moonshine-tiny-en-int8" -> stringResource(R.string.model_quality_moonshine)
-        else -> model.quality
     }

@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -59,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -76,6 +80,12 @@ import com.julianrottenberg.verbatide.ui.theme.SectionLabelStyle
 
 /** Reading width cap so rows stay legible on tablets and foldables. */
 val MaxContentWidth = 640.dp
+
+/** Width of a screen that lays its content out in two columns (see [ScreenScaffold]'s `secondary`). */
+val MaxTwoColumnWidth = 1040.dp
+
+/** Space a screen needs before it splits into two columns. */
+private val TwoColumnMinWidth = 720.dp
 
 /**
  * The two-pane Settings layout on wide windows: the list's rows select the
@@ -95,6 +105,10 @@ val LocalInDetailPane = staticCompositionLocalOf { false }
  * Standard screen: collapsing medium title, back arrow when [onBack] is set,
  * and a LazyColumn that receives the scaffold's inner padding exactly once
  * (so the last row always clears the navigation bar).
+ *
+ * [secondary] is the rest of a long screen. In one column it simply follows
+ * [content]; from [TwoColumnMinWidth] of free width it becomes a second
+ * column beside it, so a wide window is filled instead of a lone 640 dp strip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,13 +121,16 @@ fun ScreenScaffold(
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
     header: (@Composable ColumnScope.() -> Unit)? = null,
+    secondary: (LazyListScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     // Measured from the space this screen actually gets (a navigation rail
     // may take part of the window), not from the whole screen width.
     BoxWithConstraints {
-    val sideInset = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
+    val twoColumns = secondary != null && maxWidth >= TwoColumnMinWidth
+    val contentWidth = if (twoColumns) MaxTwoColumnWidth else MaxContentWidth
+    val sideInset = ((maxWidth - contentWidth) / 2).coerceAtLeast(0.dp)
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -151,22 +168,27 @@ fun ScreenScaffold(
         floatingActionButton = floatingActionButton,
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
+        val listPadding =
+            PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = inner.calculateBottomPadding() + 24.dp)
         Box(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
+            Column(Modifier.widthIn(max = contentWidth).fillMaxSize()) {
                 header?.invoke(this)
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding =
-                        PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 8.dp,
-                            bottom = inner.calculateBottomPadding() + 24.dp,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                    content = content,
-                )
+                if (twoColumns) {
+                    Row(Modifier.fillMaxSize()) {
+                        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxHeight(), contentPadding = listPadding, content = content)
+                        LazyColumn(modifier = Modifier.weight(1f).fillMaxHeight(), contentPadding = listPadding, content = secondary!!)
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
+                        content()
+                        secondary?.invoke(this)
+                    }
+                }
             }
         }
     }
@@ -237,12 +259,20 @@ fun SettingsPanel(
     }
 }
 
+/**
+ * Height of one title line at the current font scale. Icons and switches sit
+ * in a box this tall at the top of the row, so on a row whose text wraps they
+ * stay beside the title instead of drifting to the middle of the whole row.
+ */
+@Composable
+fun rowLineHeight(): Dp = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+
 @Composable
 private fun RowIcon(
     icon: ImageVector?,
     enabled: Boolean = true,
 ) {
-    Box(Modifier.width(40.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.width(40.dp).height(rowLineHeight()), contentAlignment = Alignment.CenterStart) {
         if (icon != null) {
             val tint = MaterialTheme.colorScheme.onSurfaceVariant
             Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
@@ -302,7 +332,7 @@ fun SettingsRow(
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
                 .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (subtitle.isNullOrBlank()) Alignment.CenterVertically else Alignment.Top,
     ) {
         RowIcon(icon, enabled)
         RowTexts(
@@ -321,7 +351,7 @@ fun SettingsRow(
                 AppIcons.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
+                modifier = Modifier.padding(start = 8.dp).align(Alignment.CenterVertically),
             )
         }
     }
@@ -330,6 +360,10 @@ fun SettingsRow(
 /**
  * Whole row toggles; the Switch is visual only (onCheckedChange = null), so
  * TalkBack announces one "switch, on/off" control instead of two.
+ *
+ * [detail] is longer explanatory text. It runs under the title and the switch
+ * at the full row width, so a long sentence does not squeeze into the narrow
+ * column between the icon and the switch.
  */
 @Composable
 fun SwitchRow(
@@ -338,21 +372,35 @@ fun SwitchRow(
     icon: ImageVector? = null,
     checked: Boolean,
     enabled: Boolean = true,
+    detail: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
+    val lineHeight = rowLineHeight()
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowIcon(icon, enabled)
-        RowTexts(title, subtitle, modifier = Modifier.weight(1f), enabled = enabled)
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Row(verticalAlignment = if (subtitle.isNullOrBlank()) Alignment.CenterVertically else Alignment.Top) {
+            RowIcon(icon, enabled)
+            RowTexts(title, subtitle, modifier = Modifier.weight(1f), enabled = enabled)
+            Spacer(Modifier.width(12.dp))
+            // Centred on the first line, whatever the font scale.
+            Box(Modifier.height(lineHeight), contentAlignment = Alignment.Center) {
+                Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            }
+        }
+        if (!detail.isNullOrBlank()) {
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.6f),
+                modifier = Modifier.padding(start = 40.dp, top = 8.dp),
+            )
+        }
     }
 }
 
@@ -376,7 +424,7 @@ fun RadioRow(
         // beside the title it belongs to instead of drifting to the middle.
         verticalAlignment = if (subtitle == null) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Box(Modifier.width(40.dp).heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(40.dp).height(rowLineHeight()), contentAlignment = Alignment.CenterStart) {
             RadioButton(selected = selected, onClick = null, enabled = enabled)
         }
         RowTexts(title, subtitle, modifier = Modifier.weight(1f), enabled = enabled)

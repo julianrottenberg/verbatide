@@ -60,7 +60,7 @@ class ScreenshotTest {
         }
         compose.waitForIdle()
         // Screens load on Dispatchers.IO; give them a moment, then settle.
-        Thread.sleep(600)
+        Thread.sleep(1000)
         compose.waitForIdle()
         val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
         File(outDir, "$name-${if (dark) "dark" else "light"}.png").outputStream().use {
@@ -320,5 +320,45 @@ class ScreenshotTest {
     fun appTablet() {
         readyState()
         shoot("13-home-tablet", false) { VerbatideApp() }
+    }
+
+    /** A model installed and in use beside ones still to download: the chips and the leading icons. */
+    @Test fun transcriptionInstalledLight() {
+        readyState()
+        shoot("03-transcription-installed", false) { TranscriptionScreen(it) }
+    }
+
+    @Test fun transcriptionInstalledDark() {
+        readyState()
+        shoot("03-transcription-installed", true) { TranscriptionScreen(it) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun transcriptionInstalledLargeFont() {
+        readyState()
+        shoot("12-transcription-font200", false) { TranscriptionScreen(it) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun transcriptionGerman() {
+        readyState()
+        shoot("03-transcription-de", false) { TranscriptionScreen(it) }
+    }
+
+    /** A large tablet: Settings list plus a two-column detail pane. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-240dpi")
+    fun settingsTabletWide() {
+        readyState()
+        shoot("13-settings-tablet-wide", false) { VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-240dpi")
+    fun settingsTabletWideDark() {
+        readyState()
+        shoot("13-settings-tablet-wide", true) { VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
     }
 }

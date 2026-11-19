@@ -60,11 +60,6 @@
     <string name="home_history_locked_dismiss">Ausblenden</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
     <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
-    <string name="model_quality_parakeet_small">Englisch · schnell und genau</string>
-    <string name="model_quality_parakeet_v3">25 europäische Sprachen, darunter Deutsch und Französisch · am genauesten, braucht ein aktuelles Telefon</string>
-    <string name="model_quality_whisper">99 Sprachen, automatisch erkannt · langsamer</string>
-    <string name="model_quality_whisper_en">Englisch · langsamer</string>
-    <string name="model_quality_moonshine">Englisch · am schnellsten, weniger genau</string>
     <string name="home_restricted_title">Nicht aus einem Store installiert?</string>
     <string name="home_restricted_body">Android blockiert Bedienungshilfen für Apps, die aus einem Browser oder Dateimanager installiert wurden, bis du es erlaubst:\n1. Versuche einmal, Verbatide einzuschalten (du siehst „Eingeschränkte Einstellung“).\n2. Öffne die App-Infos, tippe oben auf ⋮, wähle „Eingeschränkte Einstellungen zulassen“ und bestätige.\n3. Komm zurück und schalte Verbatide ein.</string>
     <string name="home_try_title">Probiere es hier</string>
@@ -91,6 +86,27 @@
     <string name="engine_cloud_no_key">Cloud · noch kein API-Schlüssel</string>
 
     <!-- Settings -->
+    <string name="model_size_chip">%1$d MB</string>
+    <string name="model_lang_en">Englisch</string>
+    <string name="model_lang_eu">25 europäische Sprachen</string>
+    <string name="model_lang_multi">99 Sprachen</string>
+    <string name="model_trait_fast">Schnell und genau</string>
+    <string name="model_trait_accurate">Am genauesten</string>
+    <string name="model_trait_recent_phone">Braucht ein aktuelles Telefon</string>
+    <string name="model_trait_slow">Langsamer</string>
+    <string name="model_trait_fastest">Am schnellsten, weniger genau</string>
+    <string name="summary_active_now">Gerade aktiv</string>
+    <string name="summary_language">Sprache: %1$s</string>
+    <string name="summary_guard_on">Formulierung geschützt</string>
+    <string name="summary_via">über %1$s</string>
+    <string name="summary_history_forever">Verlauf bleibt bis zum Löschen</string>
+    <plurals name="summary_history_days">
+        <item quantity="one">Verlauf %1$d Tag gespeichert</item>
+        <item quantity="other">Verlauf %1$d Tage gespeichert</item>
+    </plurals>
+    <string name="summary_recordings_kept">Aufnahmen werden behalten</string>
+    <string name="summary_recordings_not_kept">Aufnahmen werden nicht behalten</string>
+    <string name="summary_clipboard_kept">Diktat bleibt in der Zwischenablage</string>
     <string name="settings_summary_title">Deine Einrichtung</string>
     <string name="settings_summary_history_on">Verlauf auf diesem Telefon</string>
     <string name="settings_summary_history_off">Verlauf aus</string>
@@ -354,9 +370,6 @@
     <string name="transcription_status_error">Fehler: %1$s</string>
     <string name="transcription_status_in_use">Installiert, in Verwendung</string>
     <string name="transcription_status_installed">Installiert</string>
-    <string name="transcription_status_not_downloaded">Nicht heruntergeladen</string>
-    <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
-    <string name="transcription_model_subtitle_download">%1$s · %2$d MB herunterladen</string>
     <string name="transcription_retry">Erneut versuchen</string>
     <string name="download_channel_name">Modell-Downloads</string>
     <string name="download_notification_title">%1$s wird heruntergeladen</string>

@@ -60,11 +60,6 @@
     <string name="home_history_locked_dismiss">Dismiss</string>
     <string name="home_setup_engine_other">Other options</string>
     <string name="home_setup_engine_large">It\'s a large download, so Wi-Fi is best. Other options has smaller models.</string>
-    <string name="model_quality_parakeet_small">English · fast and accurate</string>
-    <string name="model_quality_parakeet_v3">25 European languages, incl. German and French · most accurate, needs a recent phone</string>
-    <string name="model_quality_whisper">99 languages, detected automatically · slower</string>
-    <string name="model_quality_whisper_en">English · slower</string>
-    <string name="model_quality_moonshine">English · fastest, less accurate</string>
     <string name="home_restricted_title">Installed from outside a store?</string>
     <string name="home_restricted_body">Android blocks accessibility for apps installed from a browser or file manager until you allow it:\n1. Try to switch Verbatide on once (you\'ll see \"Restricted setting\").\n2. Open app info, tap ⋮ in the top corner, choose \"Allow restricted settings\" and confirm.\n3. Come back and switch Verbatide on.</string>
     <string name="home_try_title">Try it here</string>
@@ -91,6 +86,27 @@
     <string name="engine_cloud_no_key">Cloud · no API key yet</string>
 
     <!-- Settings -->
+    <string name="model_size_chip">%1$d MB</string>
+    <string name="model_lang_en">English</string>
+    <string name="model_lang_eu">25 European languages</string>
+    <string name="model_lang_multi">99 languages</string>
+    <string name="model_trait_fast">Fast and accurate</string>
+    <string name="model_trait_accurate">Most accurate</string>
+    <string name="model_trait_recent_phone">Needs a recent phone</string>
+    <string name="model_trait_slow">Slower</string>
+    <string name="model_trait_fastest">Fastest, less accurate</string>
+    <string name="summary_active_now">Active now</string>
+    <string name="summary_language">Language: %1$s</string>
+    <string name="summary_guard_on">Wording protected</string>
+    <string name="summary_via">via %1$s</string>
+    <string name="summary_history_forever">History kept until deleted</string>
+    <plurals name="summary_history_days">
+        <item quantity="one">History kept %1$d day</item>
+        <item quantity="other">History kept %1$d days</item>
+    </plurals>
+    <string name="summary_recordings_kept">Recordings kept</string>
+    <string name="summary_recordings_not_kept">Recordings not kept</string>
+    <string name="summary_clipboard_kept">Dictation stays on clipboard</string>
     <string name="settings_summary_title">Your setup</string>
     <string name="settings_summary_history_on">History kept on this phone</string>
     <string name="settings_summary_history_off">History off</string>
@@ -354,9 +370,6 @@
     <string name="transcription_status_error">Error: %1$s</string>
     <string name="transcription_status_in_use">Installed, in use</string>
     <string name="transcription_status_installed">Installed</string>
-    <string name="transcription_status_not_downloaded">Not downloaded</string>
-    <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
-    <string name="transcription_model_subtitle_download">%1$s · %2$d MB download</string>
     <string name="transcription_retry">Retry</string>
     <string name="download_channel_name">Model downloads</string>
     <string name="download_notification_title">Downloading %1$s</string>

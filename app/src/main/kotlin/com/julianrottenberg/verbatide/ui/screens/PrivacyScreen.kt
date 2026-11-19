@@ -26,7 +26,9 @@ import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
+import com.julianrottenberg.verbatide.ui.components.SummaryChip
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
+import com.julianrottenberg.verbatide.ui.components.activeNow
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberIntPref
@@ -151,7 +153,100 @@ fun PrivacyScreen(nav: AppNav) {
             }
         }
 
-    ScreenScaffold(title = stringResource(R.string.settings_privacy), onBack = nav::back, snackbarHostState = snackbar) {
+    val summary =
+        buildList {
+            add(
+                SummaryChip(
+                    when {
+                        !historyOn -> stringResource(R.string.settings_summary_history_off)
+                        maxDays == 0 -> stringResource(R.string.summary_history_forever)
+                        else -> pluralStringResource(R.plurals.summary_history_days, maxDays, maxDays)
+                    },
+                    AppIcons.History,
+                ),
+            )
+            add(
+                SummaryChip(
+                    stringResource(if (keepAudio) R.string.summary_recordings_kept else R.string.summary_recordings_not_kept),
+                    AppIcons.Mic,
+                ),
+            )
+            if (keepClip) add(SummaryChip(stringResource(R.string.summary_clipboard_kept), AppIcons.ContentPaste, warning = true))
+        }
+    ScreenScaffold(
+        title = stringResource(R.string.settings_privacy),
+        onBack = nav::back,
+        snackbarHostState = snackbar,
+        // Wide windows: what is kept on the left, keys and backups on the right.
+        secondary = {
+            val s = storage
+        settingsGroup(
+            title = resources.getString(R.string.privacy_keys_title),
+            key = "keys",
+            rows =
+                listOf<@Composable () -> Unit>(
+                    {
+                        SettingsRow(
+                            if (s?.keysEncrypted == false) {
+                                stringResource(R.string.privacy_keys_not_encrypted)
+                            } else {
+                                stringResource(R.string.privacy_keys_encrypted)
+                            },
+                            if (s?.keysEncrypted == false) {
+                                stringResource(R.string.privacy_keys_not_encrypted_body)
+                            } else {
+                                stringResource(R.string.privacy_keys_encrypted_body)
+                            },
+                            if (s?.keysEncrypted == false) AppIcons.Warning else AppIcons.Lock,
+                            onClick = null,
+                        )
+                    },
+                ),
+        )
+        settingsGroup(
+            title = resources.getString(R.string.privacy_backup_title),
+            key = "backup",
+            footer = resources.getString(R.string.privacy_backup_footer),
+            rows =
+                listOf<@Composable () -> Unit>(
+                    {
+                        SettingsRow(
+                            stringResource(R.string.privacy_export),
+                            stringResource(R.string.privacy_export_sub),
+                            AppIcons.FileUpload,
+                        ) {
+                            dialog = PrivacyDialog.ExportChoice
+                        }
+                    },
+                    {
+                        SettingsRow(
+                            stringResource(R.string.privacy_import),
+                            stringResource(R.string.privacy_import_sub),
+                            AppIcons.FileDownload,
+                        ) {
+                            importer.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+                        }
+                    },
+                ),
+        )
+        cloudBackupGroup(
+            state = cloud,
+            title = resources.getString(R.string.backup_title),
+            footer = resources.getString(R.string.backup_footer),
+            serverSummary = cloudSetup.server,
+            passwordSet = cloudSetup.passwordSet,
+            configured = cloudSetup.configured,
+            lastStatus = cloudSetup.last,
+            includeKeys = backupKeys,
+            onIncludeKeys = { backupKeys = it },
+            includeHistory = backupHistory,
+            onIncludeHistory = { backupHistory = it },
+            autoOn = backupAuto,
+            onAuto = { backupAuto = it },
+        )
+        },
+    ) {
+        activeNow(summary)
         val s = storage
         settingsGroup(
             title = resources.getString(R.string.privacy_history_title),
@@ -270,70 +365,6 @@ fun PrivacyScreen(nav: AppNav) {
                         ) { keepClip = it }
                     },
                 ),
-        )
-        settingsGroup(
-            title = resources.getString(R.string.privacy_keys_title),
-            key = "keys",
-            rows =
-                listOf<@Composable () -> Unit>(
-                    {
-                        SettingsRow(
-                            if (s?.keysEncrypted == false) {
-                                stringResource(R.string.privacy_keys_not_encrypted)
-                            } else {
-                                stringResource(R.string.privacy_keys_encrypted)
-                            },
-                            if (s?.keysEncrypted == false) {
-                                stringResource(R.string.privacy_keys_not_encrypted_body)
-                            } else {
-                                stringResource(R.string.privacy_keys_encrypted_body)
-                            },
-                            if (s?.keysEncrypted == false) AppIcons.Warning else AppIcons.Lock,
-                            onClick = null,
-                        )
-                    },
-                ),
-        )
-        settingsGroup(
-            title = resources.getString(R.string.privacy_backup_title),
-            key = "backup",
-            footer = resources.getString(R.string.privacy_backup_footer),
-            rows =
-                listOf<@Composable () -> Unit>(
-                    {
-                        SettingsRow(
-                            stringResource(R.string.privacy_export),
-                            stringResource(R.string.privacy_export_sub),
-                            AppIcons.FileUpload,
-                        ) {
-                            dialog = PrivacyDialog.ExportChoice
-                        }
-                    },
-                    {
-                        SettingsRow(
-                            stringResource(R.string.privacy_import),
-                            stringResource(R.string.privacy_import_sub),
-                            AppIcons.FileDownload,
-                        ) {
-                            importer.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
-                        }
-                    },
-                ),
-        )
-        cloudBackupGroup(
-            state = cloud,
-            title = resources.getString(R.string.backup_title),
-            footer = resources.getString(R.string.backup_footer),
-            serverSummary = cloudSetup.server,
-            passwordSet = cloudSetup.passwordSet,
-            configured = cloudSetup.configured,
-            lastStatus = cloudSetup.last,
-            includeKeys = backupKeys,
-            onIncludeKeys = { backupKeys = it },
-            includeHistory = backupHistory,
-            onIncludeHistory = { backupHistory = it },
-            autoOn = backupAuto,
-            onAuto = { backupAuto = it },
         )
     }
 
