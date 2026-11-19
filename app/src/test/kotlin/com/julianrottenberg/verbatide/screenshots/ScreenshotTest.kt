@@ -250,4 +250,21 @@ class ScreenshotTest {
         shoot("09-privacy-de", false) { PrivacyScreen(it) }
         compose.onNodeWithText("Diktate speichern").assertExists()
     }
+
+    /** 200% font scale: text must wrap, not clip, and rows must grow. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun homeLargeFont() = shoot("12-home-font200", false) { VerbatideApp() }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun cleanupLargeFont() {
+        cleanupOn()
+        shoot("12-cleanup-font200", false) { CleanupScreen(it) }
+    }
+
+    /** Tablet width: content keeps a readable width instead of stretching. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w840dp-h1200dp-320dpi")
+    fun settingsTablet() = shoot("13-settings-tablet", false) { SettingsScreen(it) }
 }
