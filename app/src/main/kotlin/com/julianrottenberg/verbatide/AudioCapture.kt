@@ -192,9 +192,15 @@ class AudioCapture(
         }
     }
 
-    /** Discards the recording without returning it. */
+    /**
+     * Discards the recording without returning it. Callers are on the main
+     * thread (a hold on the bubble, a shutdown), and stop() waits up to a
+     * second for the capture thread, so the stop runs on a worker; the
+     * microphone is released within milliseconds either way.
+     */
     fun discard() {
-        stop()
+        running = false
+        Workers.run("verbatide-capture") { stop() }
     }
 
     companion object {
@@ -203,10 +209,11 @@ class AudioCapture(
 
         /**
          * Below this, in the loudest 100 ms of a recording, nothing was said:
-         * a quiet room on a phone mic sits around -50 dBFS and speech, even
-         * quiet speech near the phone, well above -40.
+         * a muted or covered mic reads around -70 to -90 dBFS and a quiet room
+         * around -60 to -50. The bar sits low on purpose: refusing a quiet
+         * speaker's dictation is worse than sending one recording of silence.
          */
-        const val SILENCE_DBFS = -48.0
+        const val SILENCE_DBFS = -55.0
 
         /** Level of the loudest 100 ms window of 16-bit little-endian PCM, in dBFS (-120 for digital silence). */
         fun loudestWindowDb(pcm: ByteArray): Double {

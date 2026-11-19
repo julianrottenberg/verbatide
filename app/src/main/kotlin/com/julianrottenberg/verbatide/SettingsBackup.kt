@@ -436,7 +436,7 @@ object SettingsBackup {
         tones: SharedPreferences? = null,
         putKey: ((String, String) -> Unit)? = null,
         clearKey: ((String) -> Unit)? = null,
-        onDictionary: ((String) -> Unit)? = null,
+        onDictionary: ((String) -> Boolean)? = null,
     ): Result<Int> {
         if (plan.error != null) return Result.failure(IllegalArgumentException(plan.error))
         var count = 0
@@ -466,7 +466,9 @@ object SettingsBackup {
 
         plan.rawDictionary?.let { json ->
             if (onDictionary != null) {
-                onDictionary(json)
+                // A dictionary that could not be written is not "imported":
+                // stop and say so instead of reporting a complete restore.
+                if (!onDictionary(json)) return Result.failure(DictionaryNotSaved())
                 count++
             }
         }
@@ -501,7 +503,7 @@ object SettingsBackup {
         json: String,
         putKey: ((String, String) -> Unit)? = null,
         clearKey: ((String) -> Unit)? = null,
-        onDictionary: ((String) -> Unit)? = null,
+        onDictionary: ((String) -> Boolean)? = null,
     ): Result<Int> = apply(plan(prefs, tones, json), prefs, tones, putKey, clearKey, onDictionary)
 
     // ---------- helpers ----------
@@ -532,6 +534,20 @@ object SettingsBackup {
      * host can be a different server (localhost:8080 vs localhost:9000), and
      * http vs https changes who can read the traffic.
      */
+    /**
+     * True when [newUrl] points at a different server than [oldUrl]: scheme,
+     * host or effective port. A Custom key must not follow such a move, from
+     * an import or from the settings screen. No old address is no move.
+     */
+    fun originChanged(
+        oldUrl: String?,
+        newUrl: String,
+    ): Boolean {
+        val old = hostOf(oldUrl) ?: return false
+        val new = hostOf(newUrl) ?: return false
+        return old != new
+    }
+
     private fun hostOf(url: String?): String? {
         val raw = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
         return try {
@@ -563,3 +579,6 @@ object SettingsBackup {
             )
         }
 }
+
+/** The import's dictionary could not be written (storage full, I/O error). */
+class DictionaryNotSaved : java.io.IOException("the dictionary could not be saved")

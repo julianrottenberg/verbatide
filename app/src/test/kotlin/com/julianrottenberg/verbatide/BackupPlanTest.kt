@@ -59,7 +59,10 @@ class BackupPlanTest {
                 SettingsBackup.plan(targetMain, targetTones, json),
                 targetMain,
                 targetTones,
-                onDictionary = { importedDictionary = it },
+                onDictionary = {
+                    importedDictionary = it
+                    true
+                },
             )
 
         assertTrue(result.exceptionOrNull()?.message ?: "", result.isSuccess)
@@ -251,5 +254,25 @@ class BackupPlanTest {
         }
         val local = SettingsBackup.plan(FakePrefs(mainInitial), null, """{"backup_version":4,"values":{"custom_stt_base_url":"HTTP://localhost:8080/v1"}}""")
         assertTrue(local.rejected.none { it.key == "custom_stt_base_url" })
+    }
+
+    @Test
+    fun `an endpoint moves when its scheme, host or port changes, not its path`() {
+        val old = "https://api.example.com/v1/audio/transcriptions"
+        assertTrue(SettingsBackup.originChanged(old, "https://evil.example.net/v1/audio/transcriptions"))
+        assertTrue(SettingsBackup.originChanged(old, "https://api.example.com:8443/v1/audio/transcriptions"))
+        assertTrue(SettingsBackup.originChanged("http://localhost:8080/v1", "http://localhost:9000/v1"))
+        assertFalse(SettingsBackup.originChanged(old, "https://api.example.com/v2/transcribe"))
+        assertFalse(SettingsBackup.originChanged(old, "https://API.example.com:443/v1/audio/transcriptions"))
+        assertFalse("setting a first address is no move", SettingsBackup.originChanged("", old))
+    }
+
+    @Test
+    fun `an import whose dictionary cannot be saved is reported as failed`() {
+        val json = """{"backup_version":4,"values":{"stt_language":"de"},"dictionary":[{"id":1,"pattern":"kubernetes","replacement":"Kubernetes","enabled":true}]}"""
+        val main = FakePrefs(mainInitial)
+        val plan = SettingsBackup.plan(main, null, json)
+        val result = SettingsBackup.apply(plan, main, onDictionary = { false })
+        assertTrue(result.exceptionOrNull() is DictionaryNotSaved)
     }
 }

@@ -367,6 +367,7 @@
     <string name="providers_add_dialog_title">Add a %1$s provider</string>
     <string name="providers_key_set_desc">Key set</string>
     <string name="providers_no_key_yet">No key yet. You will be asked for one.</string>
+    <string name="providers_custom_key_removed">The Custom key was removed: the address now points to another server. Add the key for that server.</string>
     <string name="providers_msg_saved">Saved the %1$s key</string>
     <string name="providers_msg_checking">Saved the %1$s key. Checking it…</string>
     <string name="providers_msg_key_works">The %1$s key works.</string>
@@ -385,6 +386,12 @@
     <string name="history_empty_body">Your dictated text will appear here, newest first. Open an entry to copy, share, listen or run it again.</string>
     <string name="history_empty_body_off">History saving is turned off, so new dictations are not being kept.</string>
     <string name="history_open_privacy">Open privacy settings</string>
+    <string name="history_loading_more">Loading older dictations…</string>
+    <string name="history_searching">Searching…</string>
+    <plurals name="history_search_capped">
+        <item quantity="one">Showing the newest match. Add another word to narrow the search.</item>
+        <item quantity="other">Showing the newest %1$d matches. Add another word to narrow the search.</item>
+    </plurals>
     <string name="history_no_matches">No matches</string>
     <string name="history_no_matches_body">Try another word, provider or model name.</string>
     <string name="history_confirm_clear_title">Clear all history?</string>
@@ -716,6 +723,7 @@
     <string name="import_title">Review import</string>
     <string name="import_invalid">This isn\'t a Verbatide settings file (%1$s). Nothing was changed.</string>
     <string name="import_no_changes">Your settings already match this file. Nothing to change.</string>
+    <string name="import_dictionary_not_saved">The settings were imported, but the dictionary could not be saved (storage full?). Import again to retry it.</string>
     <string name="import_failed">Import failed: %1$s</string>
     <string name="import_different_server">Different server</string>
     <string name="import_endpoint_row">%1$s (Custom) would send your %2$s to %3$s.</string>

@@ -185,6 +185,10 @@ object BenchmarkRunner {
         val samples = pcm16ToFloat(wav)
         if (samples.isEmpty()) return emptyList()
         val out = ArrayList<Sample>()
+        // Each model is loaded on its own below; the dictation engine's model
+        // is released first so two large models are never in memory together.
+        // The next dictation loads it again.
+        LocalEngine.release()
         for (name in LocalTranscriber.availableModels(ctx).sorted()) {
             if (isCancelled()) break
             onProgress(ctx.getString(R.string.benchmark_progress_transcribing_local, name))

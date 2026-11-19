@@ -127,11 +127,12 @@ jobs:
         # the JVM tests under JaCoCo. A 768 MB test heap fits the 2 GiB
         # container. Robolectric runs offline against an Android runtime jar
         # that Gradle resolved and checked against verification-metadata.xml.
-        # Line coverage below COVERAGE_FLOOR fails the build, so tests cannot
-        # quietly erode; raise the floor as coverage grows.
+        # Line or branch coverage below its floor fails the build, so tests
+        # cannot quietly erode; raise the floors as coverage grows.
         shell: bash
         env:
-          COVERAGE_FLOOR: "50"
+          COVERAGE_FLOOR: "52"
+          BRANCH_FLOOR: "40"
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
@@ -149,6 +150,8 @@ jobs:
           echo "Coverage: lines $LINE %, branches $BRANCH %"
           awk -v l="$LINE" -v f="$COVERAGE_FLOOR" 'BEGIN { exit (l + 0 < f + 0) }' \
             || { echo "::error::line coverage $LINE % is below the floor of $COVERAGE_FLOOR %"; exit 1; }
+          awk -v b="$BRANCH" -v f="$BRANCH_FLOOR" 'BEGIN { exit (b + 0 < f + 0) }' \
+            || { echo "::error::branch coverage $BRANCH % is below the floor of $BRANCH_FLOOR %"; exit 1; }
 
       - name: Lint
         shell: bash

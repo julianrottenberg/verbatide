@@ -290,7 +290,14 @@ class ScreenshotTest {
         val me = android.content.ComponentName(ctx, com.julianrottenberg.verbatide.WhisperAccessibilityService::class.java).flattenToString()
         android.provider.Settings.Secure.putString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, me)
         val archive = com.julianrottenberg.verbatide.MODEL_CATALOG.first().archive
-        File(ctx.filesDir, "models/$archive").apply { mkdirs() }.resolve(".complete").writeText("ok")
+        // An installed model is its files, not just the marker (see
+        // ModelDownloader.isInstalled): a token table and a CTC graph.
+        File(ctx.filesDir, "models/$archive").apply {
+            mkdirs()
+            resolve("tokens.txt").writeText("a 0")
+            resolve("model.int8.onnx").writeText("x")
+            resolve(".complete").writeText(archive)
+        }
         com.julianrottenberg.verbatide.AppPrefs.of(ctx).edit().putString("model_name", archive).commit()
         seedHistory()
     }
@@ -298,6 +305,8 @@ class ScreenshotTest {
     @Test fun homeReadyLight() {
         readyState()
         shoot("01-home-ready", false) { VerbatideApp() }
+        // The fixture really is "ready": the setup checklist must be gone.
+        compose.onNodeWithText("Ready to dictate").assertExists()
     }
 
     @Test fun homeReadyDark() {

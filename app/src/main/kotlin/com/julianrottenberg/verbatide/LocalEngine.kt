@@ -127,6 +127,7 @@ object LocalEngine {
         synchronized(decodeLock) {
             transcriber?.release()
             transcriber = null
+            loadedModel = ""
         }
     }
 }

@@ -367,6 +367,7 @@
     <string name="providers_add_dialog_title">Anbieter für %1$s hinzufügen</string>
     <string name="providers_key_set_desc">Schlüssel gesetzt</string>
     <string name="providers_no_key_yet">Noch kein Schlüssel. Du wirst danach gefragt.</string>
+    <string name="providers_custom_key_removed">Der Custom-Schlüssel wurde entfernt: Die Adresse zeigt jetzt auf einen anderen Server. Füge den Schlüssel für diesen Server hinzu.</string>
     <string name="providers_msg_saved">Schlüssel für %1$s gespeichert</string>
     <string name="providers_msg_checking">%1$s-Schlüssel gespeichert. Wird geprüft…</string>
     <string name="providers_msg_key_works">Der %1$s-Schlüssel funktioniert.</string>
@@ -385,6 +386,12 @@
     <string name="history_empty_body">Dein diktierter Text erscheint hier, das Neueste zuerst. Öffne einen Eintrag, um ihn zu kopieren, zu teilen, anzuhören oder erneut laufen zu lassen.</string>
     <string name="history_empty_body_off">Das Speichern des Verlaufs ist aus, neue Diktate werden also nicht aufbewahrt.</string>
     <string name="history_open_privacy">Datenschutzeinstellungen öffnen</string>
+    <string name="history_loading_more">Ältere Diktate werden geladen…</string>
+    <string name="history_searching">Suche läuft…</string>
+    <plurals name="history_search_capped">
+        <item quantity="one">Der neueste Treffer wird angezeigt. Ein weiteres Wort grenzt die Suche ein.</item>
+        <item quantity="other">Die neuesten %1$d Treffer werden angezeigt. Ein weiteres Wort grenzt die Suche ein.</item>
+    </plurals>
     <string name="history_no_matches">Keine Treffer</string>
     <string name="history_no_matches_body">Probiere ein anderes Wort, einen Anbieter- oder Modellnamen.</string>
     <string name="history_confirm_clear_title">Gesamten Verlauf löschen?</string>
@@ -716,6 +723,7 @@
     <string name="import_title">Import prüfen</string>
     <string name="import_invalid">Das ist keine Verbatide-Einstellungsdatei (%1$s). Es wurde nichts geändert.</string>
     <string name="import_no_changes">Deine Einstellungen entsprechen bereits dieser Datei. Nichts zu ändern.</string>
+    <string name="import_dictionary_not_saved">Die Einstellungen wurden importiert, aber das Wörterbuch konnte nicht gespeichert werden (Speicher voll?). Importiere erneut, um es noch einmal zu versuchen.</string>
     <string name="import_failed">Import fehlgeschlagen: %1$s</string>
     <string name="import_different_server">Anderer Server</string>
     <string name="import_endpoint_row">%1$s (Custom) würde deine %2$s an %3$s senden.</string>

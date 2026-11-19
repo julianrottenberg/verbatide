@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.HistoryEntry
+import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.TextDiff
 import com.julianrottenberg.verbatide.TextDiffKind
@@ -101,7 +102,7 @@ fun HistoryScreen(nav: AppNav) {
     var showOverflow by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
-    val selectedEntry = state.entries.firstOrNull { it.ts == selectedTs }
+    val selectedEntry = (state.visible.firstOrNull { it.ts == selectedTs } ?: state.entries.firstOrNull { it.ts == selectedTs })
     val closeDetails = {
         viewModel.stopPlayback()
         selectedTs = NO_ENTRY
@@ -196,6 +197,12 @@ fun HistoryScreen(nav: AppNav) {
                 }
             }
 
+            state.searching && state.days.isEmpty() -> {
+                item(key = "searching") {
+                    ListFooterProgress(stringResource(R.string.history_searching))
+                }
+            }
+
             state.days.isEmpty() -> {
                 item(key = "no-matches") {
                     EmptyState(
@@ -223,6 +230,25 @@ fun HistoryScreen(nav: AppNav) {
                     }
                     items(day.entries, key = { entry -> entry.ts }) { entry ->
                         HistoryRow(entry = entry, onClick = { selectedTs = entry.ts })
+                    }
+                }
+                if (state.hasMore) {
+                    // Composed only when the end of the list scrolls into view;
+                    // keyed on the lines read so a page that added nothing new
+                    // still moves on to the next.
+                    item(key = "more") {
+                        LaunchedEffect(state.loadedLines) { viewModel.loadMore() }
+                        ListFooterProgress(stringResource(R.string.history_loading_more))
+                    }
+                }
+                if (state.searchCapped) {
+                    item(key = "capped") {
+                        Text(
+                            text = pluralStringResource(R.plurals.history_search_capped, HistoryManager.SEARCH_LIMIT, HistoryManager.SEARCH_LIMIT),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
+                        )
                     }
                 }
             }
@@ -616,5 +642,18 @@ private fun failureText(note: String): String {
         com.julianrottenberg.verbatide.FailureText.describe(note) { id, args ->
             if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
         }
+    }
+}
+
+/** A small spinner with a line of text, for "loading more" and "searching" rows. */
+@Composable
+private fun ListFooterProgress(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterHorizontally),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

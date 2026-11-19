@@ -131,7 +131,7 @@
           </li>
           <li class="step">
             <span class="step-num">6</span>
-            <div><strong>Insert</strong><p>An empty field is filled directly when it supports set-text. A non-empty field gets a sensitive-flagged paste when the editor supports one, cleared about 0.6 s later.</p></div>
+            <div><strong>Insert</strong><p>A plain field, empty or not, gets the text at the caret directly, without touching the clipboard. Formatted and web editors get a sensitive-flagged paste, cleared about 0.6 s later.</p></div>
           </li>
         </ol>
       </div>
@@ -242,7 +242,7 @@
           <li><strong>On-device means on-device.</strong> Nothing is uploaded to transcribe. A missing model is an error, not a silent cloud request.</li>
           <li><strong>Cloud requests go direct.</strong> From your phone to the provider, authenticated with your key. There is no relay in between.</li>
           <li><strong>Password fields are never targeted.</strong> The bubble does not appear, and nothing is pasted into the field. If you start from the tile with a password field focused, the text goes to the clipboard, not the field.</li>
-          <li><strong>The clipboard is cleaned up.</strong> A pasted transcript is flagged sensitive and cleared after about 0.6 seconds, unless you ask to keep it.</li>
+          <li><strong>The clipboard is used only when it has to be.</strong> Plain fields are filled without it. In formatted and web editors the transcript is pasted, flagged sensitive and cleared after about 0.6 seconds, unless you ask to keep it; the paste replaces what you had copied before.</li>
           <li><strong>Records stay in app storage.</strong> Android backup is off app-wide, and the rules also exclude keys, history, recordings and the diagnostic log.</li>
         </ul>
         <p class="note">Read the full detail in the <a href="privacy.html">privacy policy</a>, including every provider host and every scheduled request.</p>

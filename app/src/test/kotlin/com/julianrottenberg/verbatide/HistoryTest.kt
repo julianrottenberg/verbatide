@@ -203,4 +203,115 @@ class HistoryTest {
         assertEquals("a plain append, no rewrite", null, next?.kept)
         file.parentFile.deleteRecursively()
     }
+
+    @Test
+    fun `recovery data older than the retention period is deleted at the next compaction`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        val sidecar = File(file.parentFile, file.name + ".corrupt")
+        sidecar.writeText("{\"ts\":1,\"text\":\"an old damaged transcript\"\n")
+        val now = ts(0) + 100L * 24 * 3600_000L
+        sidecar.setLastModified(now - 91L * 24 * 3600_000L)
+        store.append(entry(now, "fresh"), now = now, maxBytes = 0, maxDays = 90)
+        assertFalse("damaged lines with transcript text follow the retention period", sidecar.exists())
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `pages run newest first from the end and do not overlap`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        for (i in 1..7) store.append(entry(ts(i), "e$i"), now = ts(10), maxBytes = 0, maxDays = 0)
+
+        val first = store.page(skip = 0, limit = 3)
+        assertEquals(listOf("e7", "e6", "e5"), first.entries.map { it.text })
+        assertEquals(3, first.lines)
+        assertTrue(first.hasMore)
+
+        val second = store.page(skip = first.lines, limit = 3)
+        assertEquals(listOf("e4", "e3", "e2"), second.entries.map { it.text })
+        assertTrue(second.hasMore)
+
+        val last = store.page(skip = first.lines + second.lines, limit = 3)
+        assertEquals(listOf("e1"), last.entries.map { it.text })
+        assertEquals(1, last.lines)
+        assertFalse(last.hasMore)
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `a damaged line uses up its place in the page but is not shown`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        store.append(entry(ts(1), "e1"), now = ts(10), maxBytes = 0, maxDays = 0)
+        file.appendText("{\"ts\": 5, \"text\": \"cut off\n")
+        store.append(entry(ts(3), "e3"), now = ts(10), maxBytes = 0, maxDays = 0)
+
+        val page = store.page(skip = 0, limit = 2)
+        assertEquals(listOf("e3"), page.entries.map { it.text })
+        assertEquals(2, page.lines)
+        assertTrue(page.hasMore)
+        assertEquals(listOf("e1"), store.page(skip = 2, limit = 2).entries.map { it.text })
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `reading from the end survives lines longer than one read block`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        val long = "x".repeat(200 * 1024)
+        store.append(entry(ts(1), "first"), now = ts(10), maxBytes = 0, maxDays = 0)
+        store.append(entry(ts(2), long), now = ts(10), maxBytes = 0, maxDays = 0)
+        store.append(entry(ts(3), ""), now = ts(10), maxBytes = 0, maxDays = 0)
+
+        assertEquals(long, store.latest()?.text)
+        assertEquals(listOf(ts(3), ts(2), ts(1)), store.page(skip = 0, limit = 10).entries.map { it.ts })
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `search keeps the newest matches and says when it stopped early`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        for (i in 1..6) store.append(entry(ts(i), if (i % 2 == 0) "Apple $i" else "pear $i"), now = ts(10), maxBytes = 0, maxDays = 0)
+
+        val all = store.search(limit = 10) { HistoryManager.searchText(it).contains("apple") }
+        assertEquals(listOf("Apple 6", "Apple 4", "Apple 2"), all.entries.map { it.text })
+        assertFalse(all.capped)
+
+        val capped = store.search(limit = 2) { HistoryManager.searchText(it).contains("apple") }
+        assertEquals(listOf("Apple 6", "Apple 4"), capped.entries.map { it.text })
+        assertTrue(capped.capped)
+
+        var checks = 0
+        val stopped = store.search(limit = 10, keepGoing = { ++checks < 2 }) { true }
+        assertEquals("a cancelled search stops reading", 1, stopped.entries.size)
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `search finds provider and model names from the summary line`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        store.append(HistoryEntry(ts = ts(1), text = "hello", provider = "Groq", model = "whisper-large-v3"), now = ts(10), maxBytes = 0, maxDays = 0)
+        store.append(entry(ts(2), "other"), now = ts(10), maxBytes = 0, maxDays = 0)
+
+        val found = store.search(limit = 10) { HistoryManager.searchText(it).contains("whisper-large") }
+        assertEquals(listOf("hello"), found.entries.map { it.text })
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `the old single-array format pages and searches too`() {
+        val file = tempFile()
+        val arr = JSONArray()
+        for (i in 1..3) arr.put(org.json.JSONObject().put("ts", ts(i)).put("text", "e$i").put("provider", "p"))
+        file.writeText(arr.toString())
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+
+        assertEquals(listOf("e3", "e2"), store.page(skip = 0, limit = 2).entries.map { it.text })
+        assertEquals(listOf("e1"), store.page(skip = 2, limit = 2).entries.map { it.text })
+        assertEquals(listOf("e2"), store.search(limit = 5) { it.text == "e2" }.entries.map { it.text })
+        file.parentFile.deleteRecursively()
+    }
 }

@@ -73,11 +73,21 @@ object HistoryManager {
     const val DEF_MAX_MB = 50
     const val DEF_MAX_DAYS = 90
 
+    /** History opens with this many entries; scrolling to the end loads the next page. */
+    const val PAGE_SIZE = 100
+
+    /** A search shows at most this many matches, the newest. */
+    const val SEARCH_LIMIT = 500
+
+    private const val READ_BLOCK = 64 * 1024
+    private const val NEWLINE = '\n'.code.toByte()
+
     // The name predates the JSON Lines format; kept so upgrades find the file.
     private const val FILENAME = "transcription_history.json"
     private const val KEY_COMPACTED_AT = "history_compacted_at"
     private const val COMPACT_INTERVAL_MS = 12 * 3600_000L
     private const val CORRUPT_SUFFIX = ".corrupt"
+    private const val MAX_RECOVERY_BYTES = 1024L * 1024L
     private const val TEMP_SUFFIX = ".tmp"
 
     fun historyFile(ctx: Context): File = File(ctx.filesDir, FILENAME)
@@ -180,6 +190,51 @@ object HistoryManager {
             }
         }
 
+    /** The newest entry with a kept recording. */
+    fun latestWithRecording(ctx: Context): HistoryEntry? =
+        synchronized(this) {
+            try {
+                HistoryStore(historyFile(ctx)).latest { it.recording.isNotBlank() }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    /** One page of entries, newest first; see [HistoryStore.page]. */
+    internal fun page(
+        ctx: Context,
+        skip: Int,
+        limit: Int = PAGE_SIZE,
+    ): HistoryStore.Page =
+        try {
+            HistoryStore(historyFile(ctx)).page(skip, limit)
+        } catch (_: Exception) {
+            HistoryStore.Page(emptyList(), 0, false)
+        }
+
+    /**
+     * Entries whose text, raw text or summary line contains [query], ignoring
+     * case; the newest [limit]. Not under the history lock, so a long search
+     * never delays saving a dictation.
+     */
+    internal fun search(
+        ctx: Context,
+        query: String,
+        limit: Int = SEARCH_LIMIT,
+        keepGoing: () -> Boolean = { true },
+    ): HistoryStore.Found {
+        val q = query.trim().lowercase(java.util.Locale.ROOT)
+        if (q.isEmpty()) return HistoryStore.Found(emptyList(), false)
+        return try {
+            HistoryStore(historyFile(ctx)).search(limit, keepGoing) { searchText(it).contains(q) }
+        } catch (_: Exception) {
+            HistoryStore.Found(emptyList(), false)
+        }
+    }
+
+    /** What History search looks in, lower-cased. */
+    fun searchText(e: HistoryEntry): String = (e.text + "\n" + e.rawText + "\n" + e.summarize()).lowercase(java.util.Locale.ROOT)
+
     fun bytesUsed(ctx: Context): Long =
         try {
             historyFile(ctx).length()
@@ -275,6 +330,7 @@ object HistoryManager {
                 if (!legacy && !ageDue && !sizeDue) return Appended(kept = null)
                 val all = readOldestFirst() + if (legacy) listOf(entry) else emptyList()
                 val kept = retain(all, now, maxBytes, maxDays)
+                pruneRecoveryData(now, maxDays)
                 if (!rewrite(kept)) return null
                 prefs?.edit()?.putLong(KEY_COMPACTED_AT, now)?.apply()
                 return Appended(kept)
@@ -290,37 +346,150 @@ object HistoryManager {
         }
 
         /**
-         * The newest entry with text. Lines are appended in time order, so the
-         * file is scanned backwards in blocks and parsing stops at the first
-         * match: Home shows the last dictation without reading 50 MB.
+         * The newest entry that [accept]s (by default, one with text). Lines are
+         * appended in time order, so the file is read backwards and parsing
+         * stops at the first match: Home shows the last dictation without
+         * reading 50 MB.
          */
-        fun latest(): HistoryEntry? {
+        fun latest(accept: (HistoryEntry) -> Boolean = { it.text.isNotBlank() }): HistoryEntry? {
             if (!file.isFile || file.length() == 0L) return null
-            if (isLegacyArray()) return load().firstOrNull { it.text.isNotBlank() }
+            if (isLegacyArray()) return load().firstOrNull(accept)
+            var found: HistoryEntry? = null
+            forEachLineFromEnd { line ->
+                val e = parse(line)
+                if (e != null && accept(e)) found = e
+                found == null
+            }
+            return found
+        }
+
+        /** One page of entries; [lines] counts every line it consumed, damaged ones too. */
+        data class Page(
+            val entries: List<HistoryEntry>,
+            val lines: Int,
+            val hasMore: Boolean,
+        )
+
+        /**
+         * Up to [limit] entries after the newest [skip] lines, newest first,
+         * read backwards from the end of the file: opening History parses one
+         * page, not the whole file. Counting from the end keeps the position
+         * valid when retention trims the oldest entries; a dictation appended
+         * in between shifts it by one, and the caller drops the repeat by
+         * timestamp. No lock is needed: every rewrite replaces the file by
+         * rename, so an open reader keeps the version it started with.
+         */
+        fun page(
+            skip: Int,
+            limit: Int,
+        ): Page {
+            if (!file.isFile || file.length() == 0L) return Page(emptyList(), 0, false)
+            if (isLegacyArray()) {
+                val all = load()
+                val taken = all.drop(skip).take(limit)
+                return Page(taken, taken.size, all.size > skip + limit)
+            }
+            val out = ArrayList<HistoryEntry>(limit)
+            var seen = 0
+            var more = false
+            forEachLineFromEnd { line ->
+                when {
+                    seen < skip -> {
+                        seen++
+                        true
+                    }
+                    seen < skip + limit -> {
+                        seen++
+                        parse(line)?.let(out::add)
+                        true
+                    }
+                    else -> {
+                        more = true
+                        false
+                    }
+                }
+            }
+            return Page(out, (seen - skip).coerceAtLeast(0), more)
+        }
+
+        /** Matches, newest first; [capped] when more matched than were returned. */
+        data class Found(
+            val entries: List<HistoryEntry>,
+            val capped: Boolean,
+        )
+
+        /**
+         * The newest [limit] entries that [matches], read backwards a line at a
+         * time so only the matches are kept in memory. [keepGoing] lets a search
+         * that a newer keystroke replaced stop early.
+         */
+        fun search(
+            limit: Int,
+            keepGoing: () -> Boolean = { true },
+            matches: (HistoryEntry) -> Boolean,
+        ): Found {
+            if (!file.isFile || file.length() == 0L) return Found(emptyList(), false)
+            if (isLegacyArray()) {
+                val all = load().filter(matches)
+                return Found(all.take(limit), all.size > limit)
+            }
+            val out = ArrayList<HistoryEntry>()
+            var capped = false
+            forEachLineFromEnd { line ->
+                if (!keepGoing()) return@forEachLineFromEnd false
+                val e = parse(line)
+                if (e != null && matches(e)) {
+                    if (out.size == limit) {
+                        capped = true
+                        return@forEachLineFromEnd false
+                    }
+                    out += e
+                }
+                true
+            }
+            out.sortByDescending { it.ts }
+            return Found(out, capped)
+        }
+
+        private fun parse(line: String): HistoryEntry? = runCatching { fromJson(JSONObject(line)) }.getOrNull()
+
+        /**
+         * Calls [visit] with each non-blank line, last line first, until it
+         * returns false. Reads 64 KB blocks from the end; a line longer than a
+         * block is carried over whole rather than split.
+         */
+        private fun forEachLineFromEnd(visit: (String) -> Boolean) {
             java.io.RandomAccessFile(file, "r").use { raf ->
                 var pos = raf.length()
                 var carry = ByteArray(0)
-                val block = 64 * 1024
                 while (pos > 0) {
-                    val start = maxOf(0L, pos - block)
+                    val start = maxOf(0L, pos - READ_BLOCK)
                     val buf = ByteArray((pos - start).toInt())
                     raf.seek(start)
                     raf.readFully(buf)
-                    val chunk = buf + carry
-                    // Everything before the first newline may be a partial line;
-                    // keep it for the next (earlier) block unless at file start.
-                    val firstNl = if (start == 0L) -1 else chunk.indexOf('\n'.code.toByte())
-                    val complete = if (firstNl < 0) chunk else chunk.copyOfRange(firstNl + 1, chunk.size)
-                    carry = if (firstNl < 0) ByteArray(0) else chunk.copyOfRange(0, firstNl)
-                    val lines = String(complete, Charsets.UTF_8).split('\n').filter { it.isNotBlank() }
-                    for (line in lines.asReversed()) {
-                        val e = runCatching { fromJson(JSONObject(line)) }.getOrNull() ?: continue
-                        if (e.text.isNotBlank()) return e
-                    }
                     pos = start
+                    val chunk = buf + carry
+                    // Before the first newline may be the end of an earlier
+                    // line: keep it for the next block, unless at file start.
+                    val complete: ByteArray
+                    if (start > 0) {
+                        val firstNl = chunk.indexOf(NEWLINE)
+                        if (firstNl < 0) {
+                            carry = chunk
+                            continue
+                        }
+                        complete = chunk.copyOfRange(firstNl + 1, chunk.size)
+                        carry = chunk.copyOfRange(0, firstNl)
+                    } else {
+                        complete = chunk
+                        carry = ByteArray(0)
+                    }
+                    val lines = String(complete, Charsets.UTF_8).split('\n')
+                    for (line in lines.asReversed()) {
+                        if (line.isNotBlank() && !visit(line)) return
+                    }
                 }
             }
-            return null
         }
 
         /** The removed entries, or null if the file could not be written. */
@@ -372,6 +541,21 @@ object HistoryManager {
                 kept = kept.drop(drop)
             }
             return kept
+        }
+
+        /**
+         * The `.corrupt` sidecar holds lines that could not be read; they can
+         * contain transcript text, so they follow the same age limit as the
+         * history and may not grow past [MAX_RECOVERY_BYTES].
+         */
+        private fun pruneRecoveryData(
+            now: Long,
+            maxDays: Int,
+        ) {
+            val sidecar = File(file.parentFile, file.name + CORRUPT_SUFFIX)
+            if (!sidecar.isFile) return
+            val tooOld = maxDays > 0 && sidecar.lastModified() < now - maxDays * 24L * 3600_000L
+            if (tooOld || sidecar.length() > MAX_RECOVERY_BYTES) runCatching { sidecar.delete() }
         }
 
         private fun lastCompactedAt(): Long = prefs?.getLong(KEY_COMPACTED_AT, 0L) ?: 0L

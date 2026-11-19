@@ -125,7 +125,7 @@ class DiagnosticsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             try {
-                val source = HistoryManager.load(ctx).firstOrNull { it.recording.isNotBlank() }
+                val source = HistoryManager.latestWithRecording(ctx)
                 val wav = source?.let { RecordingStore.read(ctx, it.recording) }
                 if (source == null || wav == null || wav.isEmpty()) {
                     _bench.value = BenchmarkState.NoAudio

@@ -104,7 +104,13 @@ fun ImportReviewDialog(
                             onMessage(
                                 applied.result.fold(
                                     { resources.getQuantityString(R.plurals.import_applied, n, n) },
-                                    { resources.getString(R.string.import_failed, it.message) },
+                                    {
+                                        if (it is com.julianrottenberg.verbatide.DictionaryNotSaved) {
+                                            resources.getString(R.string.import_dictionary_not_saved)
+                                        } else {
+                                            resources.getString(R.string.import_failed, it.message)
+                                        }
+                                    },
                                 ) + if (skipped > 0) "\n" + resources.getQuantityString(R.plurals.import_keys_skipped, skipped, skipped) else "",
                             )
                             onDismiss()

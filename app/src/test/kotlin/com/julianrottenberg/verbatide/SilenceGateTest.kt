@@ -21,13 +21,14 @@ class SilenceGateTest {
 
     @Test fun `digital silence and a quiet room are silent`() {
         assertFalse(AudioCapture.hasSound(ByteArray(32_000)))
-        // About -58 dBFS: room noise on a phone mic.
-        assertFalse(AudioCapture.hasSound(pcm(2.0, 40)))
+        // About -67 dBFS: a muted or covered mic's noise floor.
+        assertFalse(AudioCapture.hasSound(pcm(2.0, 20)))
     }
 
     @Test fun `quiet speech counts, even one short burst in a long silence`() {
-        // About -38 dBFS: quiet speech.
+        // About -41 dBFS: quiet speech; about -53 dBFS: a whisper away from the phone.
         assertTrue(AudioCapture.hasSound(pcm(1.0, 400)))
+        assertTrue(AudioCapture.hasSound(pcm(1.0, 100)))
         val burst = ByteArray(32_000 * 3) + pcm(0.2, 400) + ByteArray(32_000 * 3)
         assertTrue(AudioCapture.hasSound(burst))
     }

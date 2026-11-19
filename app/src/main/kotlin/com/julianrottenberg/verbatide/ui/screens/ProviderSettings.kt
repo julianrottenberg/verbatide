@@ -38,6 +38,7 @@ import com.julianrottenberg.verbatide.ProviderHealth
 import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
+import com.julianrottenberg.verbatide.SettingsBackup
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.components.ChoiceDialog
 import com.julianrottenberg.verbatide.ui.components.ConfirmDialog
@@ -148,6 +149,33 @@ class ProviderSettingsState internal constructor(
             }
         keys = loaded
         keysLoaded = true
+    }
+
+    /**
+     * Saves the Custom address. When it now points at another server, the
+     * Custom key stays behind: it was given to the old server, and sending it
+     * to the new one is exactly what an import refuses too.
+     */
+    fun saveCustomUrl(url: String) {
+        val stt = purpose == Purpose.STT
+        val old = if (stt) ProviderConfig.customSttUrl(prefs) else ProviderConfig.customChatUrl(prefs)
+        if (stt) ProviderConfig.saveCustom(prefs, sttUrl = url) else ProviderConfig.saveCustom(prefs, chatUrl = url)
+        if (!SettingsBackup.originChanged(old, url)) return
+        scope.launch {
+            val removed =
+                withContext(Dispatchers.IO) {
+                    val had =
+                        if (stt) SecurePrefs.getSttApiKey(appContext, Provider.CUSTOM) else SecurePrefs.getChatApiKey(appContext, Provider.CUSTOM)
+                    if (had.isNotBlank()) {
+                        if (stt) SecurePrefs.putSttApiKey(appContext, "", Provider.CUSTOM) else SecurePrefs.putChatApiKey(appContext, "", Provider.CUSTOM)
+                    }
+                    had.isNotBlank()
+                }
+            if (removed) {
+                keyVersion++
+                onMessage(appContext.getString(R.string.providers_custom_key_removed))
+            }
+        }
     }
 
     fun saveKey(
@@ -598,9 +626,7 @@ fun ProviderSettingsDialogs(state: ProviderSettingsState) {
                 supportingText = stringResource(R.string.providers_custom_url_support),
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
                 validate = { v -> SettingsLogic.validateEndpoint(v)?.let { resources.getString(it.messageRes) } },
-                onSave = {
-                    if (stt) ProviderConfig.saveCustom(state.prefs, sttUrl = it) else ProviderConfig.saveCustom(state.prefs, chatUrl = it)
-                },
+                onSave = { state.saveCustomUrl(it) },
                 onDismiss = { state.closeIf(d) },
             )
         ProviderDialog.CustomModel ->

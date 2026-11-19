@@ -19,6 +19,7 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 |---|---|---|
 | Recording of your voice | Memory during a dictation; a WAV file only if "Keep recordings" is on (`files/recordings/`) | Not kept |
 | Transcripts | `files/transcription_history.json` | Kept, 90 days / 50 MB |
+| Damaged history lines | `files/transcription_history.json.corrupt`, written only when a crash cut a history write short, so the text in that line is not lost | Same period as history, at most 1 MB |
 | Settings | App-private preferences: providers, chains, prompts, language, tones, retention | Kept |
 | API keys | Android Keystore-backed encrypted preferences | Kept until you clear them |
 | Diagnostic log | `files/verbatide.log`, plus a 400-line in-memory buffer | Kept, capped |
@@ -126,6 +127,7 @@ Cleartext HTTP is blocked by the app's network security policy, except for `loca
 | Data | Default retention | How to delete |
 |---|---|---|
 | History | 90 days or 50 MB, oldest first | **Privacy & data › Delete all history**, or per-entry on the history screen |
+| Damaged history lines | Deleted when older than the history period or larger than 1 MB, checked when history is tidied (at most twice a day) | **Privacy & data › Delete all history** |
 | Recordings | Off by default; when on, 50 files by default | **Privacy & data › Delete recordings**, or turn the switch off |
 | Diagnostic log | 400 lines / 256 KB | **Diagnostics › Diagnostic log › Clear** |
 | Dictionary | Until you delete it | Dictionary screen |
@@ -133,7 +135,7 @@ Cleartext HTTP is blocked by the app's network security policy, except for `loca
 | Keys | Until you clear them | Provider settings |
 | Settings | Until you clear app data | Android app info › Storage › Clear data |
 
-Deleting all history deletes the history file and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.
+Deleting all history deletes the history file, the damaged-lines file, any half-written temporary copy, and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.
 
 ## Children
 
