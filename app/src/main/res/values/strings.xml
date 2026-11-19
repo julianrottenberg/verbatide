@@ -337,6 +337,7 @@
     <string name="providers_fallback_footer">If a %1$s request fails, Verbatide tries the next provider down. A provider that has run out of credit or rejected its key is paused for a day and tried only after the others.</string>
     <string name="providers_chain_entry">%1$d. %2$s</string>
     <string name="providers_chain_paused">%1$s (paused: no usage)</string>
+    <string name="providers_chain_retry">Try it again now</string>
     <string name="providers_chain_first">Tried first</string>
     <string name="providers_chain_next">Tried if the one above fails</string>
     <string name="providers_move_up_cd">Move %1$s up</string>
@@ -527,6 +528,8 @@
     <string name="personalize_bubble_title">Dictation bubble</string>
     <string name="personalize_bubble_large">Larger bubble</string>
     <string name="personalize_bubble_large_sub">Easier to see and to tap. Takes effect right away.</string>
+    <string name="personalize_bubble_haptics">Vibrate on start and stop</string>
+    <string name="personalize_bubble_haptics_sub">A short tap when recording starts and when it stops or is discarded.</string>
     <string name="personalize_voice_row">Voice commands</string>
     <plurals name="personalize_entries">
         <item quantity="one">%1$d entry</item>

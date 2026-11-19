@@ -177,6 +177,24 @@ object HistoryManager {
         }
     }
 
+    /**
+     * Applies retention if it is due, without waiting for the next dictation:
+     * the History screen and the service call this, so "90 days" holds for a
+     * history nobody adds to. Cheap when nothing is due (no read).
+     */
+    fun tidy(ctx: Context) {
+        synchronized(this) {
+            try {
+                val prefs = AppPrefs.of(ctx)
+                val store = HistoryStore(historyFile(ctx), prefs)
+                val result = store.tidyIfDue() ?: return
+                if (result.tidySkipped) LogStore.add("history", "Couldn't read history to tidy it; will retry later")
+                if (result.kept != null) syncAudio(ctx, prefs, result.kept) { store.loadOrNull() }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /** Every entry, newest first; null when the history file could not be read. */
     fun loadOrNull(ctx: Context): List<HistoryEntry>? =
         synchronized(this) {
@@ -360,6 +378,32 @@ object HistoryManager {
                 if (read == null) return if (legacy) null else Appended(kept = null, tidySkipped = true)
                 val all = read + if (legacy) listOf(entry) else emptyList()
                 val kept = retain(all, now, maxBytes, maxDays)
+                pruneRecoveryData(now, maxDays)
+                if (!rewrite(kept)) return null
+                prefs?.edit()?.putLong(KEY_COMPACTED_AT, now)?.apply()
+                return Appended(kept)
+            }
+        }
+
+        /**
+         * Retention without a new entry: applied when it is due (the age
+         * check at most twice a day, or the file over its cap), so entries
+         * past the retention period go even when nothing is dictated. Null if
+         * the rewrite failed.
+         */
+        fun tidyIfDue(
+            now: Long = System.currentTimeMillis(),
+            maxBytes: Long = (prefs?.getInt(KEY_HISTORY_MAX_MB, DEF_MAX_MB) ?: DEF_MAX_MB) * 1024L * 1024L,
+            maxDays: Int = prefs?.getInt(KEY_HISTORY_MAX_DAYS, DEF_MAX_DAYS) ?: DEF_MAX_DAYS,
+        ): Appended? {
+            synchronized(this) {
+                if (!file.isFile) return Appended(kept = null)
+                val legacy = isLegacyArray()
+                val ageDue = maxDays > 0 && now - lastCompactedAt() > COMPACT_INTERVAL_MS
+                val sizeDue = maxBytes > 0 && file.length() > maxBytes
+                if (!legacy && !ageDue && !sizeDue) return Appended(kept = null)
+                val read = readOldestFirst() ?: return Appended(kept = null, tidySkipped = true)
+                val kept = retain(read, now, maxBytes, maxDays)
                 pruneRecoveryData(now, maxDays)
                 if (!rewrite(kept)) return null
                 prefs?.edit()?.putLong(KEY_COMPACTED_AT, now)?.apply()

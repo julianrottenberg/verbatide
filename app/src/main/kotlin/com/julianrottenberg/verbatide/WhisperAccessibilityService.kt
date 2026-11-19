@@ -137,6 +137,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         instance = this
         PostProcessor.migrateLegacyDefaultPrompt(this)
         LogStore.attach(this)
+        // History retention also applies when nothing is dictated for weeks.
+        Workers.run("verbatide-history") { HistoryManager.tidy(this) }
         overlay =
             BubbleOverlay(
                 service = this,

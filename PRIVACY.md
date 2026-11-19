@@ -75,7 +75,7 @@ Keys are stored per provider and per pipeline stage (transcription or cleanup) i
 
 If this phone cannot provide a working keystore, a key is stored in plain app-private storage only after you confirm that in the key dialog; an import skips such keys and tells you. **Privacy & data › API keys** shows which state you are in: "Keys are encrypted" or "Keys are NOT encrypted on this phone".
 
-Keys are excluded from Android backup. A settings export without keys never contains them. A settings export with keys is encrypted with a password you choose before it is written (PBKDF2-HMAC-SHA256, 310,000 iterations, AES-256-GCM). There is no way to recover that password.
+Keys are excluded from Android backup. A settings export without keys never contains them. A settings export with keys is encrypted with a password you choose before it is written (PBKDF2-HMAC-SHA256, 600,000 iterations, AES-256-GCM). There is no way to recover that password.
 
 ## Diagnostic log
 

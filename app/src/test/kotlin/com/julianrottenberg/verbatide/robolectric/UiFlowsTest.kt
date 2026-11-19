@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,6 +33,7 @@ import com.julianrottenberg.verbatide.ui.screens.ImportReviewDialog
 import com.julianrottenberg.verbatide.ui.screens.PrivacyScreen
 import com.julianrottenberg.verbatide.ui.theme.VerbatideTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -182,5 +184,20 @@ class UiFlowsTest {
         }
         assertEquals(listOf(Provider.GROQ to QuotaChecker.KeyCheck.WORKS), results)
         assertEquals("gsk_test_key_1234567890", SecurePrefs.getSttApiKey(ctx, Provider.GROQ))
+    }
+
+    @Test fun `a paused provider can be tried again without waiting out the day`() {
+        prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).commit()
+        ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL, Provider.GROQ))
+        com.julianrottenberg.verbatide.ProviderHealth.block(prefs, Provider.GROQ, ProviderConfig.Purpose.STT, "HTTP 402 (out of quota)")
+        show { com.julianrottenberg.verbatide.ui.screens.TranscriptionScreen(it) }
+        idleIo()
+        // The chain sits below the fold of a lazy list: scroll it into composition.
+        compose.onNode(androidx.compose.ui.test.hasScrollAction())
+            .performScrollToNode(androidx.compose.ui.test.hasText("Try it again now"))
+        compose.onNodeWithText("Try it again now").performClick()
+        compose.waitForIdle()
+        assertFalse(com.julianrottenberg.verbatide.ProviderHealth.isBlocked(prefs, Provider.GROQ, ProviderConfig.Purpose.STT))
+        compose.onAllNodesWithText("Try it again now").assertCountEquals(0)
     }
 }

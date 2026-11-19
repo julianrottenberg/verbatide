@@ -15,14 +15,16 @@ import javax.crypto.spec.SecretKeySpec
  *
  * An export with keys used to be a plaintext JSON file wherever the user
  * saved it (Downloads, a cloud drive). Now keys can only leave the device
- * inside this envelope: PBKDF2-HMAC-SHA256 (310 000 iterations, per-file
+ * inside this envelope: PBKDF2-HMAC-SHA256 (600 000 iterations, per-file
  * random salt) derives an AES-256-GCM key; GCM authenticates the whole file,
  * so a wrong password or a tampered file fails instead of importing garbage.
  */
 object BackupCrypto {
     const val FORMAT = "verbatide-encrypted-backup"
     private const val VERSION = 1
-    private const val ITERATIONS = 310_000
+    // OWASP's current recommendation for PBKDF2-HMAC-SHA256. Each file stores
+    // its own count, so exports made with the earlier 310 000 still open.
+    private const val ITERATIONS = 600_000
     private const val KEY_BITS = 256
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
@@ -40,19 +42,20 @@ object BackupCrypto {
         plaintext: String,
         password: CharArray,
         random: SecureRandom = SecureRandom(),
+        iterations: Int = ITERATIONS,
     ): String {
         require(password.size >= MIN_PASSWORD) { "Password must have at least $MIN_PASSWORD characters" }
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
         val iv = ByteArray(IV_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key(password, salt, ITERATIONS), GCMParameterSpec(TAG_BITS, iv))
+        cipher.init(Cipher.ENCRYPT_MODE, key(password, salt, iterations), GCMParameterSpec(TAG_BITS, iv))
         cipher.updateAAD(FORMAT.toByteArray())
         val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
         return JSONObject()
             .put("format", FORMAT)
             .put("v", VERSION)
             .put("kdf", "PBKDF2WithHmacSHA256")
-            .put("iterations", ITERATIONS)
+            .put("iterations", iterations)
             .put("salt", b64e.encodeToString(salt))
             .put("iv", b64e.encodeToString(iv))
             .put("ciphertext", b64e.encodeToString(ct))

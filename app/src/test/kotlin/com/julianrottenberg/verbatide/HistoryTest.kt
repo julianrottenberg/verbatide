@@ -351,4 +351,21 @@ class HistoryTest {
         assertEquals("once finished it is read", "e3", store.latest()?.text)
         file.parentFile.deleteRecursively()
     }
+
+    @Test
+    fun `entries past the retention period go even when nothing new is dictated`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        val day = 24 * 3600_000L
+        val now = 1_800_000_000_000L
+        store.append(entry(now - 100 * day, "old"), now = now - 100 * day, maxBytes = 0, maxDays = 0)
+        store.append(entry(now - 10 * day, "recent"), now = now - 10 * day, maxBytes = 0, maxDays = 0)
+
+        val tidied = store.tidyIfDue(now = now, maxBytes = 0, maxDays = 90)
+        assertEquals(listOf("recent"), tidied?.kept?.map { it.text })
+        assertEquals(listOf("recent"), store.load().map { it.text })
+        // Not due again right away: no second read or rewrite.
+        assertEquals(null, store.tidyIfDue(now = now + 1000, maxBytes = 0, maxDays = 90)?.kept)
+        file.parentFile.deleteRecursively()
+    }
 }

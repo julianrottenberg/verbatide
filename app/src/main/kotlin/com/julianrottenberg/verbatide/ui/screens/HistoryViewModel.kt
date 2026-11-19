@@ -200,6 +200,8 @@ internal class HistoryViewModel(
                 val context = getApplication<Application>()
                 val loaded =
                     withContext(Dispatchers.IO) {
+                        // Retention also runs when nothing new is dictated.
+                        HistoryManager.tidy(context)
                         val existing = RecordingStore.existingIds(context)
                         val page = HistoryManager.page(context, skip = 0, limit = want)
                         Loaded(

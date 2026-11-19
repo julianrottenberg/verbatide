@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,8 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -514,6 +515,14 @@ private fun ChainEntryRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (paused) {
+                // Topped up the account or fixed the key elsewhere: no need to
+                // wait out the day.
+                TextButton(
+                    onClick = { com.julianrottenberg.verbatide.ProviderHealth.clear(state.prefs, provider, state.purpose) },
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                ) { Text(stringResource(R.string.providers_chain_retry)) }
+            }
         }
         IconButton(
             onClick = { ProviderConfig.moveInChain(state.prefs, state.purpose, provider, -1) },

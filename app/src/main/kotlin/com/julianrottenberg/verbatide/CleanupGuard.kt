@@ -155,6 +155,9 @@ object CleanupGuard {
         if (x == y) return 0.0
         if (x.any(Char::isDigit) || y.any(Char::isDigit)) return 1.0
         if (negated(x) != negated(y)) return 1.0
+        // The edit distance is at least the length difference: past half the
+        // longer word it cannot be a respelling, so skip the character DP.
+        if (kotlin.math.abs(x.length - y.length) * 2 > maxOf(x.length, y.length)) return 1.0
         val d = charDistance(x, y)
         return if (d.toDouble() / maxOf(x.length, y.length) <= 0.5) SIMILAR_COST else 1.0
     }
@@ -165,12 +168,31 @@ object CleanupGuard {
     ): Double {
         if (a.isEmpty()) return b.size.toDouble()
         if (b.isEmpty()) return a.size.toDouble()
+        // Words as ids, and each distinct pair costed once: a 2,000-word
+        // transcript has millions of DP cells but far fewer distinct pairs,
+        // and substitutionCost runs a character-level DP of its own.
+        val ids = HashMap<String, Int>()
+        val ia = IntArray(a.size) { ids.getOrPut(a[it]) { ids.size } }
+        val ib = IntArray(b.size) { ids.getOrPut(b[it]) { ids.size } }
+        val words = arrayOfNulls<String>(ids.size)
+        ids.forEach { (w, id) -> words[id] = w }
+        val costs = HashMap<Long, Double>()
+
+        fun cost(
+            x: Int,
+            y: Int,
+        ): Double =
+            if (x == y) {
+                0.0
+            } else {
+                costs.getOrPut((x.toLong() shl 32) or y.toLong()) { substitutionCost(words[x]!!, words[y]!!) }
+            }
         var prev = DoubleArray(b.size + 1) { it.toDouble() }
         var cur = DoubleArray(b.size + 1)
         for (i in 1..a.size) {
             cur[0] = i.toDouble()
             for (j in 1..b.size) {
-                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + substitutionCost(a[i - 1], b[j - 1]))
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost(ia[i - 1], ib[j - 1]))
             }
             val t = prev
             prev = cur

@@ -31,6 +31,7 @@ fun PersonalizeScreen(nav: AppNav) {
     val tick by rememberPrefsTick(prefs)
     var voiceCommands by rememberBooleanPref(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
     var largeBubble by rememberBooleanPref(BubbleView.KEY_LARGE, false)
+    var haptics by rememberBooleanPref(com.julianrottenberg.verbatide.AppPrefs.KEY_HAPTICS, true)
     // Counts are recomputed on every settings change, so they never go stale.
     val dictionarySummary =
         remember(tick, context) {
@@ -102,6 +103,14 @@ fun PersonalizeScreen(nav: AppNav) {
                             AppIcons.Mic,
                             checked = largeBubble,
                         ) { largeBubble = it }
+                    },
+                    {
+                        SwitchRow(
+                            stringResource(R.string.personalize_bubble_haptics),
+                            stringResource(R.string.personalize_bubble_haptics_sub),
+                            AppIcons.GraphicEq,
+                            checked = haptics,
+                        ) { haptics = it }
                     },
                 ),
         )

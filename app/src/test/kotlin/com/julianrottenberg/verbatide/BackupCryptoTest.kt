@@ -32,6 +32,14 @@ class BackupCryptoTest {
         BackupCrypto.decrypt(o.toString(), "correct horse".toCharArray())
     }
 
+    @Test fun `new exports use 600,000 iterations and older 310,000 ones still open`() {
+        val pw = "correct horse".toCharArray()
+        assertEquals(600_000, org.json.JSONObject(BackupCrypto.encrypt("{}", pw.copyOf())).getInt("iterations"))
+        val old = BackupCrypto.encrypt("""{"a":1}""", pw.copyOf(), iterations = 310_000)
+        assertEquals(310_000, org.json.JSONObject(old).getInt("iterations"))
+        assertEquals("""{"a":1}""", BackupCrypto.decrypt(old, pw.copyOf()))
+    }
+
     @Test fun `each export uses a fresh salt and iv`() {
         val a = JSONObject(BackupCrypto.encrypt(plain, "correct horse".toCharArray()))
         val b = JSONObject(BackupCrypto.encrypt(plain, "correct horse".toCharArray()))
