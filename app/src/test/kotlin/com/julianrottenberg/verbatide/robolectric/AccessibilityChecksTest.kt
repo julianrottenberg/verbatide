@@ -70,7 +70,10 @@ class AccessibilityChecksTest {
         var checked = 0
         fun visit(node: SemanticsNode) {
             val c = node.config
-            if (c.contains(SemanticsActions.OnClick) && c.getOrNull(SemanticsProperties.Disabled) == null) {
+            // A control scrolled fully out of view is clipped to nothing; it is
+            // measured when a run shows it (the same screen at normal text).
+            val offScreen = node.boundsInRoot.width <= 0f || node.boundsInRoot.height <= 0f
+            if (!offScreen && c.contains(SemanticsActions.OnClick) && c.getOrNull(SemanticsProperties.Disabled) == null) {
                 checked++
                 val label =
                     listOfNotNull(
@@ -100,6 +103,35 @@ class AccessibilityChecksTest {
     }
 
     @Test fun home() = check("Home") { VerbatideApp() }
+
+    // The same checks at 200 % font scale, the largest Android offers: every
+    // control must still have a label and a 48 dp target when text doubles.
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun homeAtLargestText() = check("Home at 200 %") { VerbatideApp() }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun settingsAtLargestText() = check("Settings at 200 %") { SettingsScreen(it) }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun transcriptionAtLargestText() = check("Transcription at 200 %") { TranscriptionScreen(it) }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun cleanupAtLargestText() = check("Cleanup at 200 %") { CleanupScreen(it) }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun privacyAtLargestText() = check("Privacy at 200 %") { PrivacyScreen(it) }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun historyAtLargestText() {
+        seedHistory()
+        check("History at 200 %") { HistoryScreen(it) }
+    }
 
     @Test fun settings() = check("Settings") { SettingsScreen(it) }
 

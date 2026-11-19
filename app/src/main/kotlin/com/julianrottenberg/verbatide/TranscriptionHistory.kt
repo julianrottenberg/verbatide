@@ -206,10 +206,18 @@ object HistoryManager {
         }
 
     /** Number of entries; counts lines without parsing them (JSON Lines), or parses the old array format. */
+    // The last count and the file state it was taken from: History reloads on
+    // every resume, and counting a 50 MB file each time undid the paging.
+    private var countCache: Triple<Long, Long, Int>? = null
+
     fun count(ctx: Context): Int =
         synchronized(this) {
             try {
-                HistoryStore(historyFile(ctx)).count()
+                val f = historyFile(ctx)
+                val length = f.length()
+                val modified = f.lastModified()
+                countCache?.let { (l, m, c) -> if (l == length && m == modified) return@synchronized c }
+                HistoryStore(f).count().also { countCache = Triple(length, modified, it) }
             } catch (_: Exception) {
                 0
             }

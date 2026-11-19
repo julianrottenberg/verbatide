@@ -349,7 +349,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                     call: Call,
                     e: IOException,
                 ) {
-                    Log.e(TAG, "cleanup request to $chatUrl failed: ${e.message}")
+                    Log.e(TAG, "cleanup request to ${Hosts.forLog(chatUrl)} failed: ${e.javaClass.simpleName}")
                     val timedOut = e is java.io.InterruptedIOException || e is java.net.SocketTimeoutException
                     callback(Result(null, if (timedOut) "timeout after ${budget / 1000}s" else e.message))
                 }
@@ -371,14 +371,14 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                         // surface a compact "HTTP <code>: <detail>" to the caller.
                         // Redacted: a provider that echoes the request back would
                         // otherwise put the live key in logcat.
-                        Log.w(TAG, "cleanup HTTP ${response.code} from $chatUrl (${responseBody.length} chars)")
+                        Log.w(TAG, "cleanup HTTP ${response.code} from ${Hosts.forLog(chatUrl)} (${responseBody.length} chars)")
                         val detail = runCatching { extractError(JSONObject(responseBody)) }.getOrNull()
                         callback(Result(null, "HTTP ${response.code}" + (detail?.let { ": $it" } ?: "")))
                         return
                     }
                     val parsed = parseResponse(responseBody)
                     if (parsed.error != null) {
-                        Log.w(TAG, "cleanup unparseable/error body from $chatUrl: ${parsed.error} (${responseBody.length} chars)")
+                        Log.w(TAG, "cleanup unparseable/error body from ${Hosts.forLog(chatUrl)} (${responseBody.length} chars)")
                     }
                     val capped = parsed.text?.let { truncatedOutput(it) }
                     callback(if (capped != null) Result(capped, null) else parsed)

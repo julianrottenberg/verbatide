@@ -33,6 +33,9 @@ object Http {
  * request shape.
  */
 object Hosts {
+    /** The host only, for logs: an address can carry a key in its query or user info. */
+    fun forLog(url: String): String = host(url).ifEmpty { "?" }
+
     private fun host(url: String): String =
         runCatching { java.net.URI(url.trim()).host?.lowercase(java.util.Locale.ROOT) }.getOrNull().orEmpty()
 

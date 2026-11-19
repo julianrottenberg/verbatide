@@ -80,6 +80,23 @@ object QuotaChecker {
         return ctx.getString(R.string.quota_checked, timeAgoText(ctx, now - last), next, pausedText)
     }
 
+    /**
+     * A probe result in the user's language. [Probe.label] stays a fixed
+     * English note: it is what a provider block stores and the log shows.
+     */
+    private fun probeText(
+        ctx: Context,
+        probe: Probe,
+    ): String =
+        when {
+            probe.label == "OK" -> ctx.getString(R.string.quota_probe_ok)
+            probe.label == "out of quota" -> ctx.getString(R.string.quota_probe_no_credit)
+            probe.label == "key rejected" -> ctx.getString(R.string.quota_probe_key_rejected)
+            probe.label == "rate limited" -> ctx.getString(R.string.quota_probe_rate_limited)
+            probe.label.startsWith("HTTP ") -> probe.label
+            else -> ctx.getString(R.string.quota_probe_unreachable)
+        }
+
     /** Resource-backed age label for the Diagnostics row. */
     private fun timeAgoText(
         ctx: Context,
@@ -168,7 +185,7 @@ object QuotaChecker {
         // silently left the caller's "Checking…" subtitle stuck forever. CAS, so
         // the dictation-start kick and the Check-now button cannot both pass.
         if (!running.compareAndSet(false, true)) {
-            onDone?.invoke("check already running — last: ${lastSummary(SecurePrefs.plainPrefs(ctx)).take(120)}")
+            onDone?.invoke(ctx.getString(R.string.quota_already_running))
             return
         }
         Thread {
@@ -176,8 +193,8 @@ object QuotaChecker {
                 try {
                     runCheck(ctx)
                 } catch (e: Exception) {
-                    Log.w(TAG, "usage check failed: ${e.message}")
-                    "check failed"
+                    Log.w(TAG, "usage check failed: ${e.javaClass.simpleName}")
+                    ctx.getString(R.string.quota_check_failed)
                 } finally {
                     running.set(false)
                 }
@@ -201,7 +218,7 @@ object QuotaChecker {
             // per day a still-empty account costs nothing.
             if (!provider.supportsChat) {
                 if (SecurePrefs.getSttApiKey(ctx, provider).isBlank()) {
-                    parts += "${provider.displayName}: no transcription key"
+                    parts += ctx.getString(R.string.quota_part_no_stt_key, provider.displayName)
                 } else if (ProviderHealth.isBlocked(prefs, provider, ProviderConfig.Purpose.STT)) {
                     // No chat endpoint to probe, so releasing the block here would
                     // clear a real quota exhaustion without evidence and every
@@ -212,15 +229,15 @@ object QuotaChecker {
                             .blocked(prefs, provider, ProviderConfig.Purpose.STT)
                             ?.let { ProviderHealth.BLOCK_TTL_MS - (System.currentTimeMillis() - it.at) }
                             ?: 0L
-                    parts += "${provider.displayName}: paused (${timeAgo(left.coerceAtLeast(0))} left) — next dictation retries"
+                    parts += ctx.getString(R.string.quota_part_paused_stt, provider.displayName, timeUntilText(ctx, left.coerceAtLeast(0)))
                 } else {
-                    parts += "${provider.displayName}: not probed (transcription only)"
+                    parts += ctx.getString(R.string.quota_part_not_probed, provider.displayName)
                 }
                 continue
             }
             val apiKey = SecurePrefs.getChatApiKey(ctx, provider)
             if (apiKey.isBlank()) {
-                parts += "${provider.displayName}: no cleanup key"
+                parts += ctx.getString(R.string.quota_part_no_chat_key, provider.displayName)
                 continue
             }
             val (url, model) = endpointFor(prefs, provider) ?: continue
@@ -235,9 +252,9 @@ object QuotaChecker {
                 // Inconclusive — leave whatever we already knew in place.
                 Verdict.UNKNOWN -> Unit
             }
-            parts += "${provider.displayName}: ${probe.label}"
+            parts += "${provider.displayName}: ${probeText(ctx, probe)}"
         }
-        val summary = if (parts.isEmpty()) "nothing configured to check" else parts.joinToString(" · ")
+        val summary = if (parts.isEmpty()) ctx.getString(R.string.quota_nothing_to_check) else parts.joinToString(" · ")
         prefs
             .edit()
             .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
@@ -361,25 +378,4 @@ object QuotaChecker {
         }
     }
 
-    /** Compact age label: "just now", "12 min ago", "3 h ago", "2 d ago". */
-    internal fun timeAgo(ageMs: Long): String =
-        when {
-            ageMs < 2 * 60 * 1000 -> "just now"
-            ageMs < 60 * 60 * 1000 -> "${ageMs / (60 * 1000)} min ago"
-            ageMs < DAY_MS -> "${ageMs / (60 * 60 * 1000)} h ago"
-            else -> "${ageMs / DAY_MS} d ago"
-        }
-
-    /**
-     * Countdown label for the daily check: "in 12 min", "in 3 h". Deliberately
-     * not [timeAgo] — "next in 20 h ago" reads like a bug, because it is one.
-     */
-    internal fun timeUntil(inMs: Long): String =
-        when {
-            inMs <= 0L -> "due now"
-            inMs < 60 * 1000 -> "in <1 min"
-            inMs < 60 * 60 * 1000 -> "in ${inMs / (60 * 1000)} min"
-            inMs < DAY_MS -> "in ${inMs / (60 * 60 * 1000)} h"
-            else -> "in ${inMs / DAY_MS} d"
-        }
 }

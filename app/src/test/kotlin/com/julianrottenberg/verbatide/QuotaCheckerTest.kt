@@ -32,31 +32,6 @@ class QuotaCheckerTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun `timeAgo stays coarse and switches units at the documented edges`() {
-        assertEquals("just now", QuotaChecker.timeAgo(0L))
-        assertEquals("just now", QuotaChecker.timeAgo(119_999L))
-        assertEquals("2 min ago", QuotaChecker.timeAgo(2 * 60 * 1000L))
-        assertEquals("59 min ago", QuotaChecker.timeAgo(59 * 60 * 1000L))
-        assertEquals("1 h ago", QuotaChecker.timeAgo(60 * 60 * 1000L))
-        assertEquals("23 h ago", QuotaChecker.timeAgo(23 * 60 * 60 * 1000L))
-        assertEquals("1 d ago", QuotaChecker.timeAgo(QuotaChecker.DAY_MS))
-        assertEquals("3 d ago", QuotaChecker.timeAgo(3 * QuotaChecker.DAY_MS))
-    }
-
-    @Test
-    fun `timeUntil counts down instead of reading like an age`() {
-        assertEquals("due now", QuotaChecker.timeUntil(0L))
-        assertEquals("due now", QuotaChecker.timeUntil(-5_000L))
-        assertEquals("in <1 min", QuotaChecker.timeUntil(59_999L))
-        assertEquals("in 1 min", QuotaChecker.timeUntil(60_000L))
-        assertEquals("in 59 min", QuotaChecker.timeUntil(59 * 60 * 1000L))
-        assertEquals("in 1 h", QuotaChecker.timeUntil(60 * 60 * 1000L))
-        assertEquals("in 23 h", QuotaChecker.timeUntil(23 * 60 * 60 * 1000L))
-        assertEquals("in 1 d", QuotaChecker.timeUntil(QuotaChecker.DAY_MS))
-        assertEquals("in 2 d", QuotaChecker.timeUntil(2 * QuotaChecker.DAY_MS + 1))
-    }
-
-    @Test
     fun `a check is due when none was recorded and again after a full day`() {
         val now = 1_700_000_000_000L
         assertTrue(QuotaChecker.needsDailyCheck(FakePrefs(), now))

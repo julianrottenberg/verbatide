@@ -368,6 +368,7 @@
     <string name="providers_custom_model_title">Eigenes Modell für %1$s</string>
     <string name="settings_endpoint_https">Gib eine vollständige Webadresse ein, die mit https:// beginnt</string>
     <string name="settings_endpoint_localhost">http:// ist nur für localhost erlaubt. Nutze https://</string>
+    <string name="settings_endpoint_credentials">Der Schlüssel gehört ins Feld „API-Schlüssel“, nicht in die Adresse (kein name:passwort@).</string>
     <string name="providers_model_placeholder_stt">z. B. voxtral-mini-2602</string>
     <string name="providers_model_placeholder_chat">z. B. mistral-small-latest</string>
     <string name="providers_default_is">Der Standard ist %1$s.</string>
@@ -699,6 +700,18 @@
     <string name="quota_in_minutes">in %1$d Min.</string>
     <string name="quota_in_hours">in %1$d Std.</string>
     <string name="quota_in_days">in %1$d T.</string>
+    <string name="quota_already_running">Eine Prüfung läuft bereits.</string>
+    <string name="quota_check_failed">Die Prüfung konnte nicht laufen.</string>
+    <string name="quota_nothing_to_check">Nichts zu prüfen: Kein Cloud-Anbieter ist in Gebrauch.</string>
+    <string name="quota_part_no_stt_key">%1$s: kein Transkriptionsschlüssel</string>
+    <string name="quota_part_no_chat_key">%1$s: kein Bereinigungsschlüssel</string>
+    <string name="quota_part_not_probed">%1$s: nicht geprüft (nur Transkription)</string>
+    <string name="quota_part_paused_stt">%1$s: pausiert, neuer Versuch %2$s</string>
+    <string name="quota_probe_ok">funktioniert</string>
+    <string name="quota_probe_no_credit">kein Guthaben</string>
+    <string name="quota_probe_key_rejected">Schlüssel abgelehnt</string>
+    <string name="quota_probe_rate_limited">Ratenlimit, der Schlüssel funktioniert</string>
+    <string name="quota_probe_unreachable">nicht erreichbar</string>
     <plurals name="benchmark_confirm_body">
         <item quantity="one">%1$d Transkriptions- und %2$d Bereinigungsanbieter%3$s bekommen je eine Anfrage mit denselben %4$s s Audio. Anbieter außerhalb der Ausweichreihenfolge werden auch getestet. Jeder Cloud-Anbieter wird einmal abgerechnet.</item>
         <item quantity="other">%1$d Transkriptions- und %2$d Bereinigungsanbieter%3$s bekommen je eine Anfrage mit denselben %4$s s Audio. Anbieter außerhalb der Ausweichreihenfolge werden auch getestet. Jeder Cloud-Anbieter wird einmal abgerechnet.</item>

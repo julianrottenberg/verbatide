@@ -64,6 +64,29 @@ class ProviderChainTest {
         assertEquals(listOf(a), transport.providers())
     }
 
+    @Test fun `a request that cannot be built fails that attempt and moves on`() {
+        // OkHttp throws while building a request for an address it rejects
+        // (an out-of-range port); that must not escape and crash the service.
+        val throwing =
+            object : SttTransport {
+                override fun transcribe(
+                    provider: Provider,
+                    wav: ByteArray,
+                    language: String?,
+                    vocabulary: List<String>,
+                    onResult: (Reply) -> Unit,
+                ): Cancellable {
+                    if (provider == a) throw IllegalArgumentException("Invalid URL port: \"99999\"")
+                    return transport.transcribe(provider, wav, language, vocabulary, onResult)
+                }
+            }
+        chain().runStt(throwing, ByteArray(0), null, emptyList()) { outcome = it }
+        answer(0, "from the next provider")
+        val o = outcome as ChainOutcome.Accepted
+        assertEquals(b, o.provider)
+        assertTrue("a broken address is not the provider's fault", health.parked.isEmpty())
+    }
+
     @Test fun `empty result moves on without parking`() {
         run()
         answer(0, "")

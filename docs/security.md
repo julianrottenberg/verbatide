@@ -153,7 +153,7 @@ Current UI:
 
 Export state:
 
-- **Privacy & data** offers a keyless plain export (settings, tones and dictionary) and a keyed export protected by `BackupCrypto` (PBKDF2-HMAC-SHA256, 310k iterations, random 16-byte salt, AES-256-GCM, 128-bit tag, AAD bound to the format name, iteration count bounded on decrypt).
+- **Privacy & data** offers a keyless plain export (settings, tones and dictionary) and a keyed export protected by `BackupCrypto` (PBKDF2-HMAC-SHA256, 600k iterations (files record their own count, so older 310k exports still open), random 16-byte salt, AES-256-GCM, 128-bit tag, AAD bound to the format name, iteration count bounded on decrypt).
 
 ## Key storage
 

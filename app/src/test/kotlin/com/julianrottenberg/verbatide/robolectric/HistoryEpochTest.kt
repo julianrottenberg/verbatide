@@ -46,7 +46,7 @@ class HistoryEpochTest {
         val id = rec.id!!
         assertTrue(RecordingStore.fileFor(ctx, id).isFile)
         HistoryManager.clear(ctx) // the user deletes everything mid-dictation
-        rec.record(rec.entry("hello", "on-device", "m", null, 0, 0), started)
+        rec.record(rec.entry("hello", "on-device", "m", null, 0, 0), started, owner = 1)
         waitFor { !RecordingStore.fileFor(ctx, id).isFile }
         assertFalse("no orphaned audio", RecordingStore.fileFor(ctx, id).isFile)
         assertEquals(0, HistoryManager.count(ctx))
@@ -61,7 +61,7 @@ class HistoryEpochTest {
         rec.save(ByteArray(44 + 3200), owner = 1)
         val id = rec.id!!
         AppPrefs.of(ctx).edit().putBoolean(HistoryManager.KEY_HISTORY_ENABLED, false).commit()
-        rec.record(rec.entry("hello", "on-device", "m", null, 0, 0), rec.historyEpoch())
+        rec.record(rec.entry("hello", "on-device", "m", null, 0, 0), rec.historyEpoch(), owner = 1)
         waitFor { !RecordingStore.fileFor(ctx, id).isFile }
         assertFalse(RecordingStore.fileFor(ctx, id).isFile)
     }

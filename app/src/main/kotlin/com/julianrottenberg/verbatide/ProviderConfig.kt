@@ -1,6 +1,7 @@
 package com.julianrottenberg.verbatide
 
 import android.content.SharedPreferences
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Provider configuration with split STT / chat selection so users can mix,
@@ -531,15 +532,18 @@ object ProviderConfig {
         }.apply()
     }
 
+    /**
+     * A Custom address the HTTP client can actually use. Parsed by OkHttp
+     * itself (java.net.URL let an out-of-range port through, which then threw
+     * while a dictation built its request), and without user:password@: a
+     * credential in the address would travel with every request and show up
+     * wherever the address does.
+     */
     fun isValidCustomUrl(raw: String): Boolean {
         val t = raw.trim()
         if (t.isBlank()) return false
-        return try {
-            val u = java.net.URL(t)
-            (u.protocol == "https" || u.protocol == "http") && u.host.isNotBlank()
-        } catch (_: Exception) {
-            false
-        }
+        val u = t.toHttpUrlOrNull() ?: return false
+        return (u.scheme == "https" || u.scheme == "http") && u.host.isNotBlank() && u.username.isEmpty() && u.password.isEmpty()
     }
 
     fun validateCustomUrlOrNull(raw: String): String? {

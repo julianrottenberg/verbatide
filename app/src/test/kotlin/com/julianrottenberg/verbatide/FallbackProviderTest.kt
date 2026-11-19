@@ -221,13 +221,6 @@ class FallbackProviderTest {
 
     // --- usage-check wording ----------------------------------------------
 
-    @Test fun ageLabelsStayReadable() {
-        assertEquals("just now", QuotaChecker.timeAgo(30_000))
-        assertEquals("12 min ago", QuotaChecker.timeAgo(12 * 60_000L))
-        assertEquals("3 h ago", QuotaChecker.timeAgo(3 * 3_600_000L))
-        assertEquals("2 d ago", QuotaChecker.timeAgo(2 * QuotaChecker.DAY_MS))
-    }
-
     @Test fun dailyCheckRunsOncePerDay() {
         val p = FakePrefs()
         assertTrue(QuotaChecker.needsDailyCheck(p, t0))

@@ -368,6 +368,7 @@
     <string name="providers_custom_model_title">Custom %1$s model</string>
     <string name="settings_endpoint_https">Enter a full web address that starts with https://</string>
     <string name="settings_endpoint_localhost">http:// is only allowed for localhost. Use https://</string>
+    <string name="settings_endpoint_credentials">Put the key in the API key field, not in the address (no name:password@).</string>
     <string name="providers_model_placeholder_stt">e.g. voxtral-mini-2602</string>
     <string name="providers_model_placeholder_chat">e.g. mistral-small-latest</string>
     <string name="providers_default_is">The default is %1$s.</string>
@@ -699,6 +700,18 @@
     <string name="quota_in_minutes">in %1$d min</string>
     <string name="quota_in_hours">in %1$d h</string>
     <string name="quota_in_days">in %1$d d</string>
+    <string name="quota_already_running">A check is already running.</string>
+    <string name="quota_check_failed">The check could not run.</string>
+    <string name="quota_nothing_to_check">Nothing to check: no cloud provider is in use.</string>
+    <string name="quota_part_no_stt_key">%1$s: no transcription key</string>
+    <string name="quota_part_no_chat_key">%1$s: no cleanup key</string>
+    <string name="quota_part_not_probed">%1$s: not checked (transcription only)</string>
+    <string name="quota_part_paused_stt">%1$s: paused, tried again %2$s</string>
+    <string name="quota_probe_ok">works</string>
+    <string name="quota_probe_no_credit">out of credit</string>
+    <string name="quota_probe_key_rejected">key rejected</string>
+    <string name="quota_probe_rate_limited">rate limited, the key works</string>
+    <string name="quota_probe_unreachable">not reachable</string>
     <plurals name="benchmark_confirm_body">
         <item quantity="one">%1$d transcription and %2$d cleanup provider%3$s will each get one request with the same %4$s s of audio. Providers outside the fallback order are tested too. Every cloud provider is billed once.</item>
         <item quantity="other">%1$d transcription and %2$d cleanup providers%3$s will each get one request with the same %4$s s of audio. Providers outside the fallback order are tested too. Every cloud provider is billed once.</item>

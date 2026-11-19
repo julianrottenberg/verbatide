@@ -25,6 +25,12 @@ class SettingsLogicTest {
         assertNull(SettingsLogic.validateEndpoint("http://localhost:8080/v1"))
         assertNull(SettingsLogic.validateEndpoint("http://127.0.0.1:8080/v1"))
         assertEquals(SettingsLogic.EndpointProblem.HTTP_NOT_LOCALHOST, SettingsLogic.validateEndpoint("http://api.example.com/v1"))
+        // Addresses the HTTP client would reject later, and credentials in the address.
+        assertEquals(SettingsLogic.EndpointProblem.NOT_HTTPS, SettingsLogic.validateEndpoint("https://api.example.com:99999/v1"))
+        assertEquals(SettingsLogic.EndpointProblem.NOT_HTTPS, SettingsLogic.validateEndpoint("https://[::1/v1"))
+        assertEquals(SettingsLogic.EndpointProblem.CREDENTIALS_IN_ADDRESS, SettingsLogic.validateEndpoint("https://user:secret@api.example.com/v1"))
+        // A query string is fine (Azure-style ?api-version=).
+        assertNull(SettingsLogic.validateEndpoint("https://example.openai.azure.com/openai/deployments/w/audio/transcriptions?api-version=2024-06-01"))
         assertEquals(SettingsLogic.EndpointProblem.NOT_HTTPS, SettingsLogic.validateEndpoint("ftp://example.com"))
         assertEquals(SettingsLogic.EndpointProblem.NOT_HTTPS, SettingsLogic.validateEndpoint("not a url"))
     }

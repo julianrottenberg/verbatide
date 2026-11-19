@@ -28,6 +28,7 @@ object SettingsLogic {
     ) {
         NOT_HTTPS(R.string.settings_endpoint_https),
         HTTP_NOT_LOCALHOST(R.string.settings_endpoint_localhost),
+        CREDENTIALS_IN_ADDRESS(R.string.settings_endpoint_credentials),
     }
 
     /**
@@ -38,6 +39,7 @@ object SettingsLogic {
     fun validateEndpoint(raw: String): EndpointProblem? {
         val t = raw.trim()
         if (t.isEmpty()) return null
+        if (Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*@""").containsMatchIn(t)) return EndpointProblem.CREDENTIALS_IN_ADDRESS
         if (!ProviderConfig.isValidCustomUrl(t)) return EndpointProblem.NOT_HTTPS
         if (t.startsWith("http://", ignoreCase = true) && !ProviderConfig.isLoopbackHttp(t)) {
             return EndpointProblem.HTTP_NOT_LOCALHOST

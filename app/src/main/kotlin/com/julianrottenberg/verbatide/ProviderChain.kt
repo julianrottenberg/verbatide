@@ -258,11 +258,22 @@ class ProviderChain(
                     }
             }
             val call =
-                attempt.run(provider, index) { reply ->
+                try {
+                    attempt.run(provider, index) { reply ->
+                        if (settled.compareAndSet(false, true)) {
+                            timeout?.cancel()
+                            post { evaluate(reply, timedOut = false) }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // A request that cannot even be built (an address the
+                    // client rejects) is a failed attempt, not a crash of the
+                    // service: the next provider gets its turn.
                     if (settled.compareAndSet(false, true)) {
                         timeout?.cancel()
-                        post { evaluate(reply, timedOut = false) }
+                        post { evaluate(Reply(null, "request could not be built (${e.javaClass.simpleName})"), timedOut = false) }
                     }
+                    null
                 }
             // A transport that answered synchronously has already moved on.
             if (gen == generation) inFlight = call

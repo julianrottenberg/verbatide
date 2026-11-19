@@ -125,13 +125,20 @@ class PendingRecording(
     override fun record(
         e: HistoryEntry,
         epoch: Long,
+        owner: Long,
     ) {
         // Hand the file reference over before the write: the entry owns it even
         // if the append happens on another thread. It stays marked in flight
-        // (since save) until the entry is on disk.
-        val kept = detach()
+        // (since save) until the entry is on disk. Only this dictation's file:
+        // when a newer dictation holds the handle by now, the entry goes in
+        // without audio (its own file was discarded when the newer one began).
+        val kept =
+            synchronized(this) {
+                if (this.owner != owner) null else detach()
+            }
+        val entry = if (kept == null && e.recording.isNotBlank()) e.copy(recording = "", durMs = 0) else e
         Workers.run("verbatide-history") {
-            val written = HistoryManager.append(ctx, e, epoch)
+            val written = HistoryManager.append(ctx, entry, epoch)
             if (kept != null) {
                 // No entry (history off, or cleared since this dictation began):
                 // nothing would ever reference the audio, so it goes now.

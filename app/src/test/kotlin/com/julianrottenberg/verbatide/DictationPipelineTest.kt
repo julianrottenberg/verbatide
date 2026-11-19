@@ -54,6 +54,7 @@ private class FakeLocal : LocalStt {
 private class FakeField : FieldWriter<String> {
     var outcome = TextInjector.Outcome.INSERTED
     var canDelete = true
+    var onInsert: () -> Unit = {}
     val inserts = mutableListOf<Pair<String?, String>>()
     var deletes = 0
 
@@ -63,6 +64,7 @@ private class FakeField : FieldWriter<String> {
         keepOnClipboard: Boolean,
     ): TextInjector.Outcome {
         inserts += target to text
+        onInsert()
         return outcome
     }
 
@@ -139,9 +141,16 @@ private class FakeRecording : RecordingSink {
     override fun record(
         e: HistoryEntry,
         epoch: Long,
+        owner: Long,
     ) {
+        // Same rule as PendingRecording: only the owner's audio goes with the entry.
+        if (owner != this.owner) {
+            recorded += if (e.recording.isNotBlank()) e.copy(recording = "", durMs = 0) else e
+            recordedEpochs += epoch
+            return
+        }
         id = null
-        owner = Long.MIN_VALUE
+        this.owner = Long.MIN_VALUE
         recorded += e
         recordedEpochs += epoch
     }
@@ -418,6 +427,20 @@ class DictationPipelineTest {
         assertTrue("no failure entry for a dictation that was replaced", recording.recorded.isEmpty())
         assertEquals("the newer dictation still owns its recording", "rec-2", recording.id)
         assertTrue(ui.finished.isEmpty())
+    }
+
+    @Test fun `a newer dictation that starts while text is being inserted keeps its own audio`() {
+        field.onInsert = {
+            // Between the insert and its history entry, a newer dictation
+            // begins and keeps its audio.
+            pipeline.invalidate()
+            recording.save(ByteArray(8), Long.MAX_VALUE)
+        }
+        dictate()
+        val entry = recording.recorded.single()
+        assertEquals("the inserted text still gets its entry", "hello world", entry.text)
+        assertEquals("but not the newer dictation's audio", "", entry.recording)
+        assertEquals("rec-2", recording.id)
     }
 
     @Test fun `text refused because the field became a password field is not kept in history`() {

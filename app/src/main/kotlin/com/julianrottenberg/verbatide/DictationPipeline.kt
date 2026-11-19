@@ -83,9 +83,15 @@ interface RecordingSink {
     fun historyEpoch(): Long
 
     /** Appends [e] unless the history was cleared since [epoch]; the kept audio goes with it or is deleted. */
+    /**
+     * Writes [e] to history and hands it the kept audio of dictation [owner].
+     * When a newer dictation has the audio by now, [e] is written without it:
+     * the handle is the newer one's.
+     */
     fun record(
         e: HistoryEntry,
         epoch: Long,
+        owner: Long,
     )
 }
 
@@ -315,7 +321,7 @@ class DictationPipeline<F>(
                 return
             }
             if (text == null) {
-                recordLocalFailure(localModel, "on-device model unloaded")
+                recordLocalFailure(localModel, "on-device model unloaded", token)
                 finish(token, strings.get(R.string.service_local_unloaded))
                 return
             }
@@ -338,7 +344,7 @@ class DictationPipeline<F>(
                 recording.discard(token)
                 return
             }
-            recordLocalFailure(localModel, "on-device error: ${e.javaClass.simpleName}")
+            recordLocalFailure(localModel, "on-device error: ${e.javaClass.simpleName}", token)
             // The exception text is English and technical; it is in the log.
             finish(token, strings.get(R.string.service_local_failed))
         }
@@ -348,9 +354,10 @@ class DictationPipeline<F>(
     private fun recordLocalFailure(
         model: String,
         failure: String,
+        token: Long,
     ) {
         if (recording.id == null) return
-        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure), startEpoch)
+        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure), startEpoch, token)
     }
 
     /** Worker thread. */
@@ -431,7 +438,7 @@ class DictationPipeline<F>(
             threads.background("verbatide-history") {
                 // A cancel since the last reply: the dictation gets no entry.
                 if (token != attemptToken) return@background
-                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary), startEpoch)
+                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary), startEpoch, token)
             }
         }
         val message =
@@ -645,7 +652,10 @@ class DictationPipeline<F>(
             // nowhere, and it does not go into history either.
             recording.discard(token)
         } else {
-            entry?.let { recording.record(it.copy(ts = clock.nowMs()), startEpoch) }
+            // The text was inserted even if this dictation was cancelled or
+            // replaced since, so it gets its entry; record() leaves a newer
+            // dictation's audio alone.
+            entry?.let { recording.record(it.copy(ts = clock.nowMs()), startEpoch, token) }
         }
         val outcomeText =
             when (outcome) {
