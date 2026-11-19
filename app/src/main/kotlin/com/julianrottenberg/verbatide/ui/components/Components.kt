@@ -236,8 +236,8 @@ private fun RowIcon(
 private fun RowTexts(
     title: String,
     subtitle: String?,
-    titleColor: Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
     enabled: Boolean = true,
 ) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
@@ -365,8 +365,8 @@ fun StatusPill(
     text: String,
     container: Color,
     content: Color,
-    icon: ImageVector? = null,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
 ) {
     Surface(color = container, contentColor = content, shape = CircleShape, modifier = modifier) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

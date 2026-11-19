@@ -148,7 +148,7 @@ private fun ReadyCard(
                     s.engineSummary(context),
                     MaterialTheme.colorScheme.surfaceContainerLowest,
                     MaterialTheme.colorScheme.onSurface,
-                    if (s.useLocal) AppIcons.PhoneAndroid else AppIcons.Cloud,
+                    icon = if (s.useLocal) AppIcons.PhoneAndroid else AppIcons.Cloud,
                 )
                 val cleanup =
                     when {
@@ -160,7 +160,7 @@ private fun ReadyCard(
                     cleanup,
                     if (s.cleanupOn && !s.cleanupReady) ext.warningContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
                     if (s.cleanupOn && !s.cleanupReady) ext.onWarningContainer else MaterialTheme.colorScheme.onSurface,
-                    if (s.cleanupOn && !s.cleanupReady) AppIcons.Warning else AppIcons.AutoFixHigh,
+                    icon = if (s.cleanupOn && !s.cleanupReady) AppIcons.Warning else AppIcons.AutoFixHigh,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

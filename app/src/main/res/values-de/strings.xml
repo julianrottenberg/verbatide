@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- App -->
     <string name="app_name">Verbatide</string>
     <string name="accessibility_summary">Diktiere in jedes Textfeld</string>
@@ -104,7 +104,7 @@
     <string name="cleanup_reasoning_summary">%1$s: %2$s</string>
     <string name="cleanup_custom_prompt_title">Eigener Prompt</string>
     <string name="cleanup_custom_prompt_support">Wird als Systemnachricht gesendet. Das Transkript kommt in &lt;transcript&gt;-Tags an.</string>
-    <string name="cleanup_prompt_too_long">Zu lang (max. %1$d Zeichen)</string>
+    <string name="cleanup_prompt_too_long" tools:ignore="PluralsCandidate">Zu lang (max. %1$d Zeichen)</string>
     <string name="cleanup_try_title">Ausprobieren</string>
     <string name="cleanup_try_body">Tippe oder füge einen Satz ein, wie ein Transkript aussehen würde, und sieh, was „%1$s“ damit macht.</string>
     <string name="cleanup_try_label">Transkript</string>
@@ -181,7 +181,7 @@
     <string name="privacy_export_with_keys">Mit Schlüsseln…</string>
     <string name="privacy_export_without_keys">Ohne Schlüssel</string>
     <string name="privacy_protect_backup">Backup schützen</string>
-    <string name="privacy_password_min">Mindestens %1$d Zeichen. Es gibt keine Möglichkeit, es wiederherzustellen.</string>
+    <string name="privacy_password_min" tools:ignore="PluralsCandidate">Mindestens %1$d Zeichen. Es gibt keine Möglichkeit, es wiederherzustellen.</string>
     <string name="privacy_choose_file">Datei wählen</string>
     <string name="privacy_backup_password">Backup-Passwort</string>
     <string name="privacy_backup_password_body">Dieses Backup enthält API-Schlüssel und ist passwortgeschützt.</string>
@@ -242,7 +242,7 @@
     <string name="transcription_other_language">Anderer Sprachcode…</string>
     <string name="transcription_other_language_title">Anderer Sprachcode</string>
     <string name="transcription_language_code">Sprachcode</string>
-    <string name="transcription_language_placeholder">ISO-639-1-Code, zum Beispiel uk</string>
+    <string name="transcription_language_placeholder" tools:ignore="TypographyDashes">ISO-639-1-Code, zum Beispiel uk</string>
     <string name="transcription_language_invalid">Nutze zwei oder drei Buchstaben, etwa uk</string>
     <string name="transcription_status_downloading">Wird heruntergeladen: %1$d%%</string>
     <string name="transcription_status_extracting">Wird entpackt…</string>
@@ -256,7 +256,7 @@
     <string name="transcription_cancel_download">Abbrechen</string>
     <string name="transcription_cancel_download_cd">Download von %1$s abbrechen</string>
     <string name="transcription_delete_cd">%1$s löschen</string>
-    <string name="transcription_downloading_cd">%1$s wird heruntergeladen, %2$d Prozent</string>
+    <string name="transcription_downloading_cd" tools:ignore="PluralsCandidate">%1$s wird heruntergeladen, %2$d Prozent</string>
     <string name="transcription_extracting_cd">%1$s wird entpackt</string>
     <string name="transcription_model_ready">%1$s ist bereit und ausgewählt</string>
     <string name="transcription_download_failed">%1$s konnte nicht heruntergeladen werden: %2$s</string>
@@ -593,7 +593,7 @@
     <string name="import_override_chat">Bereinigungs-Modell für %1$s</string>
     <string name="import_label_tones">App-Schreibstile</string>
     <string name="import_display_not_set">nicht gesetzt</string>
-    <string name="import_display_characters">%1$d Zeichen</string>
+    <string name="import_display_characters" tools:ignore="PluralsCandidate">%1$d Zeichen</string>
     <string name="import_display_on">an</string>
     <string name="import_display_off">aus</string>
     <string name="import_pretty_host_nowhere">nirgendwo</string>

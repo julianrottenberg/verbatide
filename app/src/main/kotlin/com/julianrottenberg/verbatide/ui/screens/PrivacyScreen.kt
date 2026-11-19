@@ -154,7 +154,7 @@ fun PrivacyScreen(nav: AppNav) {
                     pw.fill('\u0000')
                     say(
                         r.fold(
-                            { context.resources.getQuantityString(R.plurals.privacy_exported_keys, it, it) },
+                            { resources.getQuantityString(R.plurals.privacy_exported_keys, it, it) },
                             { resources.getString(R.string.privacy_export_failed, it.message) },
                         ),
                     )
@@ -358,7 +358,7 @@ fun PrivacyScreen(nav: AppNav) {
                     if (it == 0) {
                         resources.getString(R.string.privacy_dialog_until_delete)
                     } else {
-                        context.resources.getQuantityString(R.plurals.privacy_keep_days, it, it)
+                        resources.getQuantityString(R.plurals.privacy_keep_days, it, it)
                     }
                 },
                 onSelect = { maxDays = it },
@@ -378,7 +378,7 @@ fun PrivacyScreen(nav: AppNav) {
                 title = stringResource(R.string.privacy_dialog_audio_cap),
                 options = listOf(10, 25, 50, 100, 250, RecordingStore.MAX_KEEP),
                 selected = audioCap,
-                label = { context.resources.getQuantityString(R.plurals.privacy_recordings_count, it, it) },
+                label = { resources.getQuantityString(R.plurals.privacy_recordings_count, it, it) },
                 description = { resources.getString(R.string.privacy_dialog_audio_cap_desc, it * 2) },
                 onSelect = { audioCap = it },
                 onDismiss = { dialog = null },

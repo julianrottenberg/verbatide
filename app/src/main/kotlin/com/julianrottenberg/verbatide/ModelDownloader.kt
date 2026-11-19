@@ -164,7 +164,13 @@ object ModelDownloader {
      * into the same paths.
      */
     fun download(ctx: Context, model: Model, onState: (DownloadState) -> Unit) {
-        download(model, modelsDir(ctx), ctx.cacheDir, onState, async = true) { url, dest, progress ->
+        val storage = ctx.getSystemService(android.os.storage.StorageManager::class.java)
+        // Allocatable bytes count space the system can free (other apps'
+        // caches), which plain usableSpace misses on a nearly full phone.
+        val freeBytes = { dir: File ->
+            runCatching { storage.getAllocatableBytes(storage.getUuidForPath(dir)) }.getOrDefault(-1L)
+        }
+        download(model, modelsDir(ctx), ctx.cacheDir, onState, async = true, freeBytes = freeBytes) { url, dest, progress ->
             downloadFile(url, dest, progress, jobs[model.archive])
         }
     }
@@ -193,6 +199,7 @@ object ModelDownloader {
         cacheDir: File,
         onState: (DownloadState) -> Unit,
         async: Boolean = true,
+        freeBytes: (File) -> Long = { -1L },
         fetch: (url: String, dest: File, onProgress: (Float) -> Unit) -> Unit,
     ): Boolean {
         val job =
@@ -210,7 +217,7 @@ object ModelDownloader {
                     }
             }
         val work = {
-            runDownload(model, modelsDir, cacheDir, job, fetch)
+            runDownload(model, modelsDir, cacheDir, job, freeBytes, fetch)
         }
         if (async) Thread(work, "model-download-${model.archive}").start() else work()
         return true
@@ -223,6 +230,7 @@ object ModelDownloader {
         modelsDir: File,
         cacheDir: File,
         job: DownloadJob,
+        freeBytes: (File) -> Long,
         fetch: (String, File, (Float) -> Unit) -> Unit,
     ) {
         // A partial download survives a dropped connection and is resumed by
@@ -236,8 +244,9 @@ object ModelDownloader {
                 return
             }
             val needed = bytesNeeded(model) - (if (tmpFile.isFile) tmpFile.length() else 0L)
-            val free = cacheDir.usableSpace
-            if (free in 1 until needed) {
+            // -1 means unknown (tests, or the system could not say): don't block.
+            val free = freeBytes(cacheDir)
+            if (free in 0 until needed) {
                 throw IllegalStateException(
                     "Not enough free space: needs about ${needed / (1024 * 1024)} MB, ${free / (1024 * 1024)} MB free",
                 )

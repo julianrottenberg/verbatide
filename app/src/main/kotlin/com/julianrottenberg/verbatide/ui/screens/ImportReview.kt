@@ -101,7 +101,7 @@ fun ImportReviewDialog(
                             applying = false
                             onMessage(
                                 result.fold(
-                                    { context.resources.getQuantityString(R.plurals.import_applied, n, n) },
+                                    { resources.getQuantityString(R.plurals.import_applied, n, n) },
                                     { resources.getString(R.string.import_failed, it.message) },
                                 ),
                             )

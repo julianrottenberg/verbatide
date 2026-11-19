@@ -352,7 +352,7 @@ private fun ModelRow(
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .semantics {
                                 contentDescription =
-                                    context.resources.getString(
+                                    resources.getString(
                                         R.string.transcription_downloading_cd,
                                         model.name,
                                         (state.fraction * 100).toInt(),

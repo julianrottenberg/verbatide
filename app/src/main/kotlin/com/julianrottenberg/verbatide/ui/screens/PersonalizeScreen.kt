@@ -38,8 +38,8 @@ fun PersonalizeScreen(nav: AppNav) {
             val on = DictionaryManager.enabled(prefs)
             when {
                 n == 0 -> resources.getString(R.string.personalize_dictionary_hint)
-                !on -> context.resources.getQuantityString(R.plurals.personalize_entries_off, n, n)
-                else -> context.resources.getQuantityString(R.plurals.personalize_entries, n, n)
+                !on -> resources.getQuantityString(R.plurals.personalize_entries_off, n, n)
+                else -> resources.getQuantityString(R.plurals.personalize_entries, n, n)
             }
         }
     val tonesSummary =
@@ -48,7 +48,7 @@ fun PersonalizeScreen(nav: AppNav) {
             if (n == 0) {
                 resources.getString(R.string.personalize_tones_hint)
             } else {
-                context.resources.getQuantityString(R.plurals.personalize_apps_with_tone, n, n)
+                resources.getQuantityString(R.plurals.personalize_apps_with_tone, n, n)
             }
         }
 
