@@ -1,4 +1,6 @@
+// Top-level build file. Versions live in gradle/libs.versions.toml.
+// AGP 9 compiles Kotlin itself, so there is no separate kotlin-android plugin.
 plugins {
-    id("com.android.application") version "8.9.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.20" apply false
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.compose) apply false
 }

@@ -1,122 +1,199 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — Phone Whisper</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy policy for Verbatide</title>
+  <meta name="description" content="What Verbatide stores, what leaves the phone, which providers receive it, and how to delete it." />
+  <meta name="color-scheme" content="light dark" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <style>
-    .legal-content {
-      max-width: 700px;
-      margin: 0 auto;
-      padding: 100px 24px 120px;
-    }
-    .legal-content h1 {
-      font-size: 32px;
-      margin-bottom: 40px;
-    }
-    .legal-content h2 {
-      font-size: 20px;
-      margin-top: 40px;
-      margin-bottom: 16px;
-    }
-    .legal-content p {
-      margin-bottom: 16px;
-      color: var(--text-secondary);
-    }
-    .legal-content ul {
-      margin-bottom: 24px;
-      margin-left: 20px;
-      color: var(--text-secondary);
-    }
-    .legal-content li {
-      margin-bottom: 8px;
-    }
-    .back-home {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 500;
-      margin-bottom: 32px;
-    }
-  </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-  <nav id="nav">
-    <div class="nav-inner">
-      <a href="index.html" class="nav-logo">
-        <svg class="nav-icon" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect width="40" height="40" rx="10" fill="var(--accent)"/>
-          <rect x="16" y="9" width="8" height="14" rx="4" fill="white"/>
-          <path d="M11 21c0 4.97 4.03 9 9 9s9-4.03 9-9" stroke="white" stroke-width="2" stroke-linecap="round" fill="none"/>
-          <line x1="20" y1="30" x2="20" y2="35" stroke="white" stroke-width="2" stroke-linecap="round"/>
-          <line x1="16" y1="35" x2="24" y2="35" stroke="white" stroke-width="2" stroke-linecap="round"/>
+  <header class="site-nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html" aria-label="Verbatide home">
+        <svg viewBox="0 0 108 108" aria-hidden="true" focusable="false">
+          <rect width="108" height="108" rx="24" fill="#1F6F64" />
+          <g stroke="#fff" stroke-width="6" stroke-linecap="round">
+            <path d="M33 48v12" />
+            <path d="M43 40v28" />
+            <path d="M53 45v18" />
+          </g>
+          <g stroke="#fff" stroke-width="5" stroke-linecap="round">
+            <path d="M70 36v36M63 36h14M63 72h14" />
+          </g>
         </svg>
-        <span>Phone Whisper</span>
+        <span>Verbatide</span>
       </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#privacy">Privacy</a>
+        <a href="index.html#install">Install</a>
+        <a href="index.html#faq">FAQ</a>
+        <a class="nav-cta" href="https://git.julianrottenberg.com/julianrottenberg/verbatide/releases">Releases</a>
+      </nav>
     </div>
-  </nav>
+  </header>
 
-  <main class="legal-content">
-    <a href="index.html" class="back-home">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-      Back to home
-    </a>
+  <main id="main" class="legal">
+    <a class="back" href="index.html">← Back to home</a>
 
-    <h1>Privacy Policy</h1>
-    
-    <p>Last updated: March 2026</p>
+    <h1>Privacy policy</h1>
+    <p class="updated">Last updated: 19 November 2026</p>
 
-    <p>Phone Whisper is an Android dictation app that records speech, transcribes it, and inserts the result into text fields across apps. Your privacy is a core feature of the app, not an afterthought.</p>
+    <p>Verbatide is an Android dictation app. It records your voice while you dictate, turns it into text, and types that text into the field you were using. This page says exactly what stays on the phone, what leaves it, and when.</p>
+    <p>There is no account, no sign-up, and no server run by this project. Nothing is collected for analytics, advertising or profiling.</p>
 
-    <h2>Data handling</h2>
-    <p>Phone Whisper supports two transcription modes, giving you control over where your audio is processed.</p>
-
-    <h3>Local mode</h3>
-    <p>In local mode, audio is processed on-device using local speech recognition models. <strong>Audio does not leave your device.</strong> This is the recommended mode for maximum privacy.</p>
-
-    <h3>Cloud mode</h3>
-    <p>In cloud mode, recorded audio is sent directly from the device to OpenAI's transcription API to generate text.</p>
-    <p>If optional cleanup is enabled, the transcribed text is also sent directly from the device to OpenAI's chat API to improve punctuation, capitalization, and clarity.</p>
-
-    <h2>API keys</h2>
-    <p>If you use cloud features, your OpenAI API key is stored locally on your device in secure app storage. It is used only to authenticate requests sent directly from your device to OpenAI.</p>
-    <p><strong>I do not operate a relay server.</strong> Your keys and your data never touch any infrastructure controlled by me.</p>
-
-    <h2>Accessibility Service</h2>
-    <p>Phone Whisper uses Android Accessibility Service for the sole purpose of identifying the currently focused text field and inserting dictated text. This happens only after you explicitly interact with the floating overlay button.</p>
+    <h2>The short version</h2>
     <ul>
-      <li>It does not monitor your browsing.</li>
-      <li>It does not collect screen content for analytics.</li>
-      <li>It does not perform background automation or "keylogging."</li>
+      <li><strong>On-device mode:</strong> your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.</li>
+      <li><strong>Cloud mode:</strong> the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.</li>
+      <li><strong>Everything else:</strong> history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.</li>
+      <li><strong>Three kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, one check of an API key right after you save it, and an optional daily usage check that sends the word <code>ok</code> to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).</li>
     </ul>
 
-    <h2>Data collection</h2>
-    <p>I do not run a backend for Phone Whisper. I do not collect user accounts, analytics, crash reports, or uploaded recordings.</p>
-    <p>Third-party services you choose to use, such as OpenAI, may process data according to their own terms and privacy policies.</p>
+    <h2>What exists, and where it lives</h2>
+    <table>
+      <thead><tr><th>Data</th><th>Where it lives</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><td>Recording of your voice</td><td>Memory during a dictation; a WAV file only if "Keep recordings" is on (<code>files/recordings/</code>)</td><td>Not kept</td></tr>
+        <tr><td>Transcripts</td><td><code>files/transcription_history.json</code></td><td>Kept, 90 days / 50 MB</td></tr>
+        <tr><td>Damaged history lines</td><td><code>files/transcription_history.json.corrupt</code>, written only when a crash cut a history write short, so the text in that line is not lost</td><td>Same period as history, at most 1 MB</td></tr>
+        <tr><td>Settings</td><td>App-private preferences: providers, chains, prompts, language, tones, retention</td><td>Kept</td></tr>
+        <tr><td>API keys</td><td>Android Keystore-backed encrypted preferences</td><td>Kept until you clear them</td></tr>
+        <tr><td>Diagnostic log</td><td><code>files/verbatide.log</code>, plus a 400-line in-memory buffer</td><td>Kept, capped</td></tr>
+        <tr><td>Dictionary</td><td><code>files/dictionary.json</code></td><td>Kept</td></tr>
+        <tr><td>Downloaded models</td><td><code>files/models/</code></td><td>Kept until you delete them</td></tr>
+      </tbody>
+    </table>
+    <p>Everything above is inside the app's private storage. Other apps cannot read it without root. Verbatide never uploads these files as such; the only things that leave the phone are the ones listed under "Network requests, in full" below, each when you use the feature (a cloud dictation, a re-run from History, the benchmark, a key check).</p>
 
-    <h2>Open source</h2>
-    <p>Because trust is earned, Phone Whisper is open source. You can audit the code yourself on GitHub to verify how your data and permissions are handled.</p>
+    <h2>Audio</h2>
+    <p>Audio is recorded only between your tap to start and your tap to stop. It is held in memory as 16 kHz mono PCM. The recording stops itself at 25 MB (about 13.6 minutes).</p>
+    <ul>
+      <li><strong>On-device mode:</strong> the audio is decoded by sherpa-onnx on the phone and then dropped. It never leaves the device.</li>
+      <li><strong>Cloud mode:</strong> the audio is wrapped in a WAV file and sent as one HTTPS request to the transcription endpoint of the provider you selected. Who receives it depends on that selection:</li>
+    </ul>
+
+    <table>
+      <thead><tr><th>Provider</th><th>Host that receives the audio</th></tr></thead>
+      <tbody>
+        <tr><td>OpenAI</td><td><code>api.openai.com</code></td></tr>
+        <tr><td>Groq</td><td><code>api.groq.com</code></td></tr>
+        <tr><td>OpenRouter</td><td><code>openrouter.ai</code> (OpenRouter forwards it to the model provider)</td></tr>
+        <tr><td>Together AI</td><td><code>api.together.ai</code></td></tr>
+        <tr><td>Venice AI</td><td><code>api.venice.ai</code></td></tr>
+        <tr><td>Mistral</td><td><code>api.mistral.ai</code></td></tr>
+        <tr><td>NanoGPT</td><td><code>api.nano-gpt.com</code></td></tr>
+        <tr><td>MiniMax</td><td><code>api.minimax.io</code></td></tr>
+        <tr><td>fal.ai</td><td><code>rest.fal.ai</code> (to start an upload), then the storage URL fal returns, over https (the audio itself), then <code>queue.fal.run</code> (transcription)</td></tr>
+        <tr><td>Custom</td><td>the base URL you entered</td></tr>
+      </tbody>
+    </table>
+
+    <p>fal.ai is different from the others: the app asks <code>rest.fal.ai</code> for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.</p>
+    <p>If you turn on <strong>Keep recordings</strong>, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are not encrypted. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.</p>
+    <p><strong>On-device fallback:</strong> if the on-device model is missing or still loading, nothing is sent anywhere unless you enabled "Use the cloud if the model isn't ready". That setting is off by default. When it triggers, the app says so on screen and records the fact in the diagnostic log.</p>
+
+    <h2>Transcripts</h2>
+    <p>The text produced by transcription is used locally: dictionary replacements, voice commands, optional cleanup, insertion, and history. It leaves the phone in these cases:</p>
+    <ol>
+      <li><strong>Cleanup is on.</strong> The transcript is sent to your cleanup provider's <code>/v1/chat/completions</code> endpoint, wrapped in <code>&lt;transcript&gt;</code> tags, together with your cleanup prompt, an optional language note, optional per-app tone instructions, and the spellings from your dictionary. It is not sent if cleanup is off.</li>
+      <li><strong>You re-run cleanup</strong> from history or the Cleanup screen's "Try it" card. The transcript you selected is sent to the cleanup chain.</li>
+      <li><strong>You run a benchmark.</strong> Your kept audio goes to every transcription provider being tested, and the resulting text goes to every cleanup provider being tested. The Diagnostics screen asks before it starts.</li>
+      <li><strong>You press Copy or Share</strong> in History or on the Home screen. Copy puts the text on the Android clipboard, where other apps may read it. Share hands it to whichever app you choose from the system share sheet. Neither is a Verbatide server, but both are shared with the system.</li>
+    </ol>
+    <p>Cleanup providers are the same list as above, minus fal.ai, which has no chat endpoint. A Custom cleanup endpoint is whatever URL you entered.</p>
+    <p>If cleanup fails, the raw transcript is inserted and the failure is noted. A cleanup that changes more words than your level allows is rejected, and your original words are inserted.</p>
+    <p>The app's own screens keep transcripts out of the system's Recents thumbnails. On Android 13 and later that applies to the whole app and screenshots still work. Android 11 and 12 offer no such switch, so there the Home and History screens are marked secure, which also blocks screenshots of those two screens.</p>
+
+    <h2>API keys</h2>
+    <p>Keys are stored per provider and per pipeline stage (transcription or cleanup) in <code>EncryptedSharedPreferences</code> backed by the Android Keystore (AES-256-GCM values, AES-256-SIV keys). They are used only in the <code>Authorization</code> header of requests to the provider they belong to.</p>
+    <p>If this phone cannot provide a working keystore, a key is stored in plain app-private storage only after you confirm that in the key dialog; an import skips such keys and tells you. <strong>Privacy &amp; data › API keys</strong> shows which state you are in: "Keys are encrypted" or "Keys are NOT encrypted on this phone".</p>
+    <p>Keys are excluded from Android backup. A settings export without keys never contains them. A settings export with keys is encrypted with a password you choose before it is written (PBKDF2-HMAC-SHA256, 600,000 iterations, AES-256-GCM). There is no way to recover that password.</p>
+
+    <h2>Diagnostic log</h2>
+    <p>The log is there to answer "why did that dictation fail". It records provider names, model names, attempt numbers, timings, character counts, cleanup verdicts, HTTP status codes and error messages. Error text is passed through a redaction step that removes API keys by value and by common key patterns (<code>sk-…</code>, JWT-shaped strings, and so on).</p>
+    <p>It never records the transcript, the audio, or the text you dictated. It is capped at 400 lines in memory and 256 KB on disk, and never leaves the phone unless you copy it yourself.</p>
+
+    <h2>Settings and backups</h2>
+    <p>Settings live in app-private preferences: the provider chains, custom endpoints and model names, prompts, cleanup level, language, per-app tones, dictionary switch, history and recording limits. They contain no transcript text.</p>
+    <p>Android backup is disabled app-wide (<code>allowBackup="false"</code>). The backup and device-transfer rules also exclude the plain settings file, the encrypted key file, the history file, the recordings directory and the diagnostic log.</p>
+    <p>Settings can be exported to a file you choose. The file also carries your tones and dictionary:</p>
+    <ul>
+      <li><strong>Without keys:</strong> plain JSON. It contains no credentials, but it still contains your endpoints, model names, prompts, tones and dictionary.</li>
+      <li><strong>With keys:</strong> only available through the password-encrypted envelope described above. The password is never stored.</li>
+    </ul>
+    <p>Import from <strong>Privacy &amp; data</strong> decrypts the file if needed and shows a review before anything is written. The review leads with server changes and any key slots the file would replace or clear; a Custom endpoint whose scheme, host or port changes clears that Custom key slot unless the file supplies a new key. Below that it lists every setting change and every entry it will ignore, such as a malformed dictionary section or an old unscoped key slot. <strong>Apply</strong> is the only step that writes.</p>
+
+    <h2>Network requests, in full</h2>
+    <p>Verbatide makes a network request only in these situations:</p>
+    <table>
+      <thead><tr><th>When</th><th>What is sent</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>You dictate in cloud mode</td><td>WAV audio, model name, language, and dictionary terms where the endpoint supports a hint</td><td>Your transcription provider</td></tr>
+        <tr><td>You dictate with cleanup on</td><td>Transcript inside <code>&lt;transcript&gt;</code> tags, prompt, language note, tone, dictionary spellings</td><td>Your cleanup provider</td></tr>
+        <tr><td>You re-transcribe or re-run cleanup (on-device re-transcription sends nothing)</td><td>The kept WAV, or the selected transcript</td><td>The relevant provider chain</td></tr>
+        <tr><td>You run a benchmark</td><td>Kept audio and/or text</td><td>Every provider being tested</td></tr>
+        <tr><td>Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now)</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
+        <tr><td>When you save an API key</td><td>The same request as the usage check, once, to check the key you just entered (not for fal.ai or a Custom endpoint)</td><td>That provider</td></tr>
+        <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
+      </tbody>
+    </table>
+    <p>The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.</p>
+    <p>Cleartext HTTP is blocked by the app's network security policy, except for <code>localhost</code> and <code>127.0.0.1</code> so a self-hosted endpoint on the same device can work. Every other endpoint must be <code>https</code>.</p>
+
+    <h2>What is never collected</h2>
+    <ul>
+      <li>No account, email address or phone number.</li>
+      <li>No analytics, telemetry, advertising ID or crash reporter.</li>
+      <li>No background recording. The microphone is open only during a dictation.</li>
+      <li>No screen scraping. The accessibility service reads the focused field to insert text; it does not follow what you type, and it ignores password fields.</li>
+      <li>No transcript or audio in the diagnostic log.</li>
+    </ul>
+
+    <h2>Retention and deletion</h2>
+    <table>
+      <thead><tr><th>Data</th><th>Default retention</th><th>How to delete</th></tr></thead>
+      <tbody>
+        <tr><td>History</td><td>90 days or 50 MB, oldest first</td><td><strong>Privacy &amp; data › Delete all history</strong>, or per-entry on the history screen</td></tr>
+        <tr><td>Damaged history lines</td><td>Deleted when older than the history period or larger than 1 MB, checked when history is tidied (at most twice a day)</td><td><strong>Privacy &amp; data › Delete all history</strong></td></tr>
+        <tr><td>Recordings</td><td>Off by default; when on, 50 files by default</td><td><strong>Privacy &amp; data › Delete recordings</strong>, or turn the switch off</td></tr>
+        <tr><td>Diagnostic log</td><td>400 lines / 256 KB</td><td><strong>Diagnostics › Diagnostic log › Clear</strong></td></tr>
+        <tr><td>Dictionary</td><td>Until you delete it</td><td>Dictionary screen</td></tr>
+        <tr><td>Models</td><td>Until you delete them</td><td><strong>Transcription › model › Delete</strong></td></tr>
+        <tr><td>Keys</td><td>Until you clear them</td><td>Provider settings</td></tr>
+        <tr><td>Settings</td><td>Until you clear app data</td><td>Android app info › Storage › Clear data</td></tr>
+      </tbody>
+    </table>
+    <p>Deleting all history deletes the history file, the damaged-lines file, any half-written temporary copy, and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.</p>
+
+    <h2>Children</h2>
+    <p>Verbatide is a general-purpose dictation tool and is not directed at children. It has no account system and collects no personal information itself.</p>
+
+    <h2>Changes</h2>
+    <p>This policy describes the app as built from this repository. If the data flows change, this file changes with them. The source is public, so you can check any statement here against the code, starting with <code>WhisperAccessibilityService.kt</code>, <code>TextInjector.kt</code>, <code>ProviderConfig.kt</code>, <code>QuotaChecker.kt</code>, <code>FalTranscriber.kt</code> and <code>SecurePrefs.kt</code>.</p>
 
     <h2>Contact</h2>
-    <p>For questions about privacy, contact: <a href="mailto:pol.avms@gmail.com">pol.avms@gmail.com</a></p>
+    <p>Questions and corrections: open an issue at <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/issues">git.julianrottenberg.com/julianrottenberg/verbatide/issues</a>.</p>
+    <p>Built on Phone Whisper by kafkasl.</p>
   </main>
 
-  <footer id="footer">
-    <div class="footer-inner">
-      <div class="footer-links">
-        <a href="index.html">Home</a>
-        <span class="sep">·</span>
-        <a href="https://github.com/kafkasl/phone-whisper" target="_blank" rel="noopener">GitHub</a>
-        <span class="sep">·</span>
-        <a href="mailto:pol.avms@gmail.com">Contact</a>
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <p>Built on Phone Whisper by kafkasl.</p>
+        <p class="license">Apache License 2.0.</p>
       </div>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="index.html">Home</a>
+        <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide">Source</a>
+        <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/releases">Releases</a>
+        <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/issues">Issues</a>
+      </nav>
     </div>
   </footer>
-
 </body>
 </html>

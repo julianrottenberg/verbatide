@@ -113,8 +113,25 @@ object RecordingStore {
         }
 
     /**
-     * Deletes files that no history entry references, then the oldest ones beyond
-     * [maxFiles]. Called after a history append/delete so the two never drift.
+     * Deletes kept recordings no history entry refers to. Reads the history;
+     * call off the main thread. Does nothing when the history cannot be read,
+     * since every recording would then look unreferenced.
+     */
+    fun sweepOrphans(ctx: Context) {
+        if (count(ctx) == 0) return
+        val entries = HistoryManager.loadOrNull(ctx) ?: return
+        val ids = entries.mapNotNull { it.recording.takeIf { id -> id.isNotBlank() } }
+        prune(ctx, ids, maxFiles(AppPrefs.of(ctx)))
+    }
+
+    /** Ids of the recordings that actually exist on disk. */
+    fun existingIds(ctx: Context): Set<String> =
+        dir(ctx).listFiles()?.filter { it.isFile && it.name.endsWith(".wav") }?.map { it.name.removeSuffix(".wav") }?.toSet().orEmpty()
+
+    /**
+     * Deletes files that no entry in [keepIds] references, then the oldest
+     * ones beyond [maxFiles]. Called after a history append or delete so the
+     * two never drift.
      */
     fun prune(
         ctx: Context,
@@ -138,10 +155,11 @@ object RecordingStore {
         referenced.sortedByDescending { it.lastModified() }.drop(maxFiles.coerceAtLeast(0)).forEach { runCatching { it.delete() } }
     }
 
-    fun clear(ctx: Context) {
-        try {
-            dir(ctx).listFiles()?.forEach { runCatching { it.delete() } }
-        } catch (_: Exception) {
-        }
+    /** Deletes every kept recording. True when none is left. */
+    fun clear(ctx: Context): Boolean {
+        val d = runCatching { dir(ctx) }.getOrNull() ?: return false
+        val files = runCatching { d.listFiles() }.getOrNull() ?: return !d.exists()
+        files.forEach { runCatching { it.delete() } }
+        return files.none { runCatching { it.exists() }.getOrDefault(true) }
     }
 }

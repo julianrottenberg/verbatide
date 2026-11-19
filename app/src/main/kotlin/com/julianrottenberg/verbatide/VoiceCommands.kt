@@ -29,24 +29,33 @@ object VoiceCommands {
         ) : Command
     }
 
+    // Only phrases nobody sends as a message on their own. "Delete it",
+    // "remove that" and the like are ordinary replies ("Delete it." to a
+    // colleague) and would wipe the previous dictation instead of being typed.
     private val DELETE_PHRASES =
         setOf(
             "delete that",
-            "delete this",
-            "delete it",
             "scratch that",
             "scratch this",
             "undo that",
             "undo this",
-            "remove that",
-            "remove this",
             "delete last sentence",
             "delete the last sentence",
             "delete that sentence",
+            // German
+            "lösch das",
+            "lösche das",
+            "das löschen",
+            "streich das",
+            "streiche das",
+            "rückgängig",
+            "mach das rückgängig",
+            "letzten satz löschen",
+            "lösch den letzten satz",
         )
 
-    private val PARAGRAPH_PHRASES = setOf("new paragraph", "paragraph break")
-    private val LINE_PHRASES = setOf("new line", "next line", "line break")
+    private val PARAGRAPH_PHRASES = setOf("new paragraph", "paragraph break", "neuer absatz", "absatz")
+    private val LINE_PHRASES = setOf("new line", "next line", "line break", "neue zeile", "zeilenumbruch", "nächste zeile")
 
     /** Sentence and clause punctuation that can delimit an inline break phrase. */
     private const val PUNCT = ".,;:!?"
@@ -59,6 +68,11 @@ object VoiceCommands {
             "line break" to "\n",
             "new line" to "\n",
             "next line" to "\n",
+            // German; same rule: only between punctuation, never inside prose.
+            "neuer absatz" to "\n\n",
+            "zeilenumbruch" to "\n",
+            "neue zeile" to "\n",
+            "nächste zeile" to "\n",
         )
 
     /**
@@ -98,7 +112,9 @@ object VoiceCommands {
     fun applyInline(text: String): String {
         var out = text
         for ((phrase, replacement) in INLINE_RULES) {
-            val pattern = Regex("(?i)(^|[$PUNCT])(\\s*)" + Regex.escape(phrase) + "(\\s*[$PUNCT]?)")
+            // Punctuation (or the text's edge) on BOTH sides, as documented:
+            // "Next line is the important one." must stay prose.
+            val pattern = Regex("(?i)(^|[$PUNCT])(\\s*)" + Regex.escape(phrase) + "(\\s*(?:[$PUNCT]|$))")
             out = out.replace(pattern) { m -> m.groupValues[1] + replacement }
         }
         // Drop the spaces the removed phrase left behind, then tidy stray

@@ -1,6 +1,8 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Re-runs only the cleanup stage on text that is already transcribed.
@@ -23,102 +25,69 @@ object RedoCleanup {
         val elapsedMs: Long = 0,
     )
 
+    /** Starts the redo; the handle stops it (the History screen went away). */
     fun run(
         ctx: Context,
         text: String,
         onDone: (Outcome) -> Unit,
-    ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
-        val chain =
-            ProviderHealth
-                .chatChain(prefs)
-                .filter { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
-                .filter { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.CHAT, it) }
-        if (chain.isEmpty()) {
-            onDone(Outcome(null, "No cleanup provider with a key"))
-            return
+    ): RedoHandle {
+        val handle = RedoHandle()
+        // Same limit as live dictation. The request would be cut at the cap
+        // and the entry replaced with a cleaned copy of only its beginning.
+        if (text.length > PostProcessor.MAX_INPUT_CHARS) {
+            onDone(Outcome(null, ctx.getString(R.string.redo_too_long, PostProcessor.MAX_INPUT_CHARS)))
+            return handle
         }
-        val prompt = prefs.getString("post_processing_prompt", PostProcessor.DEFAULT_PROMPT) ?: PostProcessor.DEFAULT_PROMPT
-        val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))
-        val language = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
-        attempt(ctx, chain, 0, text, prompt, reasoning, language, onDone)
+        val prefs = AppPrefs.of(ctx)
+        val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
+        if (chain.isEmpty()) {
+            onDone(Outcome(null, ctx.getString(R.string.redo_no_cleanup_provider)))
+            return handle
+        }
+        val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString(AppPrefs.KEY_REASONING, "off"))
+        val request =
+            CleanupRequest(
+                text = text,
+                prompt = CleanupLevel.promptFor(prefs),
+                reasoning = reasoning,
+                languageHint = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")?.takeIf { it != "auto" },
+                keepTerms = DictionaryManager.outputTerms(ctx),
+                toneInstruction = "",
+            )
+        handle.chain =
+            ProviderChain(ProviderConfig.Purpose.CHAT, chain, PrefsHealthStore(prefs))
+            .runCleanup(CloudChatTransport(ctx), request) { o ->
+                onDone(
+                    when (o) {
+                        is ChainOutcome.Accepted ->
+                            Outcome(
+                                text = o.text,
+                                error = null,
+                                provider = o.provider.name.lowercase(),
+                                model = ProviderConfig.chatModelFor(prefs, o.provider),
+                                reasoning =
+                                    if (reasoning == PostProcessor.Reasoning.DEFAULT || reasoning == PostProcessor.Reasoning.AUTO) "" else reasoning.key,
+                                elapsedMs = o.ms,
+                            )
+
+                        is ChainOutcome.Failed ->
+                            Outcome(null, FailureText.forUser(o.error, ctx.uiStrings()), o.provider.name.lowercase(), ProviderConfig.chatModelFor(prefs, o.provider))
+                    },
+                )
+            }
+        return handle
     }
 
-    private fun attempt(
+    /** Coroutine adapter for non-View callers, such as the Compose history screen. */
+    suspend fun runAsync(
         ctx: Context,
-        chain: List<Provider>,
-        index: Int,
         text: String,
-        prompt: String,
-        reasoning: PostProcessor.Reasoning,
-        language: String?,
-        onDone: (Outcome) -> Unit,
-    ) {
-        val provider =
-            chain.getOrNull(index) ?: run {
-                onDone(Outcome(null, "Every cleanup provider failed"))
-                return
-            }
-        val model =
-            ProviderConfig.chatModelFor(
-                ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE),
-                provider,
-            )
-        val startedAt = System.currentTimeMillis()
-        PostProcessor.process(
-            text = text,
-            prompt = prompt,
-            apiKey = SecurePrefs.getChatApiKey(ctx, provider),
-            chatUrl =
-                ProviderConfig.chatUrlFor(
-                    ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE),
-                    provider,
-                ),
-            chatModel = model,
-            reasoning = reasoning,
-            languageHint = language,
-            keepTerms = DictionaryManager.outputTerms(ctx),
-            toneInstruction = "",
-        ) { result ->
-            val cleaned = result.text
-            if (!cleaned.isNullOrBlank()) {
-                onDone(
-                    Outcome(
-                        text = cleaned,
-                        error = null,
-                        provider = provider.name.lowercase(),
-                        model = model,
-                        reasoning =
-                            if (reasoning == PostProcessor.Reasoning.DEFAULT ||
-                                reasoning == PostProcessor.Reasoning.AUTO
-                            ) {
-                                ""
-                            } else {
-                                reasoning.key
-                            },
-                        elapsedMs = System.currentTimeMillis() - startedAt,
-                    ),
-                )
-            } else {
-                val error = result.error ?: "empty response"
-                val failure = ProviderHealth.classify(error)
-                if (failure != ProviderHealth.Failure.OTHER) {
-                    ProviderHealth.block(
-                        ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE),
-                        provider,
-                        ProviderConfig.Purpose.CHAT,
-                        error,
-                    )
+    ): Outcome =
+        suspendCancellableCoroutine { continuation ->
+            val handle =
+                run(ctx, text) { outcome ->
+                    if (continuation.isActive) continuation.resume(outcome)
                 }
-                // A rejected key or a dry account is worth trying elsewhere; a
-                // one-off network hiccup is not, because the next provider would
-                // just as likely fail and the user is waiting on a button press.
-                if (failure != ProviderHealth.Failure.OTHER && index + 1 < chain.size) {
-                    attempt(ctx, chain, index + 1, text, prompt, reasoning, language, onDone)
-                } else {
-                    onDone(Outcome(null, error, provider.name.lowercase(), model))
-                }
-            }
+            continuation.invokeOnCancellation { handle.cancel() }
         }
-    }
 }

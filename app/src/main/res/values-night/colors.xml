@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#8AB4F8</color>
-    <color name="primary_container">#1A73E8</color>
-    <color name="on_primary_container">#D2E3FC</color>
+    <!-- Mirrors ui/theme/Theme.kt (dark). Keep the two in sync. -->
+    <color name="primary">#86D5C5</color>
+    <color name="background">#0D181C</color>
+    <bool name="light_bars">false</bool>
 </resources>

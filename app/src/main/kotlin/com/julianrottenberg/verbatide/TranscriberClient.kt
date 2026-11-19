@@ -9,13 +9,11 @@ import java.io.IOException
 object TranscriberClient {
     data class Result(val text: String?, val error: String?, val language: String? = null)
 
-    private val client = OkHttpClient.Builder()
-        // Inactivity timeouts. The total budget is per call (see [budgetMs]) so a
-        // 30 s dictation keeps a short leash while a 5 min one is not cut off.
-        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
+    // Inactivity timeouts. The total budget is per call (see [budgetMs]) so a
+    // 30 s dictation keeps a short leash while a 5 min one is not cut off.
+    // Replaceable so tests can see the exact request without a network.
+    @androidx.annotation.VisibleForTesting
+    internal var client: OkHttpClient = Http.client(readSeconds = 180, writeSeconds = 30)
 
     fun parseResponse(json: String): Result = try {
         val obj = JSONObject(json)
@@ -25,7 +23,9 @@ object TranscriberClient {
                 null,
                 language = obj.optString("language", "").ifBlank { null },
             )
-            obj.has("error") -> Result(null, obj.getJSONObject("error").getString("message"))
+            // {"error": {"message": …}} and {"error": "…"} both occur; the shared
+            // extractor handles every shape providers use.
+            obj.has("error") || obj.has("message") -> Result(null, PostProcessor.extractError(obj) ?: "Unknown error")
             else -> Result(null, "Unknown response")
         }
     } catch (e: Exception) {
@@ -75,7 +75,7 @@ object TranscriberClient {
             // told which language to keep. Not all providers support it —
             // Together rejects it, so omit for Together.
             .let { b ->
-                if (!sttUrl.contains("together.ai") && !isMiniMaxUrl(sttUrl)) b.addFormDataPart("response_format", "verbose_json") else b
+                if (!Hosts.isTogether(sttUrl) && !isMiniMaxUrl(sttUrl)) b.addFormDataPart("response_format", "verbose_json") else b
             }
 
         // Pinning the language prevents drift-to-English for non-English speech.
@@ -86,7 +86,7 @@ object TranscriberClient {
         //   Fal wizper:    send language=null JSON for auto (handled in FalTranscriber).
         if (!language.isNullOrBlank()) {
             if (language == "auto") {
-                if (sttUrl.contains("together.ai")) bodyBuilder.addFormDataPart("language", "auto")
+                if (Hosts.isTogether(sttUrl)) bodyBuilder.addFormDataPart("language", "auto")
                 // else: omit -> true auto for OpenAI/Groq/OpenRouter
             } else {
                 bodyBuilder.addFormDataPart("language", language)
@@ -139,7 +139,9 @@ object TranscriberClient {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    val body = response.body?.string() ?: ""
+                    // use{}: an over-cap body throws before it is consumed, and the
+                    // connection must still be released on that path.
+                    val body = response.use { r -> runCatching { HttpBodies.readCapped(r) }.getOrElse { "" } }
                     if (!response.isSuccessful) {
                         // Keep the status code: ProviderHealth.classify() drives the
                         // backup switch from it (402 = out of quota, 401 = bad key),
@@ -165,5 +167,5 @@ object TranscriberClient {
     }
 
     /** MiniMax's ASR endpoint is OpenAI-shaped but takes `language` as a header. */
-    internal fun isMiniMaxUrl(url: String): Boolean = url.contains("minimax")
+    internal fun isMiniMaxUrl(url: String): Boolean = Hosts.isMiniMax(url)
 }

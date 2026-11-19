@@ -1,30 +1,123 @@
 # Architecture
 
-Excerpt from `HANDOFF.md` §2 (authoritative — this page is a readable mirror).
+Verbatide is a single-activity Android app (minSdk 30) with one always-on accessibility service. The activity is the configuration surface; the service is the product. Transcription, cleanup and insertion all happen while another app is in front.
 
-(read these files first)
+## The two halves
 
-- `app/build.gradle.kts` — `namespace`/`applicationId` = `com.julianrottenberg.verbatide`, `versionCode`/`versionName` (MUST bump), `signingConfigs.debug` reads the keystore from CI env vars, `androidComponents` APK rename (currently broken — see §6), `ndk abiFilters arm64-v8a`, deps include `libs/sherpa-onnx-1.13.5.aar` + `androidx.security:security-crypto`.
-- `app/src/main/AndroidManifest.xml` — `allowBackup=false` + `backup_rules`/`dataExtractionRules`, `networkSecurityConfig`, `RECORD_AUDIO`+`INTERNET` only, `WhisperAccessibilityService` with `BIND_ACCESSIBILITY_SERVICE`, `MainActivity`/`HistoryActivity`/`DictionaryActivity`.
-- `app/src/main/res/xml/{network_security_config,backup_rules,data_extraction_rules,accessibility_service_config}.xml`
-- Kotlin package: `com.julianrottenberg.verbatide` (moved from `com.kafkasl.phonewhisper` at rebrand)
-  - `WhisperAccessibilityService.kt` — state machine `IDLE/RECORDING/TRANSCRIBING`, `AudioRecord`, `WavWriter`, `showOverlay`/`FAB`, `onAccessibilityEvent` focus-aware bubble, `transcribeApi` dispatch, `handleTranscriptionResult` → `PostProcessor` → `injectText`/`HistoryManager`
-  - `TranscriberClient.kt` — generic OpenAI-compatible `multipart /v1/audio/transcriptions` + `verbose_json` handling, language param, `currentCall`/`cancel()`, 25 MB WAV cap, `response_format` omitted for `together.ai`
-  - `FalTranscriber.kt` — queue-based `https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3` → `PUT` → `https://queue.fal.run/fal-ai/wizper` + polling, `language: null` for `auto`, `Base64` fallback removed (wizper rejects `data:` with `Unsupported data URL`)
-  - `PostProcessor.kt` — chat `/v1/chat/completions` with `reasoning` param, `withLanguageGuard`, `DEV_PROMPT`/`SIMPLE_PROMPT`, response parsing, size guards, `currentCall`/`cancel()`
-  - `ProviderConfig.kt` — `Provider` enum (`OPENAI/GROQ/OPENROUTER/TOGETHER/VENICE/MISTRAL/NANOGPT/FAL/CUSTOM`), split `stt_provider`/`chat_provider` prefs + legacy `provider` fallback, `Defaults` per provider, `sttUrl/sttModel/chatUrl/chatModel` resolvers, `sttModelOverride`/`chatModelOverride` keys + `save*Override`
-  - `SecurePrefs.kt` — `EncryptedSharedPreferences` (`phonewhisper_secure`) for `stt_api_key`/`chat_api_key`/`api_key`, plain `phonewhisper` for the rest, `MasterKey AES256_GCM`
-  - `TranscriptionHistory.kt` — `filesDir/transcription_history.json`, capped by `50 MB / 90 days`, `HistoryManager`
-  - `Dictionary.kt` / `DictionaryActivity.kt` / `HistoryActivity.kt` — user dictionary (replacements on every transcript; spellings sent as STT hint to OpenAI/Groq/Mistral only)
-  - `MainActivity.kt` — all settings UI, `registerForActivityResult` SAF backup, provider picker, language picker, reasoning picker, model override rows, history/dictionary launchers
-  - `WavWriter.kt`, `ModelDownloader.kt`, `LocalTranscriber.kt`
-- `settings.gradle.kts` — `rootProject.name = "verbatide"`
-- `Makefile` — `APK := verbatide-v$(VER).apk`, uses `run-as com.julianrottenberg.verbatide`
-- `app/src/main/res/values/strings.xml` — `app_name=Verbatide`, `app_name_subtitle=Built on Phone Whisper`
+```
+MainActivity (ComponentActivity)
+  └─ VerbatideApp()                       Compose, NavHost; tab bar, or a rail from 600 dp
+       ├─ Dictate  (HomeScreen)           setup checklist, try-it field, last dictation
+       ├─ History  (HistoryScreen)        day grouping, search, detail sheet, diff
+       └─ Settings (SettingsScreen)
+            ├─ Transcription             engine, models, language, provider chain
+            ├─ Cleanup                   switch, levels, guard, reasoning, chain
+            ├─ Personalize               Dictionary, App tones, voice commands
+            ├─ Privacy & data            history, recordings, clipboard, keys, export/import
+            ├─ Diagnostics               usage check, benchmark, log viewer
+            └─ About                     version, source, releases, credits
 
-## Package layout
+WhisperAccessibilityService (AccessibilityService)   lifecycle, recording, bubble, tile
+  ├─ DictationPipeline  one dictation from "recording stopped" to delivered or failed
+  │    └─ DictationSeams.kt   the Android side of its interfaces
+  ├─ BubbleOverlay      the bubble and message windows, drag, snapping, position
+  ├─ BubbleView         the floating button, three visual modes
+  ├─ AudioCapture       16 kHz mono PCM, hard 25 MB cap enforced while recording
+  ├─ TextInjector       capture the target field, insert, clipboard, delete-last
+  ├─ FallbackPolicy     accept / try next / fail, shared by STT and cleanup
+  ├─ LocalTranscriber   sherpa-onnx, lazy load, model swapping, Whisper chunking
+  ├─ ModelFiles         model file lookup for loader and installer
+  ├─ AudioChunker       split long audio at quiet points for Whisper
+  ├─ TranscriberClient  OpenAI-compatible multipart STT
+  ├─ FalTranscriber     fal.ai storage upload + queue polling
+  ├─ PostProcessor      chat cleanup, reasoning fields, language guard
+  ├─ CleanupGuard       weighted word-change check against the level
+  ├─ DictionaryManager  replacements, vocabulary hints
+  ├─ VoiceCommands      whole-utterance and inline commands
+  ├─ HistoryManager     JSON Lines history with retention
+  ├─ RecordingStore     optional WAV per entry
+  ├─ LogStore           bounded diagnostic log
+  ├─ ProviderConfig     providers, chains, defaults, URL validation
+  ├─ ProviderHealth     24 h blocks on quota/auth failures
+  ├─ QuotaChecker       daily "can this account answer" probe
+  └─ HttpBodies         hard 2 MB cap on every response body
+```
 
-- `app/src/main/kotlin/com/julianrottenberg/verbatide/` — all app code (moved from `com.kafkasl.phonewhisper` at rebrand).
-- `app/src/main/res/xml/` — `network_security_config.xml` + `backup_rules.xml` + `data_extraction_rules.xml` + `accessibility_service_config.xml`.
-- `app/libs/sherpa-onnx-1.13.5.aar` — native Whisper/Piper runtime.
-- Signing keystore is injected by CI at build time (never committed).
+`MainActivity` does nothing but `enableEdgeToEdge()`, run the cleanup-prompt migration, and set `VerbatideApp()` as the content. Navigation, back stack and state restoration live in `ui/VerbatideApp.kt`.
+
+## Dictation pipeline
+
+The service owns what has to live in an `AccessibilityService`: lifecycle, `AudioCapture`, the bubble, focus tracking, haptics, the elapsed-time ticker, the Quick Settings tile and the accessibility-button entry point. Everything after the recorder stops is `DictationPipeline`, a plain Kotlin class whose Android dependencies arrive through small interfaces (`DictationThreads`, `FieldWriter`, `LocalStt`, `RecordingSink`, `DictationLookups`, `DictationUi`, `UiStrings`, `DictationClock`, `DictationLog`, plus the chain's `SttTransport`, `ChatTransport` and `HealthStore`). The service supplies the real ones from `DictationSeams.kt`; `DictationPipelineTest` supplies fakes that run everything inline.
+
+1. **Entry point.** The bubble's tap, the Quick Settings tile (`DictationTileService`) and the accessibility button all end in `toggleFromShortcut` → `onTap`.
+2. **Start.** `startRecording` checks `RECORD_AUDIO`, opens `AudioCapture`, calls `pipeline.invalidate()` and enters `RECORDING`. The size cap is enforced while recording; a microphone failure ends the recording, transcribes what was captured and says the recording may be incomplete.
+3. **Stop.** `stopAndTranscribe` enters `TRANSCRIBING` and calls `pipeline.start(injector::captureTarget, notice) { capture.stop() }`. On a worker thread the pipeline first captures the focused field (IPC into the foreground app, so not on the main thread), then always stops the recorder, even when the dictation was cancelled meanwhile, and only then checks the token.
+4. **Transcribe.** `use_local` selects `transcribeLocal` or `transcribeApi`.
+   - On-device: `LocalStt.ensureLoaded()` waits for a load already running and loads an installed model otherwise. If no model can be loaded, the dictation fails closed unless the cloud fallback is on, and then the result says which provider was used. Long audio is split at quiet points by `AudioChunker` (Whisper and Moonshine take 30-second pieces, the others 90), so memory stays flat and a cancel stops between pieces.
+   - Cloud: `ProviderChain.usable` builds the chain (health-ordered, key present, Custom URL set). `startStt` runs it; `FallbackPolicy` decides after every attempt, and `sttFailed` handles the end of the chain.
+5. **Post-process.** `handleTranscription` hands the text to `TranscriptProcessor.prepare`: dictionary replacements, then voice commands (whole-utterance commands become Silent, DeleteLast or Break), then the cleanup plan. `startCleanup` runs the chat chain; `TranscriptProcessor.accept` applies `CleanupGuard` on a worker thread.
+6. **Deliver.** `deliver` inserts into the captured field (`FieldWriter.insert`, i.e. `TextInjector.insert`), records history, reports the outcome, and `finish` returns the service to `IDLE`.
+
+`attemptToken` is the cancellation mechanism. `invalidate()` and `cancel()` bump it; every stage receives the token it started with and drops its result when the token has moved on. That is what stops a late provider response from being inserted into a different app. Kept audio carries the token that saved it, so a stale stage can only discard its own dictation's recording.
+
+## State and concurrency
+
+| State | Meaning | Bubble |
+|---|---|---|
+| `IDLE` | Nothing running; the bubble is visible only over a non-password text field | Dark mic |
+| `RECORDING` | `AudioCapture` is open | Red stop square, ring follows input level |
+| `TRANSCRIBING` | Waiting for STT, cleanup, or insertion | Green spinning arc |
+
+- The service and the pipeline's entry points run on the main looper. Blocking work goes to named worker threads through `DictationThreads.background` (`verbatide-stop`, `verbatide-result`, `verbatide-guard`, `verbatide-history`); chain replies, insertion and the final message are posted back to the main thread.
+- `LocalEngine` is the one on-device recognizer in the process, shared with History's re-transcribe. `decodeLock` keeps the native recognizer from being released mid-decode; `loadLock` serialises loads. The model is released after 10 idle minutes. `LocalTranscriber.resolveModel` is the single answer to "which model": the chosen one if installed, else the first installed.
+- `PendingRecording` holds the kept audio of the dictation in flight. A file is marked in flight from the moment it is written, so a retention prune never deletes it before an entry owns it.
+- `onDestroy` cancels the pipeline (no text, no history entry, no kept audio), discards the capture and releases the model.
+
+## Storage
+
+| Path / file | Content | Default retention |
+|---|---|---|
+| `SharedPreferences("phonewhisper")` | Settings, chains, prompts, limits, block state | Until app data is cleared |
+| `EncryptedSharedPreferences("phonewhisper_secure")` | API keys, owner stamps | Until cleared |
+| `SharedPreferences("app_tones")` | Tone definitions, custom tones, per-app mappings | Until cleared |
+| `files/dictionary.json` | Dictionary entries | Until deleted |
+| `files/transcription_history.json` (JSON Lines, one dictation per line) | Transcripts and metadata | 90 days / 50 MB |
+| `files/recordings/<id>.wav` | Optional kept audio | Off by default; 50 files when on |
+| `files/verbatide.log` | Diagnostic log | 400 lines / 256 KB |
+| `files/models/<archive>/` | sherpa-onnx models, with a `.complete` marker | Until deleted |
+| `cacheDir/*.tar.bz2` | Model archive being downloaded | Deleted after extraction |
+| `files/.model-staging-*` | Extraction in progress | Renamed into place or deleted |
+
+The history file is JSON Lines: each dictation appends one line, so saving costs the same however long the history is. The whole file is rewritten (through a temp file, then renamed) only for retention, a delete, an edit, or the one-time conversion of the old single-array format. A damaged line, such as a write cut off by a crash, costs that line only; it is moved to a `.corrupt` sidecar. Home reads just the newest entry and the Privacy screen just the line count, both from the end of the file. Kept recordings that no entry references are deleted when retention drops entries and on every service start.
+
+## Screens
+
+Every screen is Compose; there are no View-based activities left.
+
+- **History** (`HistoryScreen`, `HistoryViewModel`): entries grouped under Today, Yesterday or a date, with a debounced search over text, raw text and provider/model. Tapping an entry opens a detail sheet with copy, share, play the kept recording, re-transcribe it, re-run cleanup and delete. When cleanup changed the text, the sheet shows a word diff under "What cleanup changed", with a spoken description for TalkBack. The overflow menu clears all history after a confirmation that names the count.
+- **Re-running cleanup** from History applies `CleanupGuard` with the current level and the same reject-and-keep rule as live dictation; a rejected answer leaves the entry untouched and says why. It does not apply a per-app tone allowance, because the entry does not record the target app.
+- **Dictionary** (`DictionaryScreen`): on/off switch, add/edit/delete with undo, duplicate and empty-pattern checks. Enabled spellings are sent as hints to providers that take one, and replacements rewrite whole words in every transcript.
+- **App tones** (`TonesScreen`): the built-in tones plus custom ones, an editable instruction per tone, a reset to the built-in instruction, and assignment of installed apps. Instruction edits and app selections are staged locally until their own Save.
+- **Import review** (`ImportReview.kt`): `SettingsBackup.plan` describes the file without writing anything; `apply` writes only after **Apply**. The review leads with server changes (Custom endpoint scheme, host, port) and key slots that would be replaced or cleared, then every setting change, then every ignored entry. A malformed dictionary section and an unscoped legacy key slot are refused.
+
+## Accessibility surface
+
+`res/xml/accessibility_service_config.xml` subscribes to `typeViewFocused`, `typeViewAccessibilityFocused`, `typeViewClicked`, `typeWindowStateChanged`, `typeWindowsChanged` and `typeWindowContentChanged`. Text-change and selection-change events are absent on purpose. Flags are `flagRetrieveInteractiveWindows`, `flagIncludeNotImportantViews` and `flagRequestAccessibilityButton`, with `canRetrieveWindowContent="true"`.
+
+`updateBubbleVisibility` shows the bubble when a focused node passes `TextInjector.isTextInput` (editable, `EditText`, `TerminalView`, `ACTION_SET_TEXT`, or a labelled custom paste action), or whenever the state is not `IDLE`. Password nodes fail `isTextInput` and therefore hide the bubble.
+
+## Providers and health
+
+`ProviderConfig` owns the provider enum, per-provider defaults, split STT/chat chains, per-provider model overrides, and custom URL validation. `ProviderHealth` owns the 24-hour block table, keyed by provider and purpose. `QuotaChecker` owns the daily probe and its cached summary. `FallbackPolicy` turns one attempt's result into accept, try-next or fail, for transcription and cleanup alike: an empty answer moves on without parking, a quota or auth failure parks the provider for 24 hours, and any other failure (timeout, server error, refused request) moves on to the next provider without parking it. Parked providers move to the back of the chain instead of being skipped, so a chain of parked providers is still tried.
+
+Everything except fal.ai uses `TranscriberClient` (multipart) and `PostProcessor` (JSON chat). Both read response bodies through `HttpBodies`, which caps a body at 2 MB. fal.ai has its own client because Wizper rejects `data:` URLs and needs a storage upload plus queue polling. MiniMax has two transport quirks handled in place: the ASR language is an HTTP header, and cleanup always sends `reasoning_effort=low`.
+
+## Build shape
+
+- One Gradle module, `:app`; one vendored AAR, `app/libs/sherpa-onnx-1.13.5.aar` (checksummed in CI).
+- Compose BOM 2026.09.00, Material 3, Navigation Compose. AppCompat and the Material Components library are not used.
+- Release builds enable R8 and resource shrinking; `proguard-rules.pro` keeps the sherpa-onnx JNI surface. The `profileinstaller` dependency installs the baseline profiles that Compose and AndroidX ship.
+- Release APKs are `arm64-v8a` only unless `-Pverbatide.extraAbis` is passed.
+- CI is Forgejo-first: the same workflow file runs on the Forgejo runner, and a `v*` tag publishes the signed APK there. GitHub is a read-only mirror.
+
+See [build-and-ci.md](build-and-ci.md) for the pipeline and [security.md](security.md) for why the boundaries above are drawn where they are.

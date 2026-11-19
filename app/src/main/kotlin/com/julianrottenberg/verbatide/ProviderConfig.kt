@@ -1,6 +1,7 @@
 package com.julianrottenberg.verbatide
 
 import android.content.SharedPreferences
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Provider configuration with split STT / chat selection so users can mix,
@@ -33,17 +34,17 @@ object ProviderConfig {
     // -----------------------------------------------------------------------
     // Stored keys (split per purpose + legacy fallback)
     // -----------------------------------------------------------------------
-    private const val KEY_PROVIDER = "provider" // legacy single key
-    private const val KEY_STT_PROVIDER = "stt_provider"
-    private const val KEY_CHAT_PROVIDER = "chat_provider"
-    private const val KEY_CUSTOM_STT_URL = "custom_stt_base_url"
-    private const val KEY_CUSTOM_STT_MODEL = "custom_stt_model"
+    internal const val KEY_PROVIDER = "provider" // legacy single key
+    internal const val KEY_STT_PROVIDER = "stt_provider"
+    internal const val KEY_CHAT_PROVIDER = "chat_provider"
+    internal const val KEY_CUSTOM_STT_URL = "custom_stt_base_url"
+    internal const val KEY_CUSTOM_STT_MODEL = "custom_stt_model"
     private const val KEY_STT_MODEL_OVERRIDE = "stt_model_override"
     private const val KEY_CHAT_MODEL_OVERRIDE = "chat_model_override"
-    private const val KEY_CUSTOM_CHAT_URL = "custom_chat_base_url"
-    private const val KEY_CUSTOM_CHAT_MODEL = "custom_chat_model"
-    private const val KEY_STT_CHAIN = "stt_chain"
-    private const val KEY_CHAT_CHAIN = "chat_chain"
+    internal const val KEY_CUSTOM_CHAT_URL = "custom_chat_base_url"
+    internal const val KEY_CUSTOM_CHAT_MODEL = "custom_chat_model"
+    internal const val KEY_STT_CHAIN = "stt_chain"
+    internal const val KEY_CHAT_CHAIN = "chat_chain"
     val sttProviders: List<Provider> get() = Provider.entries.filter { it.supportsStt }
     val chatProviders: List<Provider> get() = Provider.entries.filter { it.supportsChat }
 
@@ -177,7 +178,6 @@ object ProviderConfig {
         CHAT("Cleanup"),
         ;
 
-        /** Providers that can serve this half of the pipeline. */
         /**
          * Providers that can serve this half of the pipeline. Custom is included
          * so the picker can offer it, but it is only usable once a URL is set —
@@ -279,6 +279,38 @@ object ProviderConfig {
         val current = chain(prefs, purpose)
         saveChain(prefs, purpose, listOf(provider) + current.filter { it != provider })
     }
+    /** The page where an account holder creates an API key; null for Custom. Checked 2026-11. */
+    fun keysPage(provider: Provider): String? =
+        when (provider) {
+            Provider.OPENAI -> "https://platform.openai.com/api-keys"
+            Provider.GROQ -> "https://console.groq.com/keys"
+            Provider.OPENROUTER -> "https://openrouter.ai/settings/keys"
+            Provider.TOGETHER -> "https://api.together.ai/settings/api-keys"
+            Provider.VENICE -> "https://venice.ai/settings/api"
+            Provider.MISTRAL -> "https://console.mistral.ai/api-keys"
+            Provider.NANOGPT -> "https://nano-gpt.com/api"
+            Provider.MINIMAX -> "https://platform.minimax.io/user-center/basic-information/interface-key"
+            Provider.FAL -> "https://fal.ai/dashboard/keys"
+            Provider.CUSTOM -> null
+        }
+
+    /**
+     * The guided cloud setup on Home, after the key for [provider] was saved
+     * and checked: dictation moves to that service unless the service turned
+     * the key down. True when it switched. A key that could not be checked
+     * (no network, fal.ai) still switches; the first dictation will tell.
+     */
+    fun useCloudAfterKeyCheck(
+        prefs: SharedPreferences,
+        provider: Provider,
+        check: QuotaChecker.KeyCheck,
+    ): Boolean {
+        if (check == QuotaChecker.KeyCheck.REJECTED || check == QuotaChecker.KeyCheck.NO_CREDIT) return false
+        select(prefs, Purpose.STT, provider)
+        prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).apply()
+        return true
+    }
+
     fun appendToChain(
         prefs: SharedPreferences,
         purpose: Purpose,
@@ -316,15 +348,6 @@ object ProviderConfig {
         current.add(to, provider)
         saveChain(prefs, purpose, current)
     }
-
-    /** "1. Mistral → 2. MiniMax" for the settings row. */
-    fun chainSummary(
-        prefs: SharedPreferences,
-        purpose: Purpose,
-    ): String =
-        chain(prefs, purpose)
-            .mapIndexed { i, p -> "${i + 1}. ${p.displayName}" }
-            .joinToString("  →  ")
 
     private fun legacySelected(
         prefs: SharedPreferences,
@@ -366,7 +389,6 @@ object ProviderConfig {
         return defaultsFor(provider).sttUrl
     }
 
-    fun sttUrl(prefs: SharedPreferences): String = sttUrlFor(prefs, selectedStt(prefs))
 
     fun sttModelFor(prefs: SharedPreferences, provider: Provider): String {
         if (provider == Provider.FAL) return FAL_DEFAULTS.sttModel
@@ -404,10 +426,6 @@ object ProviderConfig {
 
     fun chatModel(prefs: SharedPreferences): String = chatModelFor(prefs, selectedChat(prefs))
 
-    fun saveProvider(prefs: SharedPreferences, provider: Provider) {
-        prefs.edit().putString(KEY_PROVIDER, provider.name.lowercase()).apply()
-    }
-
     fun saveSttProvider(prefs: SharedPreferences, provider: Provider) {
         prefs.edit().putString(KEY_STT_PROVIDER, provider.name.lowercase()).apply()
     }
@@ -419,44 +437,13 @@ object ProviderConfig {
     // -----------------------------------------------------------------------
     // Backup (fallback) provider
     // -----------------------------------------------------------------------
-    private const val KEY_BACKUP_PROVIDER = "backup_provider"
-
-    /**
-     * Providers eligible as a fallback. One backup covers both halves — STT
-     * *and* cleanup — so it has to support both. fal.ai is STT-only and Custom
-     * points at a single self-hosted endpoint, so neither qualifies.
-     */
-    val backupProviders: List<Provider>
-        get() = Provider.entries.filter { it.supportsStt && it.supportsChat && it != Provider.CUSTOM }
+    internal const val KEY_BACKUP_PROVIDER = "backup_provider"
 
     /** Null means "no fallback configured" — unlike [fromString], which defaults to OpenAI. */
     fun backupProvider(prefs: SharedPreferences): Provider? {
         val raw = prefs.getString(KEY_BACKUP_PROVIDER, null)?.trim().orEmpty()
         if (raw.isBlank()) return null
         return Provider.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
-    }
-
-    /** Passing null clears the fallback. */
-    fun saveBackupProvider(
-        prefs: SharedPreferences,
-        provider: Provider?,
-    ) {
-        val editor = prefs.edit()
-        if (provider == null) {
-            editor.remove(KEY_BACKUP_PROVIDER)
-        } else {
-            editor.putString(KEY_BACKUP_PROVIDER, provider.name.lowercase())
-        }
-        editor.apply()
-    }
-
-    fun backupSummary(prefs: SharedPreferences): String {
-        val p = backupProvider(prefs) ?: return "None — a failed request just shows an error"
-        if (p == selectedStt(prefs) || p == selectedChat(prefs)) {
-            return "${p.displayName} is already in use — pick a different provider"
-        }
-        val d = defaultsFor(p)
-        return "${p.displayName} · ${d.sttModel} · ${d.chatModel}"
     }
 
     fun customSttUrl(prefs: SharedPreferences): String =
@@ -545,15 +532,18 @@ object ProviderConfig {
         }.apply()
     }
 
+    /**
+     * A Custom address the HTTP client can actually use. Parsed by OkHttp
+     * itself (java.net.URL let an out-of-range port through, which then threw
+     * while a dictation built its request), and without user:password@: a
+     * credential in the address would travel with every request and show up
+     * wherever the address does.
+     */
     fun isValidCustomUrl(raw: String): Boolean {
         val t = raw.trim()
         if (t.isBlank()) return false
-        return try {
-            val u = java.net.URL(t)
-            (u.protocol == "https" || u.protocol == "http") && u.host.isNotBlank()
-        } catch (_: Exception) {
-            false
-        }
+        val u = t.toHttpUrlOrNull() ?: return false
+        return (u.scheme == "https" || u.scheme == "http") && u.host.isNotBlank() && u.username.isEmpty() && u.password.isEmpty()
     }
 
     fun validateCustomUrlOrNull(raw: String): String? {
@@ -565,57 +555,11 @@ object ProviderConfig {
 
     fun isLoopbackHttp(url: String): Boolean = try {
         val u = java.net.URL(url)
-        u.protocol == "http" && (u.host == "localhost" || u.host == "127.0.0.1" || u.host == "::1")
+        // Matches network_security_config.xml, which permits cleartext only
+        // for these two names. (java.net.URL reports an IPv6 literal as
+        // "[::1]", so "::1" never matched here anyway.)
+        u.protocol == "http" && (u.host == "localhost" || u.host == "127.0.0.1")
     } catch (_: Exception) { false }
 
     private fun normalizeUrl(raw: String): String = raw.trim().trimEnd('/')
-
-    /** Human-readable summary. Shows split selection when STT != chat. */
-    fun summary(prefs: SharedPreferences): String {
-        val stt = selectedStt(prefs)
-        val chat = selectedChat(prefs)
-        if (stt == chat) {
-            val p = stt
-            val d = defaultsFor(p)
-            return when (p) {
-                Provider.CUSTOM -> {
-                    val su = sttUrl(prefs)
-                    val cu = chatUrl(prefs)
-                    if (su == cu) "Custom · $su" else "Custom · STT: ${shortHost(su)} · Chat: ${shortHost(cu)}"
-                }
-                Provider.FAL -> "fal.ai · wizper"
-                else -> "${p.displayName} · STT: ${d.sttModel} · Chat: ${d.chatModel}"
-            }
-        }
-        fun label(p: Provider, d: Defaults): String = when (p) {
-            Provider.CUSTOM -> shortHost(if (p == selectedStt(prefs)) sttUrl(prefs) else chatUrl(prefs))
-            Provider.FAL -> "wizper"
-            else -> d.sttModel.takeIf { p == stt } ?: d.chatModel
-        }
-        val sttD = defaultsFor(stt)
-        val chatD = defaultsFor(chat)
-        return "STT: ${stt.displayName} (${label(stt, sttD)}) · Cleanup: ${chat.displayName} (${label(chat, chatD)})"
-    }
-
-    fun sttSummary(prefs: SharedPreferences): String {
-        val p = selectedStt(prefs)
-        val d = defaultsFor(p)
-        return when (p) {
-            Provider.CUSTOM -> customSttUrl(prefs).ifBlank { d.sttUrl }.let { shortHost(it) + " · " + customSttModel(prefs).ifBlank { d.sttModel } }
-            Provider.FAL -> "fal.ai · wizper"
-            else -> "${p.displayName} · ${d.sttModel}"
-        }
-    }
-
-    fun chatSummary(prefs: SharedPreferences): String {
-        val p = selectedChat(prefs)
-        val d = defaultsFor(p)
-        return when (p) {
-            Provider.CUSTOM -> customChatUrl(prefs).ifBlank { d.chatUrl }.let { shortHost(it) + " · " + customChatModel(prefs).ifBlank { d.chatModel } }
-            else -> "${p.displayName} · ${d.chatModel}"
-        }
-    }
-
-    private fun shortHost(url: String): String =
-        try { java.net.URL(url).host } catch (_: Exception) { url }
 }

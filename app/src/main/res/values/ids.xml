@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="action_discard_recording" type="id" />
+    <item name="action_move_other_side" type="id" />
+    <item name="action_move_up" type="id" />
+    <item name="action_move_down" type="id" />
+</resources>

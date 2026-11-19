@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to the same PR or branch cancels the older run. Tag builds are
+# never cancelled: a release that is half-published is worse than a slow one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,13 +29,31 @@ jobs:
       # red builds produced no issue and looked like a dead container.
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Nothing here pushes; leaving the token in .git/config only gives a
           # compromised step a credential it never needed.
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - name: Validate Gradle wrapper JAR
+        # Fails the build if gradle-wrapper.jar is not a published Gradle wrapper.
+        # distributionSha256Sum pins the distribution zip; this checks the jar.
+        # Checked against Gradle's published checksum for the 9.9.1 wrapper
+        # (services.gradle.org/distributions/gradle-9.9.1-wrapper.jar.sha256).
+        # A shell check instead of gradle/actions/wrapper-validation: the
+        # Forgejo runner resolves actions through a mirror that may not carry
+        # it. Update this hash together with the wrapper.
+        shell: bash
+        run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+
+      - name: Verify vendored AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          (cd app/libs && sha256sum -c SHA256SUMS)
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "17"
@@ -48,8 +72,12 @@ jobs:
             echo "No preinstalled SDK at $SDK — fetching commandline-tools"
             SDK="$HOME/android-sdk"
             mkdir -p "$SDK/cmdline-tools"
-            curl -fsSL -o /tmp/tools.zip \
+            curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/tools.zip \
               https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            # SHA-256 of this zip as downloaded on 2026-11-19. Checked before
+            # unzip so a changed download never reaches the extractor. Re-measure
+            # when the commandlinetools revision in the URL changes.
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/tools.zip" | sha256sum -c -
             unzip -q /tmp/tools.zip -d "$SDK/cmdline-tools"
             mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
             echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
@@ -59,7 +87,7 @@ jobs:
           # `yes` SIGPIPEs when sdkmanager exits; forgejo-runner/act runs bash with
           # -o pipefail (GitHub does not), so a bare `yes |` fails the step with 141.
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Runner resources
         shell: bash
@@ -75,6 +103,13 @@ jobs:
             cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true
           } | tee -a /tmp/verbatide-build.log
 
+      - name: Docs name only code that exists
+        # Every identifier the developer docs put in backticks must still be in
+        # the sources, so a refactor cannot leave the architecture page
+        # describing functions that are gone.
+        shell: bash
+        run: ./scripts/check-doc-symbols.sh
+
       - name: Build debug APK
         shell: bash
         # Heap, worker count and in-process Kotlin live in gradle.properties so
@@ -85,12 +120,77 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew assembleDebug --stacktrace --no-daemon
 
-      - name: Run unit tests
+      - name: Unit, Robolectric and coverage tests
+        # All JVM tests, plus the Compose flows where a mistake costs data or privacy, the
+        # accessibility checks on every screen, TextInjector against fake node
+        # trees, and the keystore/dictionary storage rules, run together with
+        # the JVM tests under JaCoCo. A 768 MB test heap fits the 2 GiB
+        # container. Robolectric runs offline against an Android runtime jar
+        # that Gradle resolved and checked against verification-metadata.xml.
+        # Line or branch coverage below its floor fails the build, so tests
+        # cannot quietly erode; raise the floors as coverage grows.
         shell: bash
+        env:
+          COVERAGE_FLOOR: "55"
+          BRANCH_FLOOR: "42"
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew testDebugUnitTest --stacktrace --no-daemon
+          ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport \
+            -Pverbatide.robolectric -Pverbatide.testHeap=768m -Pverbatide.coverage --stacktrace --no-daemon
+          REPORT=app/build/reports/coverage/test/debug/report.xml
+          # The report-level totals are the last counters in the file.
+          totals="$(tail -c 4000 "$REPORT" | grep -o '<counter type="[A-Z]*" missed="[0-9]*" covered="[0-9]*"/>')"
+          pct() {
+            printf '%s\n' "$totals" | grep "type=\"$1\"" | tail -n 1 \
+              | sed -E 's/.*missed="([0-9]+)" covered="([0-9]+)".*/\1 \2/' \
+              | awk '{ printf "%.1f", 100 * $2 / ($1 + $2) }'
+          }
+          LINE="$(pct LINE)"; BRANCH="$(pct BRANCH)"
+          echo "Coverage: lines $LINE %, branches $BRANCH %"
+          awk -v l="$LINE" -v f="$COVERAGE_FLOOR" 'BEGIN { exit (l + 0 < f + 0) }' \
+            || { echo "::error::line coverage $LINE % is below the floor of $COVERAGE_FLOOR %"; exit 1; }
+          awk -v b="$BRANCH" -v f="$BRANCH_FLOOR" 'BEGIN { exit (b + 0 < f + 0) }' \
+            || { echo "::error::branch coverage $BRANCH % is below the floor of $BRANCH_FLOOR %"; exit 1; }
+
+      - name: Lint
+        shell: bash
+        # Android Lint errors fail the build (app/build.gradle.kts, lint {}).
+        # It caught an API-33-only call that would have crashed imports on
+        # Android 11 and 12, and a missing permission.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew lintDebug --stacktrace --no-daemon
+
+      - name: Vulnerability scan of what the APK ships (OSV)
+        shell: bash
+        # Every module in the release runtime classpath, as Gradle resolves
+        # it, checked against osv.dev; a known vulnerability in any of them
+        # fails the build. The scanner is pinned by SHA-256 like the other
+        # downloaded tools. Build tools (AGP, lint, Robolectric) never ship and
+        # are reported weekly instead (dependency-updates.yml).
+        env:
+          OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64
+          OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew :app:osvLockfile --no-daemon -q
+          curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/osv-scanner "$OSV_URL"
+          echo "$OSV_SHA256  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner scan source --lockfile app/build/osv/gradle.lockfile
+
+      - name: Build release APK (R8 check)
+        shell: bash
+        # Unsigned here (no keystore secrets in this job). Catches R8 and
+        # resource-shrinking failures on every push, not first on a release
+        # tag; a dropped transitive dependency once broke minification.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew assembleRelease --stacktrace --no-daemon
 
       - name: Rename APK to verbatide
         run: |
@@ -106,14 +206,14 @@ jobs:
         # (it still supports v3, which GitHub has sunset). CI artifacts are a
         # GitHub nicety — on Forgejo the release job ships the APK instead.
         if: github.server_url == 'https://github.com'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verbatide-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
       - name: Upload APK (legacy app-debug.apk fallback)
         if: github.server_url == 'https://github.com'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verbatide-debug-apk-legacy
           path: app/build/outputs/apk/debug/app-debug.apk
@@ -124,12 +224,25 @@ jobs:
         # from the dev laptop, so a red run is otherwise invisible. On failure
         # the captured step log is posted as a repo issue, which the API can
         # read back.
-        if: failure()
+        if: failure() && !cancelled()
         shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
+          # The log is a raw tee copy, so the runner's secret masking does not
+          # apply to it. Replace every non-empty secret value this job holds.
+          scrub() {
+            local text="$1" name value
+            for name in TOKEN; do
+              value="${!name:-}"
+              [ -n "$value" ] || continue
+              text="${text//"$value"/"***"}"
+            done
+            # Credential-shaped strings a tool may have printed (provider keys,
+            # bearer headers) go too, not only the values this job holds.
+            printf '%s' "$text" | sed -E 's/(Bearer |token |sk-|gsk_|sk-or-)[A-Za-z0-9._~+\/=-]{8,}/\1***/g'
+          }
           REPO="$GITHUB_REPOSITORY"
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
             API="https://api.github.com"
@@ -144,6 +257,7 @@ jobs:
           else
             TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           fi
+          TAIL="$(scrub "$TAIL")"
           ESCAPED="$(printf '%s' "$TAIL" \
             | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/[[:cntrl:]]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
@@ -175,14 +289,32 @@ jobs:
           echo "=== job started at $(date -u +%FT%TZ) ===" > /tmp/verbatide-ci.log
           echo "ref=${GITHUB_REF:-unset} sha=${GITHUB_SHA:-unset} runner=${RUNNER_NAME:-unset}"
           echo "pwd=$(pwd)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Full history: the Forgejo release step below derives release
           # notes from the commit log between the previous tag and this one.
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - name: Validate Gradle wrapper JAR
+        # Fails the build if gradle-wrapper.jar is not a published Gradle wrapper.
+        # distributionSha256Sum pins the distribution zip; this checks the jar.
+        # Checked against Gradle's published checksum for the 9.9.1 wrapper
+        # (services.gradle.org/distributions/gradle-9.9.1-wrapper.jar.sha256).
+        # A shell check instead of gradle/actions/wrapper-validation: the
+        # Forgejo runner resolves actions through a mirror that may not carry
+        # it. Update this hash together with the wrapper.
+        shell: bash
+        run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+
+      - name: Verify vendored AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          (cd app/libs && sha256sum -c SHA256SUMS)
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "17"
@@ -205,8 +337,12 @@ jobs:
             echo "No preinstalled SDK at $SDK — fetching commandline-tools"
             SDK="$HOME/android-sdk"
             mkdir -p "$SDK/cmdline-tools"
-            curl -fsSL -o /tmp/tools.zip \
+            curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/tools.zip \
               https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            # SHA-256 of this zip as downloaded on 2026-11-19. Checked before
+            # unzip so a changed download never reaches the extractor. Re-measure
+            # when the commandlinetools revision in the URL changes.
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/tools.zip" | sha256sum -c -
             unzip -q /tmp/tools.zip -d "$SDK/cmdline-tools"
             mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
             echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
@@ -214,7 +350,7 @@ jobs:
           CMDLINE="$SDK/cmdline-tools"
           SDKMANAGER="$(find "$CMDLINE" -name sdkmanager -print -quit)"
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Build release APK
         # Release build type: not debuggable, signed with the production key.
@@ -223,6 +359,8 @@ jobs:
         # app/build.gradle.kts — without them Gradle builds an *unsigned* APK
         # that Android refuses to install, so a missing secret has to fail here
         # instead of attaching nothing to the release.
+        # This step's output is teed into the posted log, so the failure
+        # reporter scrubs these values from it (see that step).
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -253,6 +391,41 @@ jobs:
           VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           cp "$APK" "app/build/outputs/apk/release/verbatide-v${VER}.apk"
           ls -lh app/build/outputs/apk/release/
+
+      - name: Verify the signed APK and write its checksum
+        # A broken signature or a debug-signed APK fails here instead of on a
+        # user's phone. The SHA-256 is published next to the APK so a download
+        # can be checked with `sha256sum -c`. The signer must be the release
+        # certificate pinned below (the same one README.md publishes), so a
+        # swapped keystore secret cannot ship silently. The repository variable
+        # SIGNING_CERT_SHA256 overrides the pin only for a planned key rotation.
+        shell: bash
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-ci.log) 2>&1
+          echo "=== Verify the signed APK ==="
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          APKSIGNER="$SDK/build-tools/36.0.0/apksigner"
+          cd app/build/outputs/apk/release
+          APK="$(ls verbatide-v*.apk)"
+          OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$OUT"
+          printf '%s\n' "$OUT" | grep -Eq "Verified using v(2|3|3\.1) scheme .*: true" \
+            || { echo "::error::$APK has no valid v2/v3 signature"; exit 1; }
+          if printf '%s\n' "$OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::$APK is signed with a debug key"
+            exit 1
+          fi
+          CERT="$(printf '%s\n' "$OUT" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')"
+          WANT="$(printf '%s' "${EXPECTED_CERT_SHA256:-40388b79a3c78a73fa746c12e62794f577cb87e33b2a17c6f0c4d136bd1bb416}" | tr -d ': ' | tr 'A-F' 'a-f')"
+          if [ "$CERT" != "$WANT" ]; then
+            echo "::error::signing certificate $CERT is not the pinned release certificate $WANT"
+            exit 1
+          fi
+          sha256sum "$APK" > "$APK.sha256"
+          cat "$APK.sha256"
 
         # The Forgejo runner pre-clones every `uses:` action in the job file
         # at job start (before evaluating step conditions), and its tools
@@ -286,6 +459,7 @@ jobs:
             TAG="$GITHUB_REF_NAME"
             APK="$(ls app/build/outputs/apk/release/verbatide-*.apk)"
             [ -f "$APK" ] || { echo "::error::no APK found"; exit 1; }
+            [ -f "$APK.sha256" ] || { echo "::error::no checksum for $APK"; exit 1; }
 
             PREV="$(git describe --tags --abbrev=0 HEAD~1 2>/dev/null || true)"
             if [ -n "$PREV" ]; then
@@ -293,6 +467,8 @@ jobs:
             else
               LOG="$(git log --oneline --no-decorate -20)"
             fi
+            SUM="$(cut -d' ' -f1 "$APK.sha256")"
+            LOG="$(printf 'SHA-256 of %s: %s\n\n%s' "$(basename "$APK")" "$SUM" "$LOG")"
             BODY="\"$(printf '%s' "$LOG" | json_escape)\""
 
             if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
@@ -314,10 +490,14 @@ jobs:
               echo "Created release $TAG (id $ID)"
             else
               echo "Release $TAG already exists (id $ID)"
-              # Both APIs reject duplicate asset names — drop an existing one
-              # first (the two hosts also use different DELETE paths).
+            fi
+
+            for FILE in "$APK" "$APK.sha256"; do
+              NAME="$(basename "$FILE")"
+              # Both APIs reject duplicate asset names — on a re-run drop the
+              # existing one first (the two hosts use different DELETE paths).
               AID="$(printf '%s' "$REL" | tr '{' '\n' \
-                     | grep -F "\"name\":\"$(basename "$APK")\"" | head -n 1 | json_first_id || true)"
+                     | grep -F "\"name\":\"$NAME\"" | head -n 1 | json_first_id || true)"
               if [ -n "${AID:-}" ]; then
                 if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
                   DEL="$API/repos/$REPO/releases/assets/$AID"
@@ -325,15 +505,14 @@ jobs:
                   DEL="$API/repos/$REPO/releases/$ID/assets/$AID"
                 fi
                 curl -fsS -X DELETE -H "Authorization: token $TOKEN" "$DEL" > /dev/null
-                echo "Deleted existing asset $(basename "$APK") (id $AID)"
+                echo "Deleted existing asset $NAME (id $AID)"
               fi
-            fi
-
-            curl -fsS -X POST -H "Authorization: token $TOKEN" \
-              -H "Content-Type: application/octet-stream" \
-              --data-binary "@$APK" \
-              "$UPLOAD/repos/$REPO/releases/$ID/assets?name=$(basename "$APK")" > /dev/null
-            echo "Uploaded $(basename "$APK") to release $TAG"
+              curl -fsS -X POST -H "Authorization: token $TOKEN" \
+                -H "Content-Type: application/octet-stream" \
+                --data-binary "@$FILE" \
+                "$UPLOAD/repos/$REPO/releases/$ID/assets?name=$NAME" > /dev/null
+              echo "Uploaded $NAME to release $TAG"
+            done
           }
 
           publish
@@ -343,12 +522,29 @@ jobs:
         # from the dev laptop, so a red run is otherwise invisible. On failure
         # the captured step log is posted as a repo issue, which the API can
         # read back.
-        if: failure()
+        if: failure() && !cancelled()
         shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The log is a raw tee copy, so the runner's secret masking does not
+          # apply. These are the secrets this job uses; they are scrubbed below.
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -uo pipefail
+          scrub() {
+            local text="$1" name value
+            for name in TOKEN ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              value="${!name:-}"
+              [ -n "$value" ] || continue
+              text="${text//"$value"/"***"}"
+            done
+            # Credential-shaped strings a tool may have printed (provider keys,
+            # bearer headers) go too, not only the values this job holds.
+            printf '%s' "$text" | sed -E 's/(Bearer |token |sk-|gsk_|sk-or-)[A-Za-z0-9._~+\/=-]{8,}/\1***/g'
+          }
           REPO="$GITHUB_REPOSITORY"
           if [ "$GITHUB_SERVER_URL" = "https://github.com" ]; then
             API="https://api.github.com"
@@ -363,6 +559,7 @@ jobs:
           else
             TAIL="$(printf '%s\n\n--- tail ---\n%s' "$HEAD" "$TAIL")"
           fi
+          TAIL="$(scrub "$TAIL")"
           ESCAPED="$(printf '%s' "$TAIL" \
             | awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/[[:cntrl:]]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }')"
           REF="${GITHUB_REF_NAME:-unknown}"
@@ -371,3 +568,11 @@ jobs:
             -d "{\"title\":\"$TITLE\",\"body\":\"$ESCAPED\"}" \
             "$API/repos/$REPO/issues" > /dev/null \
             && echo "Posted the failure log as an issue: $TITLE"
+
+      - name: Remove CI keystore
+        # The Gradle build writes the decoded keystore to app/build/ci-keystore.p12.
+        # Delete it whatever the outcome; the build JVM's deleteOnExit is not enough
+        # if the JVM is killed.
+        if: always()
+        shell: bash
+        run: rm -f app/build/ci-keystore.p12

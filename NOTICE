@@ -1,0 +1,14 @@
+Verbatide
+
+Verbatide is a modified version of Phone Whisper
+(https://github.com/kafkasl/phone-whisper) by kafkasl, which is licensed under
+the Apache License, Version 2.0. Most files have been changed or rewritten;
+the git history records every change.
+
+Bundled third-party components:
+- sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0
+- ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License
+- AndroidX, Jetpack Compose and Material icons, Apache License 2.0
+- OkHttp, Apache License 2.0
+- Apache Commons Compress, Apache License 2.0
+- Tink (via androidx.security), Apache License 2.0

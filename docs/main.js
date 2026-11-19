@@ -1,171 +1,140 @@
-document.addEventListener('DOMContentLoaded', () => {
-  initChatDemo();
-  initTermuxDemo();
-});
+/* Verbatide landing page demo.
+   One animated phone: idle -> recording -> working -> text -> reset.
+   No dependencies, no network. Pauses itself under prefers-reduced-motion
+   and can always be paused with the button. */
 
-function initChatDemo() {
-  const overlayBtn = document.getElementById('overlay-btn');
-  const typedText = document.getElementById('chat-typed-text');
-  const placeholder = document.getElementById('chat-placeholder');
-  const sendBtn = document.getElementById('chat-send-btn');
+(function () {
+  "use strict";
 
-  if (!overlayBtn || !typedText || !placeholder || !sendBtn) return;
+  var root = document.getElementById("demo");
+  var bubble = document.getElementById("demo-bubble");
+  var placeholder = document.getElementById("demo-placeholder");
+  var text = document.getElementById("demo-text");
+  var cursor = document.getElementById("demo-cursor");
+  var send = document.getElementById("demo-send");
+  var toggle = document.getElementById("demo-toggle");
+  if (!root || !bubble || !placeholder || !text || !cursor || !send || !toggle) return;
 
-  const demoText = "Running five minutes late. I'll send the summary when I get there.";
-  let typingTimer;
-  let runId = 0;
+  var spoken = "Running five minutes late. I'll send the summary when I get there.";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-  const setState = (state) => {
-    overlayBtn.classList.remove('recording', 'busy');
-    if (state) overlayBtn.classList.add(state);
-  };
-
-  const clearDemo = () => {
-    clearInterval(typingTimer);
-    typedText.textContent = '';
-    placeholder.style.display = '';
-    sendBtn.classList.remove('ready');
-    setState('');
-  };
-
-  const typeText = (id) => new Promise(resolve => {
-    let i = 0;
-    placeholder.style.display = 'none';
-    typingTimer = setInterval(() => {
-      if (id !== runId) {
-        clearInterval(typingTimer);
-        resolve(false);
-        return;
+  var steps = [
+    {
+      ms: 900,
+      apply: function () {
+        bubble.className = "float-btn";
+        placeholder.hidden = false;
+        text.textContent = "";
+        cursor.hidden = true;
+        send.classList.remove("ready");
       }
-      typedText.textContent += demoText[i] || '';
-      i += 1;
-      if (i >= demoText.length) {
-        clearInterval(typingTimer);
-        sendBtn.classList.add('ready');
-        resolve(true);
+    },
+    {
+      ms: 1700,
+      apply: function () {
+        bubble.className = "float-btn recording";
       }
-    }, 34);
+    },
+    {
+      ms: 850,
+      apply: function () {
+        bubble.className = "float-btn working";
+      }
+    },
+    {
+      ms: 2600,
+      apply: function () {
+        bubble.className = "float-btn";
+        placeholder.hidden = true;
+        text.textContent = spoken;
+        cursor.hidden = false;
+        send.classList.add("ready");
+      }
+    },
+    {
+      ms: 2200,
+      apply: function () {}
+    },
+    {
+      ms: 1400,
+      apply: function () {
+        placeholder.hidden = false;
+        text.textContent = "";
+        cursor.hidden = true;
+        send.classList.remove("ready");
+      }
+    }
+  ];
+
+  var index = 0;
+  var timer = null;
+  var startedAt = 0;
+  var remaining = 0;
+  var playing = false;
+
+  function show(step) {
+    step.apply();
+  }
+
+  function schedule(ms) {
+    clearTimeout(timer);
+    startedAt = Date.now();
+    remaining = ms;
+    timer = setTimeout(next, ms);
+  }
+
+  function next() {
+    index = (index + 1) % steps.length;
+    show(steps[index]);
+    schedule(steps[index].ms);
+  }
+
+  function play() {
+    if (playing) return;
+    playing = true;
+    root.classList.remove("is-paused");
+    toggle.textContent = "Pause demo";
+    if (remaining > 0 && index > 0) {
+      schedule(remaining);
+    } else {
+      index = 0;
+      show(steps[0]);
+      schedule(steps[0].ms);
+    }
+  }
+
+  function pause() {
+    if (!playing) return;
+    clearTimeout(timer);
+    timer = null;
+    remaining = Math.max(300, remaining - (Date.now() - startedAt));
+    playing = false;
+    root.classList.add("is-paused");
+    toggle.textContent = "Play demo";
+  }
+
+  function idle() {
+    clearTimeout(timer);
+    timer = null;
+    playing = false;
+    index = 0;
+    remaining = 0;
+    root.classList.add("is-paused");
+    show(steps[0]);
+    toggle.textContent = "Play demo";
+  }
+
+  toggle.addEventListener("click", function () {
+    if (playing) pause();
+    else play();
   });
 
-  const play = async () => {
-    const id = ++runId;
-    clearDemo();
-    await sleep(900);
-    if (id !== runId) return;
-    setState('recording');
-    await sleep(1800);
-    if (id !== runId) return;
-    setState('busy');
-    await sleep(700);
-    if (id !== runId) return;
-    const completed = await typeText(id);
-    if (!completed || id !== runId) return;
-    await sleep(2500);
-    if (id !== runId) return;
-    clearDemo();
-    await sleep(1200);
-    if (id !== runId) return;
-    play();
+  var onChange = function () {
+    if (reduce.matches) idle();
   };
+  if (typeof reduce.addEventListener === "function") reduce.addEventListener("change", onChange);
+  else if (typeof reduce.addListener === "function") reduce.addListener(onChange);
 
-  play();
-  overlayBtn.addEventListener('click', play);
-}
-
-function initTermuxDemo() {
-  const overlayBtn = document.getElementById('termux-overlay-btn');
-  const typedText = document.getElementById('termux-typed-text');
-  const speechBubble = document.getElementById('termux-speech-bubble');
-  const speechText = document.getElementById('termux-speech-text');
-
-  if (!overlayBtn || !typedText || !speechBubble || !speechText) return;
-
-  const spokenText = '“command mode show files in the current directory”';
-  const demoText = 'ls -l .';
-  let typingTimer;
-  let speechTimer;
-  let runId = 0;
-
-  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-  const setState = (state) => {
-    overlayBtn.classList.remove('recording', 'busy');
-    if (state) overlayBtn.classList.add(state);
-  };
-
-  const clearDemo = () => {
-    clearInterval(typingTimer);
-    clearInterval(speechTimer);
-    typedText.textContent = '';
-    speechText.textContent = '';
-    speechBubble.classList.remove('visible');
-    setState('');
-  };
-
-  const typeSpokenText = (id) => new Promise(resolve => {
-    let i = 0;
-    speechBubble.classList.add('visible');
-    speechTimer = setInterval(() => {
-      if (id !== runId) {
-        clearInterval(speechTimer);
-        resolve(false);
-        return;
-      }
-      speechText.textContent += spokenText[i] || '';
-      i += 1;
-      if (i >= spokenText.length) {
-        clearInterval(speechTimer);
-        resolve(true);
-      }
-    }, 34);
-  });
-
-  const typeCommandText = (id) => new Promise(resolve => {
-    let i = 0;
-    typingTimer = setInterval(() => {
-      if (id !== runId) {
-        clearInterval(typingTimer);
-        resolve(false);
-        return;
-      }
-      typedText.textContent += demoText[i] || '';
-      i += 1;
-      if (i >= demoText.length) {
-        clearInterval(typingTimer);
-        resolve(true);
-      }
-    }, 80);
-  });
-
-  const play = async () => {
-    const id = ++runId;
-    clearDemo();
-    await sleep(700);
-    if (id !== runId) return;
-    setState('recording');
-    const speechDone = await typeSpokenText(id);
-    if (!speechDone || id !== runId) return;
-    await sleep(3200);
-    if (id !== runId) return;
-    speechBubble.classList.remove('visible');
-    await sleep(220);
-    if (id !== runId) return;
-    setState('busy');
-    await sleep(900);
-    if (id !== runId) return;
-    const commandDone = await typeCommandText(id);
-    if (!commandDone || id !== runId) return;
-    setState('');
-    await sleep(2600);
-    if (id !== runId) return;
-    clearDemo();
-    await sleep(1400);
-    if (id !== runId) return;
-    play();
-  };
-
-  play();
-  overlayBtn.addEventListener('click', play);
-}
+  if (reduce.matches) idle();
+  else play();
+})();

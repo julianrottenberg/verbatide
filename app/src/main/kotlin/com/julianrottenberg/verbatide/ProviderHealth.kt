@@ -97,9 +97,22 @@ object ProviderHealth {
         val e = error?.lowercase().orEmpty().trim()
         if (e.isEmpty()) return Failure.OTHER
         if (e.contains("<html") || e.contains("<!doctype")) return Failure.OTHER
+        // A server error is a server error, whatever its body mentions: a 503
+        // page that talks about "credit" or "billing" must not park a working
+        // account for a day.
+        if (Regex("""\bhttp\s*5\d\d\b""").containsMatchIn(e)) return Failure.OTHER
+        // A rate limit is temporary, even when its message links to billing or
+        // talks about a per-minute quota (Groq's does). Only OpenAI-style
+        // "insufficient_quota" means the account is empty.
+        val rateLimited =
+            Regex("""\b429\b""").containsMatchIn(e) || e.contains("rate limit") || e.contains("rate_limit") || e.contains("too many requests")
+        if (rateLimited && !e.contains("insufficient_quota")) return Failure.OTHER
         // Match real status codes, not digits inside ids ("14032", "4031 ms").
         val http402 = Regex("""\b402\b""").containsMatchIn(e)
         val http401or403 = Regex("""\b40[13]\b""").containsMatchIn(e)
+        // MiniMax's own codes: 1008 = insufficient balance, 1004 = auth failed.
+        val minimaxQuota = Regex("""\b1008\b""").containsMatchIn(e)
+        val minimaxAuth = Regex("""\b1004\b""").containsMatchIn(e)
         return when {
             http402 ||
                 e.contains("insufficient") ||
@@ -108,7 +121,7 @@ object ProviderHealth {
                 e.contains("credit") ||
                 e.contains("billing") ||
                 e.contains("payment required") ||
-                e.contains("1008") -> Failure.QUOTA
+                minimaxQuota -> Failure.QUOTA
 
             http401or403 ||
                 e.contains("unauthor") ||
@@ -117,7 +130,7 @@ object ProviderHealth {
                 e.contains("secret key") ||
                 e.contains("login fail") ||
                 e.contains("authentication") ||
-                e.contains("1004") -> Failure.AUTH
+                minimaxAuth -> Failure.AUTH
 
             else -> Failure.OTHER
         }
@@ -151,35 +164,13 @@ object ProviderHealth {
         now: Long = System.currentTimeMillis(),
     ): List<Provider> {
         val full = ProviderConfig.chain(prefs, purpose)
-        val healthy = full.filter { blocked(prefs, it, purpose, now) == null }
-        return healthy.ifEmpty { full }
+        val (healthy, paused) = full.partition { blocked(prefs, it, purpose, now) == null }
+        return healthy + paused
     }
 
     fun sttChain(prefs: SharedPreferences): List<Provider> = order(prefs, ProviderConfig.Purpose.STT)
 
     fun chatChain(prefs: SharedPreferences): List<Provider> = order(prefs, ProviderConfig.Purpose.CHAT)
-
-    /** Panel copy for a provider row: "OK · checked 2 h ago" / "Out of credit · 3 h ago". */
-    fun statusLine(
-        prefs: SharedPreferences,
-        provider: Provider,
-        purpose: ProviderConfig.Purpose,
-        now: Long = System.currentTimeMillis(),
-    ): String {
-        val paused = blocked(prefs, provider, purpose, now)
-        if (paused != null) {
-            val why =
-                if (paused.reason.length <= 40) {
-                    paused.reason.replaceFirstChar { c -> c.uppercase() }.ifBlank { "Paused" }
-                } else {
-                    Failures.describe(paused.reason)
-                }
-            return "$why · ${QuotaChecker.timeAgo(now - paused.at)}"
-        }
-        val ok = lastOk(prefs, provider, purpose)
-        if (ok > 0L) return "OK · checked ${QuotaChecker.timeAgo(now - ok)}"
-        return if (prefs.contains(key(provider, purpose))) "OK" else "not checked yet"
-    }
 
     private fun okKey(
         provider: Provider,

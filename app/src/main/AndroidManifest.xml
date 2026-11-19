@@ -3,6 +3,16 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only to warn before a large model download on a metered network. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Keeps a model download alive while the user is in another app
+         (ModelDownloadService); runs only while a download is in progress. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Only for that download's progress notification. Asked for once, when
+         the first download starts (Android 13+); the download is kept alive
+         whether or not it may be shown. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Make launcher apps visible to the per-app tone picker on Android 11+ -->
     <queries>
@@ -20,7 +30,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PhoneWhisper">
+        android:theme="@style/Theme.Verbatide">
 
         <activity
             android:name=".MainActivity"
@@ -32,24 +42,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".HistoryActivity"
-            android:exported="false"
-            android:label="History"
-            android:parentActivityName=".MainActivity" />
-
-        <activity
-            android:name=".DictionaryActivity"
-            android:exported="false"
-            android:label="Dictionary"
-            android:parentActivityName=".MainActivity" />
-
-        <activity
-            android:name=".TonesActivity"
-            android:exported="false"
-            android:label="App tones"
-            android:parentActivityName=".MainActivity" />
-
         <service
             android:name=".WhisperAccessibilityService"
             android:exported="false"
@@ -60,6 +52,25 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".ModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".DictationTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_mic"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
         </service>
 
     </application>

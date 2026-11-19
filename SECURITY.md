@@ -1,24 +1,86 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.3.x   | :white_check_mark: |
+| Version | Supported |
+|---|---|
+| 0.11.x | Yes |
 
-## Reporting a Vulnerability
+Only the current `0.11.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
-Please open a private vulnerability report via **Security → Report a vulnerability** on GitHub, or open a private issue and we will triage it there. Do not file public issues for suspected vulnerabilities.
+## Reporting a vulnerability
 
-We aim to acknowledge within 72 hours and ship a fix or mitigation promptly.
+Please do not post exploit details in a public issue.
 
-## Hardening notes (this fork)
+1. Open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues> that says you have a security report and asks for a private channel. Include nothing sensitive in that issue: no payload, no key, no affected third-party app details.
+2. You will get a channel for the details and for coordinating a fix and disclosure.
 
-- API keys are stored in `EncryptedSharedPreferences` (AndroidKeyStore, AES256-GCM) when available; plain `SharedPreferences` is only used as a fallback on devices without a functional keystore. The encrypted file is excluded from auto-backup and device transfer.
-- `network_security_config.xml` blocks cleartext (`https` required) except for loopback `http://localhost` / `http://127.0.0.1` for self-hosted custom endpoints.
-- Custom provider URLs are validated in the UI (`https://` required except loopback) before persisting.
-- CodeQL runs on every push to `main`.
+There is no formal response-time guarantee; reports are handled on a best-effort basis. If the issue also affects Phone Whisper, report it to that project as well.
 
-## Upstream
+## What the app does to protect you
 
-This is a fork of [kafkasl/phone-whisper](https://github.com/kafkasl/phone-whisper). Security issues that also affect upstream should be reported there as well.
+These are implemented and checkable in the source.
+
+**Keys**
+
+- API keys live in `EncryptedSharedPreferences` backed by the Android Keystore: AES-256-GCM for values, AES-256-SIV for keys (`SecurePrefs.kt`).
+- Keys are stored per provider and per pipeline stage, so one account's key is never sent to another provider's endpoint.
+- The keystore is retried after a failure instead of latching the process into plaintext. If it is genuinely unavailable, nothing is stored until the user confirms, in the key dialog, that the key may be kept unencrypted on this phone; **Privacy & data › API keys** then says "Keys are NOT encrypted on this phone". Imports never store keys unencrypted; they skip them and say how many.
+- Legacy plaintext key slots are moved into the encrypted store on first use.
+- Provider error text is redacted by value and by key pattern before it is logged or stored (`SecurePrefs.redact`).
+
+**Backups and exports**
+
+- `android:allowBackup="false"`, plus explicit exclusions in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` for the plain settings file, the encrypted key file, `recordings/`, `transcription_history.json` and `verbatide.log`.
+- An export without keys is plain JSON and contains no credentials.
+- An export with keys is encrypted before it is written: PBKDF2-HMAC-SHA256 with a per-file random salt and 600,000 iterations (OWASP's current figure for this hash; files written with 310,000 still open) derives an AES-256-GCM key; the whole file is authenticated, so a wrong password or a modified file fails instead of importing garbage (`BackupCrypto.kt`).
+- `SettingsBackup.plan` validates before offering **Apply**: custom endpoint URLs must be https (cleartext only for loopback), provider names must be known, a malformed dictionary section and an old unscoped key slot (`api_key`, `stt_api_key`, `chat_api_key`) are refused, and `_owner` stamps cannot be imported.
+- A Custom endpoint whose scheme, host or port changes has its Custom key slot cleared on apply unless the file supplies a new key, so a restored settings file cannot redirect an existing credential to a new server.
+
+**Network**
+
+- `res/xml/network_security_config.xml` forbids cleartext everywhere except `localhost` and `127.0.0.1`, and trusts only system CAs.
+- Custom endpoints are validated in the UI before they are stored (`ProviderConfig.isValidCustomUrl`, `isLoopbackHttp`).
+- A Custom transcription entry with no URL is skipped rather than falling back to OpenAI, so audio cannot go to a provider you did not choose.
+
+**Insertion and the clipboard**
+
+- The target field is captured when recording stops and text is inserted only into that node, only while its window is still active or its package still in front (`TextInjector.stillThere`).
+- Password fields are never targets and never show the bubble.
+- From the tile or shortcut, dictation does not start while a password field has focus, and a recording stopped while one has focus is dropped: not transcribed, not sent, not copied.
+- Dictation does not start on the lock screen: the Quick Settings tile asks to unlock first, and the bubble, accessibility button and shortcut refuse while the phone is locked.
+- Empty fields, and plain native fields (no links or mentions, known caret, not a web page), are filled with `ACTION_SET_TEXT` at the caret without touching the clipboard.
+- When a paste is needed, the clip is flagged `IS_SENSITIVE` and cleared about 600 ms after the paste, unless "Keep a copy on the clipboard" is on. Where Android lets the service read the clipboard, a clip that no longer holds the transcript (one you copied in those 600 ms) is left alone.
+- If insertion fails, the text stays on the clipboard and the user is told to paste it.
+
+**Accessibility scope**
+
+- The service subscribes to six event types only: `typeViewFocused`, `typeViewAccessibilityFocused`, `typeViewClicked`, `typeWindowStateChanged`, `typeWindowsChanged`, `typeWindowContentChanged`. Text-change and selection-change events are deliberately absent.
+- Flags: `flagRetrieveInteractiveWindows`, `flagIncludeNotImportantViews`, `flagRequestAccessibilityButton`; `canRetrieveWindowContent="true"`.
+- It uses window content to find the focused editable node and to insert text. It does not read the screen for storage, analytics or automation.
+
+**Local data**
+
+- History and recordings are app-private, never uploaded, and excluded from backup.
+- The diagnostic log records provider names, models, timings, status codes and redacted errors. It never records transcript text or audio.
+
+**Build and release**
+
+- Every CI action is pinned by a full commit SHA, not a tag.
+- The Gradle distribution is pinned by `distributionSha256Sum`; the wrapper JAR is checked against Gradle's published SHA-256 in both jobs.
+- The Android command-line tools zip is checked against its SHA-256 before extraction.
+- The vendored `sherpa-onnx` AAR is checked with `sha256sum -c app/libs/SHA256SUMS` before every build.
+- Release builds are minified with R8 and signed only when CI supplies the keystore through secrets. A tag build refuses to publish an unsigned APK, checks the signature with `apksigner verify` against the pinned release certificate before publishing, and attaches a `.sha256` file next to the APK so a download can be verified (`sha256sum -c verbatide-v*.apk.sha256`). The decoded keystore is deleted by an `if: always()` step, and the failure reporter scrubs secret values before posting a build log to an issue.
+- On-device models are verified against a SHA-256 and size pinned in `ModelDownloader.kt`; a mismatch is refused before extraction. Extraction happens in a staging directory and a `.complete` marker is written only after every file the recognizer needs is present.
+
+## Known limitations
+
+- On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage. The app shows this state, but does not block cloud use once the user has agreed.
+- Keys are encrypted with `androidx.security:security-crypto` 1.1.0 (`EncryptedSharedPreferences`), which Google has deprecated in favour of using the Keystore directly. It still works and is pinned by checksum. Moving to a Keystore-held AES-GCM key needs a migration of every stored key, and that will only ship after it has been tested on real devices, because a failed migration would silently lose users' keys.
+- Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
+- The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
+- The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.
+
+## Dependencies
+
+`sherpa-onnx` (Apache 2.0), ONNX Runtime (MIT), AndroidX/Compose/Material (Apache 2.0), OkHttp (Apache 2.0), Apache Commons Compress (Apache 2.0), Tink via `androidx.security` (Apache 2.0). Dependency updates are applied by hand, prompted by a weekly check that opens an issue listing newer stable releases (`scripts/check-dependency-updates.sh`): every artifact is pinned in `gradle/verification-metadata.xml`, by its publisher's PGP signature where one exists (from a committed set of pinned publisher keys) and by SHA-256 otherwise, and every CI action by commit SHA, so an update is always a reviewed change.

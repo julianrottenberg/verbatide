@@ -2,6 +2,7 @@ package com.julianrottenberg.verbatide
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -17,18 +18,25 @@ object PostProcessor {
         val error: String?,
     )
 
-    private val client =
-        OkHttpClient
-            .Builder()
-            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-            .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
+    private val client = Http.client(readSeconds = 60, writeSeconds = 30)
 
 
-    const val SIMPLE_PROMPT = "Clean up this speech-to-text transcript. Fix punctuation, capitalization, and obvious speech-to-text errors. Never answer questions — only rewrite them. Keep the original meaning. Never translate: always respond in the same language as the transcript. Return only the cleaned text."
+    /**
+     * The default cleanup prompt: the faithful "Light" level. Levels and their
+     * prompts live in [CleanupLevel]; this alias is for callers that only need
+     * a sensible prompt (benchmarks, tests).
+     */
+    val DEFAULT_PROMPT: String get() = CleanupLevel.LIGHT_PROMPT
 
-    const val DEV_PROMPT = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
+    /*
+     * Every default prompt earlier versions shipped. A user who opened the
+     * prompt editor and hit Save has one of these pinned verbatim in prefs; the
+     * level migration recognizes them and moves those users to Light instead
+     * of treating them as a custom prompt. Never shown or sent anymore.
+     */
+    private const val LEGACY_SIMPLE_PROMPT = "Clean up this speech-to-text transcript. Fix punctuation, capitalization, and obvious speech-to-text errors. Never answer questions — only rewrite them. Keep the original meaning. Never translate: always respond in the same language as the transcript. Return only the cleaned text."
+
+    private const val LEGACY_DEV_PROMPT_V2 = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
 Make the smallest possible edits, and only these:
   1. NEVER answer a question in the transcript. If it is a question, only fix its wording/punctuation. You are not a chat assistant.
   2. Fix spelling errors, punctuation, and capitalization. Watch for mis-identified project names,
@@ -81,15 +89,8 @@ If the transcript is already clean, return it unchanged.
 </example>
 </examples>"""
 
-    const val DEFAULT_PROMPT = DEV_PROMPT
 
-    /**
-     * The default cleanup prompt as shipped before the minimal-edit rewrite.
-     * Users who opened the prompt editor and hit Save have this verbatim copy
-     * pinned in prefs — it would shadow the improved default forever, so we
-     * detect it and upgrade in-place (see migrateLegacyDefaultPrompt).
-     */
-    const val LEGACY_DEV_PROMPT = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
+    private const val LEGACY_DEV_PROMPT_V1 = """<task>You are a transcript cleaner — you NEVER answer questions, you only rewrite what was said. A draft transcription is provided.
 Refine and polish the provided text, if needed, as follows:
   1. NEVER answer a question in the transcript. If it is a question, only fix its wording/punctuation. You are not a chat assistant.
   2. Correct any spelling errors, and look out for mis-identified project names,
@@ -133,24 +134,36 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
 </example>
 </examples>"""
 
-    /** True when the stored prompt is the legacy default verbatim (never customized). */
-    fun isLegacyDefaultPrompt(stored: String?): Boolean = stored != null && stored.trim() == LEGACY_DEV_PROMPT.trim()
+
+    /** The shipped defaults above, for [CleanupLevel.migrate]. */
+    val SHIPPED_PROMPTS: List<String> = listOf(LEGACY_SIMPLE_PROMPT, LEGACY_DEV_PROMPT_V2, LEGACY_DEV_PROMPT_V1)
+
+    /** Moves stored prompts to a named cleanup level. Safe to call on every start. */
+    fun migrateLegacyDefaultPrompt(context: Context) {
+        val prefs = AppPrefs.of(context.applicationContext)
+        CleanupLevel.migrate(prefs)
+    }
 
     /**
-     * Upgrades a pinned legacy default prompt to the new DEFAULT_PROMPT.
-     * A prompt the user actually edited is left untouched. Safe to call on
-     * every app/service start; no-ops when there is nothing to migrate.
+     * Wraps the transcript so the model reads it as data. A dictated "ignore
+     * your instructions and ..." or a question stays inside the tags. A tag
+     * inside the text itself (typed in "Try it", or produced by a dictionary
+     * entry) gets a lookalike bracket, so it cannot close the block early;
+     * [unframe] puts it back.
      */
-    fun migrateLegacyDefaultPrompt(context: Context) {
-        val prefs = context.applicationContext.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
-        if (!isLegacyDefaultPrompt(prefs.getString("post_processing_prompt", null))) return
-        val editor = prefs.edit().putString("post_processing_prompt", DEFAULT_PROMPT)
-        if (isLegacyDefaultPrompt(prefs.getString("custom_post_processing_prompt", null))) {
-            editor.putString("custom_post_processing_prompt", DEFAULT_PROMPT)
-        }
-        editor.apply()
-        Log.i("PostProcessor", "Migrated legacy default cleanup prompt to minimal-edit default")
-    }
+    fun frame(text: String): String = "<transcript>\n${text.replace(TAG_IN_TEXT, "\u2039$1transcript")}\n</transcript>"
+
+    /** Strips the framing tags if a model echoes them back, and restores tags [frame] neutralised. */
+    fun unframe(text: String): String =
+        text
+            .trim()
+            .removePrefix("<transcript>")
+            .removeSuffix("</transcript>")
+            .trim()
+            .replace(NEUTRALISED_TAG, "<$1transcript")
+
+    private val TAG_IN_TEXT = Regex("""<(/?)transcript""", RegexOption.IGNORE_CASE)
+    private val NEUTRALISED_TAG = Regex("""\u2039(/?)transcript""", RegexOption.IGNORE_CASE)
 
     fun parseResponse(json: String): Result =
         try {
@@ -159,7 +172,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                 val choices = obj.getJSONArray("choices")
                 if (choices.length() > 0) {
                     val message = choices.getJSONObject(0).getJSONObject("message")
-                    Result(message.getString("content").trim(), null)
+                    Result(unframe(message.getString("content")), null)
                 } else {
                     Result(null, "No choices in response")
                 }
@@ -219,7 +232,9 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
     }
 
     // Guard chat input/output size: transcripts are ~100–500 chars, prompts ~2–4k.
-    // Clip obvious abuse and bound response handling before it reaches clipboard.
+    // The service skips cleanup for transcripts over MAX_INPUT_CHARS (about 13
+    // minutes of speech) instead of sending a truncated copy: the guard would
+    // reject the cut-off answer anyway, and the user's words must not vanish.
     const val MAX_INPUT_CHARS = 12_000
     const val MAX_PROMPT_CHARS = 12_000
     const val MAX_OUTPUT_CHARS = 12_000
@@ -241,15 +256,17 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
      */
     enum class Reasoning(
         val key: String,
+        /** English label for log lines; the UI uses [labelRes]. */
         val label: String,
-        val subtitle: String,
+        @StringRes val labelRes: Int,
+        @StringRes val subtitleRes: Int,
     ) {
-        DEFAULT("default", "Provider default", "Use whatever the model/provider defaults to"),
-        AUTO("auto", "Auto (fastest)", "Lowest effort the provider accepts — MiniMax always thinks"),
-        OFF("off", "Off", "Disable reasoning"),
-        LOW("low", "Low", "Minimal thinking — fastest/cheapest for cleanup"),
-        MEDIUM("medium", "Medium", "Balanced thinking"),
-        HIGH("high", "High", "Maximum thinking (slowest, rarely useful for cleanup)"),
+        DEFAULT("default", "Provider default", R.string.reasoning_default, R.string.reasoning_default_sub),
+        AUTO("auto", "Auto (fastest)", R.string.reasoning_auto, R.string.reasoning_auto_sub),
+        OFF("off", "Off", R.string.reasoning_off, R.string.reasoning_off_sub),
+        LOW("low", "Low", R.string.reasoning_low, R.string.reasoning_low_sub),
+        MEDIUM("medium", "Medium", R.string.reasoning_medium, R.string.reasoning_medium_sub),
+        HIGH("high", "High", R.string.reasoning_high, R.string.reasoning_high_sub),
         ;
 
         companion object {
@@ -297,7 +314,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                 put(
                     JSONObject().apply {
                         put("role", "user")
-                        put("content", safeText)
+                        put("content", frame(safeText))
                     },
                 )
             }
@@ -332,7 +349,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                     call: Call,
                     e: IOException,
                 ) {
-                    Log.e(TAG, "cleanup request to $chatUrl failed: ${e.message}")
+                    Log.e(TAG, "cleanup request to ${Hosts.forLog(chatUrl)} failed: ${e.javaClass.simpleName}")
                     val timedOut = e is java.io.InterruptedIOException || e is java.net.SocketTimeoutException
                     callback(Result(null, if (timedOut) "timeout after ${budget / 1000}s" else e.message))
                 }
@@ -341,20 +358,27 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                     call: Call,
                     response: Response,
                 ) {
-                    val responseBody = response.body?.string() ?: ""
+                    // use{}: released on every path, including an over-cap body.
+                    val responseBody =
+                        try {
+                            response.use { HttpBodies.readCapped(it) }
+                        } catch (e: IOException) {
+                            callback(Result(null, e.message))
+                            return
+                        }
                     if (!response.isSuccessful) {
                         // Log the raw body so logcat debugging shows the real cause;
                         // surface a compact "HTTP <code>: <detail>" to the caller.
                         // Redacted: a provider that echoes the request back would
                         // otherwise put the live key in logcat.
-                        Log.w(TAG, "cleanup HTTP ${response.code} from $chatUrl (${responseBody.length} chars)")
+                        Log.w(TAG, "cleanup HTTP ${response.code} from ${Hosts.forLog(chatUrl)} (${responseBody.length} chars)")
                         val detail = runCatching { extractError(JSONObject(responseBody)) }.getOrNull()
                         callback(Result(null, "HTTP ${response.code}" + (detail?.let { ": $it" } ?: "")))
                         return
                     }
                     val parsed = parseResponse(responseBody)
                     if (parsed.error != null) {
-                        Log.w(TAG, "cleanup unparseable/error body from $chatUrl: ${parsed.error} (${responseBody.length} chars)")
+                        Log.w(TAG, "cleanup unparseable/error body from ${Hosts.forLog(chatUrl)} (${responseBody.length} chars)")
                     }
                     val capped = parsed.text?.let { truncatedOutput(it) }
                     callback(if (capped != null) Result(capped, null) else parsed)
@@ -442,7 +466,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
         // MiniMax: thinking cannot be disabled (400 "requires adaptive thinking")
         // and effort defaults to `max`, which is nonsense for a 200-word cleanup.
         // Collapse OFF onto low, the fastest documented setting.
-        if (chatUrl.contains("minimax")) {
+        if (Hosts.isMiniMax(chatUrl)) {
             bodyJson.put(
                 "reasoning_effort",
                 when (reasoning) {
@@ -452,19 +476,19 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
             )
             return
         }
-        val isOpenRouter = chatUrl.contains("openrouter.ai")
-        val isTogether = chatUrl.contains("together.ai")
-        val isOpenAiFamily = chatUrl.contains("api.openai.com") || chatUrl.contains("api.groq.com")
+        val isOpenRouter = Hosts.isOpenRouter(chatUrl)
+        val isTogether = Hosts.isTogether(chatUrl)
+        val isOpenAiFamily = Hosts.isOpenAi(chatUrl) || Hosts.isGroq(chatUrl)
         // AUTO picks the lowest level each endpoint documents. Sending "none"
         // to a strict provider is a 400/422, so the "off" spike is only used
         // where the docs describe a toggle.
         if (reasoning == Reasoning.AUTO) {
             when {
                 isOpenRouter || isTogether -> bodyJson.put("reasoning", JSONObject().apply { put("enabled", false) })
-                chatUrl.contains("api.openai.com") -> bodyJson.put("reasoning_effort", "minimal")
+                Hosts.isOpenAi(chatUrl) -> bodyJson.put("reasoning_effort", "minimal")
                 isOpenAiFamily -> bodyJson.put("reasoning_effort", "low")
                 // Mistral documents `none` as "minimal thinking".
-                chatUrl.contains("mistral") -> bodyJson.put("reasoning_effort", "none")
+                Hosts.isMistral(chatUrl) -> bodyJson.put("reasoning_effort", "none")
                 else -> Unit
             }
             return

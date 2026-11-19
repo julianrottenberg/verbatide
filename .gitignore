@@ -11,3 +11,6 @@ app/src/main/jniLibs/
 *.p12
 *.jks
 *.keystore
+
+# Agent worktrees created by Claude Code
+.claude/worktrees/

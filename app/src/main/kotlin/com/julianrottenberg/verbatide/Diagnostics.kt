@@ -3,8 +3,9 @@ package com.julianrottenberg.verbatide
 import android.content.Context
 import android.util.Log
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -16,8 +17,9 @@ import java.util.Locale
  * plus a 256 kB on-disk mirror is enough to answer "why did that fail", and it
  * costs a few hundred kB at most.
  *
- * Everything is synchronized on the object: the accessibility service appends
- * from its worker threads while an activity reads.
+ * The buffer is synchronized on the object (the accessibility service appends
+ * from its worker threads while an activity reads); the file is written on one
+ * background thread, in order.
  */
 object LogStore {
     private const val TAG = "LogStore"
@@ -27,16 +29,37 @@ object LogStore {
 
     private val buffer = ArrayList<String>(MAX_LINES + 1)
     private var sinceTrim = 0
-    private val stamp = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    // File I/O (an append, and past 256 kB a rewrite of the newest half) runs
+    // on this one thread, in order, never on the caller's: the main thread
+    // logs too, and must not wait on flash.
+    private val writer =
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "verbatide-log").apply { isDaemon = true } }
+
+    private fun writeLater(task: () -> Unit) {
+        runCatching { writer.execute(task) }
+    }
+
+    // DateTimeFormatter is immutable; the SimpleDateFormat this replaced throws
+    // or emits garbage when the service's worker threads format at the same time
+    // (its internal Calendar is shared mutable state).
+    private val stamp = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US).withZone(ZoneId.systemDefault())
 
     fun file(ctx: Context): File = File(ctx.filesDir, FILE_NAME)
+
+    /** "14:03:09 tag: message". Separated from [add] because [add] needs a Context. */
+    internal fun formatLine(
+        tag: String,
+        msg: String,
+        at: Instant = Instant.now(),
+    ): String = "${stamp.format(at)} $tag: $msg"
 
     /** Appends one line to the in-memory buffer, logcat and the on-disk mirror. */
     fun add(
         tag: String,
         msg: String,
     ) {
-        val line = "${stamp.format(Date())} $tag: $msg"
+        val line = formatLine(tag, msg)
         Log.i(tag, msg)
         synchronized(this) {
             buffer.add(line)
@@ -51,9 +74,9 @@ object LogStore {
                 // line left the file with 4% of the trace and grew pendingLines
                 // forever in a service that never restarts.
                 sinceTrim = 0
-                val batch = pendingLines.toList() + line
+                val batch = (pendingLines.toList() + line).joinToString("\n")
                 pendingLines.clear()
-                appendToFile(file, batch.joinToString("\n"))
+                writeLater { appendToFile(file, batch) }
             } else {
                 pendingLines.add(line)
             }
@@ -71,10 +94,50 @@ object LogStore {
         synchronized(this) {
             pendingFile = f
             if (pendingLines.isNotEmpty()) {
-                val queued = pendingLines.toList()
+                val queued = pendingLines.joinToString("\n")
                 pendingLines.clear()
-                queued.forEach { appendToFile(f, it) }
+                writeLater { appendToFile(f, queued) }
             }
+            installCrashFlush()
+        }
+    }
+
+    /**
+     * Writes the batched lines (service shutdown, or a crash about to end the
+     * process). [wait] blocks until they are on disk, at most a second: a
+     * crashing process gets no second chance.
+     */
+    fun flush(wait: Boolean = false) {
+        val task =
+            synchronized(this) {
+                val file = pendingFile ?: return
+                if (pendingLines.isEmpty()) return
+                val batch = pendingLines.joinToString("\n")
+                pendingLines.clear()
+                sinceTrim = 0
+                Runnable { appendToFile(file, batch) }
+            }
+        if (wait) {
+            runCatching { writer.submit(task).get(1, java.util.concurrent.TimeUnit.SECONDS) }
+        } else {
+            writeLater { task.run() }
+        }
+    }
+
+    @Volatile private var crashFlushInstalled = false
+
+    /**
+     * A crash would otherwise take the last unwritten batch (up to 24 lines,
+     * the ones that explain it) with it. Flush, then hand the exception to
+     * whatever handler was there before.
+     */
+    private fun installCrashFlush() {
+        if (crashFlushInstalled) return
+        crashFlushInstalled = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { flush(wait = true) }
+            previous?.uncaughtException(t, e)
         }
     }
 
@@ -111,76 +174,9 @@ object LogStore {
             buffer.clear()
             pendingLines.clear()
         }
-        runCatching { file(ctx).delete() }
+        // After any append still queued, or the file would come back.
+        val f = file(ctx)
+        runCatching { writer.submit { f.delete() }.get(2, java.util.concurrent.TimeUnit.SECONDS) }
     }
 }
 
-/**
- * Turns a provider/transport error string into something a human can act on.
- *
- * The pipeline stores the raw message too, but "HTTP 402: insufficient balance"
- * in a history row is noise compared to "Out of credit" plus a pointer at the
- * backup provider.
- */
-object Failures {
-    enum class Kind(
-        val label: String,
-    ) {
-        TIMEOUT("Timed out"),
-        QUOTA("Out of credit"),
-        AUTH("Key rejected"),
-        RATE_LIMIT("Rate limited"),
-        SERVER("Provider error"),
-        NETWORK("Network error"),
-        AUDIO("Audio problem"),
-        CONFIG("Not configured"),
-        CANCELLED("Cancelled"),
-        UNKNOWN("Failed"),
-        ;
-
-        val isFailover: Boolean get() = this == QUOTA || this == AUTH
-    }
-
-    fun classify(error: String?): Kind {
-        val e = error?.lowercase()?.trim().orEmpty()
-        if (e.isEmpty()) return Kind.UNKNOWN
-        return when {
-            e.contains("timeout") || e.contains("timed out") || e.contains("deadline") -> Kind.TIMEOUT
-
-            e.contains("402") || e.contains("insufficient") || e.contains("quota") ||
-                e.contains("balance") || e.contains("credit") || e.contains("billing") ||
-                e.contains("payment required") || e.contains("budget") -> Kind.QUOTA
-
-            e.contains("401") || e.contains("403") || e.contains("unauthor") ||
-                e.contains("forbidden") || e.contains("invalid api key") ||
-                e.contains("api key") || e.contains("authentication") ||
-                e.contains("login fail") -> Kind.AUTH
-
-            e.contains("429") || e.contains("rate limit") || e.contains("too many request") -> Kind.RATE_LIMIT
-
-            e.contains("cancel") -> Kind.CANCELLED
-
-            e.contains("too large") || e.contains("no audio") || e.contains("record") -> Kind.AUDIO
-
-            e.contains("not configured") || e.contains("no provider") || e.contains("no api key") ||
-                e.contains("set an") -> Kind.CONFIG
-
-            e.contains("500") || e.contains("502") || e.contains("503") || e.contains("504") ||
-                e.contains("server") || e.contains("overloaded") -> Kind.SERVER
-
-            e.contains("network") || e.contains("unable to resolve") || e.contains("connect") ||
-                e.contains("socket") || e.contains("failed to connect") || e.contains("offline") -> Kind.NETWORK
-
-            else -> Kind.UNKNOWN
-        }
-    }
-
-    /** "Out of credit (HTTP 402: insufficient balance)" — short, cause first. */
-    fun describe(error: String?): String {
-        val raw = error?.trim().orEmpty()
-        if (raw.isEmpty()) return Kind.UNKNOWN.label
-        val kind = classify(raw)
-        val detail = if (raw.length > 120) raw.take(120) + "…" else raw
-        return if (kind == Kind.UNKNOWN) detail else "${kind.label} — $detail"
-    }
-}

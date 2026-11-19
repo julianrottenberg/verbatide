@@ -25,7 +25,7 @@ data class DictEntry(
 object DictionaryManager {
     private const val FILENAME = "dictionary.json"
     const val KEY_DICT_ENABLED = "dictionary_enabled"
-    private const val PREFS = "phonewhisper"
+    private const val PREFS = AppPrefs.NAME
     private val WHITESPACE = Regex("\\s+")
 
     fun file(ctx: Context) = File(ctx.filesDir, FILENAME)
@@ -63,15 +63,42 @@ object DictionaryManager {
                     }.filter { it.pattern.isNotBlank() }
                     .sortedBy { it.pattern.lowercase() }
             } catch (_: Exception) {
+                // Unreadable: set it aside before anything saves over it, so
+                // the next edit cannot turn a damaged file into an empty one.
+                runCatching { f.copyTo(File(f.parentFile, f.name + ".corrupt"), overwrite = true) }
+                runCatching { f.delete() }
                 emptyList()
             }
         }
 
+    /**
+     * Writes the whole dictionary through a temp file and a rename, so a full
+     * disk or a crash mid-write leaves the previous file intact. False when
+     * nothing was saved; callers must not show the change as done then.
+     */
     fun save(
         ctx: Context,
         list: List<DictEntry>,
-    ) {
-        val f = file(ctx)
+    ): Boolean =
+        synchronized(this) {
+            val f = file(ctx)
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            try {
+                tmp.writeText(toJson(list))
+                if (!tmp.renameTo(f)) {
+                    tmp.delete()
+                    false
+                } else {
+                    true
+                }
+            } catch (_: Exception) {
+                runCatching { tmp.delete() }
+                false
+            }
+        }
+
+    /** The dictionary file's format, shared with backups. */
+    fun toJson(list: List<DictEntry>): String {
         val arr = JSONArray()
         for (e in list) {
             arr.put(
@@ -83,29 +110,46 @@ object DictionaryManager {
                 },
             )
         }
-        try {
-            f.writeText(arr.toString())
-        } catch (_: Exception) {
-        }
+        return arr.toString()
     }
 
+    /** Parses [toJson] output; blank patterns and malformed JSON yield no entries. */
+    fun fromJson(json: String?): List<DictEntry> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                DictEntry(
+                    id = o.optLong("id", System.currentTimeMillis()),
+                    pattern = o.optString("pattern", ""),
+                    replacement = o.optString("replacement", ""),
+                    enabled = o.optBoolean("enabled", true),
+                )
+            }.filter { it.pattern.isNotBlank() }
+        }.getOrElse { emptyList() }
+    }
+
+    /** Adds or replaces [entry]; false when the file could not be written. */
     fun upsert(
         ctx: Context,
         entry: DictEntry,
-    ) {
-        val cur = load(ctx).toMutableList()
-        val ix = cur.indexOfFirst { it.id == entry.id }
-        if (ix >= 0) cur[ix] = entry else cur.add(entry)
-        save(ctx, cur)
-    }
+    ): Boolean =
+        synchronized(this) {
+            val cur = load(ctx).toMutableList()
+            val ix = cur.indexOfFirst { it.id == entry.id }
+            if (ix >= 0) cur[ix] = entry else cur.add(entry)
+            save(ctx, cur)
+        }
 
+    /** False when the file could not be written. */
     fun remove(
         ctx: Context,
         id: Long,
-    ) {
-        val cur = load(ctx).filter { it.id != id }
-        save(ctx, cur)
-    }
+    ): Boolean =
+        synchronized(this) {
+            save(ctx, load(ctx).filter { it.id != id })
+        }
 
     /**
      * The spellings the user wants to see in output: the replacement when set,
@@ -139,8 +183,8 @@ object DictionaryManager {
 
     fun promptStyleFor(sttUrl: String): PromptStyle =
         when {
-            sttUrl.contains("api.openai.com") || sttUrl.contains("api.groq.com") -> PromptStyle.PROMPT_FIELD
-            sttUrl.contains("api.mistral.ai") -> PromptStyle.CONTEXT_BIAS
+            Hosts.isOpenAi(sttUrl) || Hosts.isGroq(sttUrl) -> PromptStyle.PROMPT_FIELD
+            Hosts.matches(sttUrl, "api.mistral.ai") -> PromptStyle.CONTEXT_BIAS
             else -> PromptStyle.NONE
         }
 
@@ -181,7 +225,12 @@ object DictionaryManager {
         prompt: String?,
     ): String {
         if (prompt.isNullOrBlank()) return transcript
-        return transcript.replace(prompt, "").trim()
+        // Whisper returns the prompt itself when the audio is silent. Only
+        // that case is an echo: removing the prompt *inside* a transcript
+        // deleted every correct use of a one-word dictionary entry ("I use
+        // Kubernetes daily" lost "Kubernetes").
+        fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        return if (norm(transcript) == norm(prompt)) "" else transcript.trim()
     }
 
     /**

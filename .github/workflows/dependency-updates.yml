@@ -1,0 +1,108 @@
+name: Dependency updates
+
+# Every Monday, compare gradle/libs.versions.toml, the Gradle wrapper and the
+# vendored sherpa-onnx AAR with the newest stable releases, and check the
+# build-time dependencies against osv.dev. When something is
+# behind, one issue titled "Dependency updates available" lists it (created
+# or updated in place); when everything is current again, that issue is
+# closed. Updating stays a reviewed change: bump, regenerate
+# gradle/verification-metadata.xml, review the new keys and checksums.
+#
+# Forgejo only: GitHub is a read-only mirror and gets no issues.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.server_url != 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: The vendored AAR still matches its upstream release
+        shell: bash
+        run: ./scripts/verify-vendored-aar.sh
+
+      - name: Find newer stable releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/check-dependency-updates.sh > /tmp/updates.md
+          cat /tmp/updates.md
+
+      - name: Known vulnerabilities in the build tools
+        shell: bash
+        # Everything Gradle resolves, build tools included, from
+        # gradle/verification-metadata.xml. What the APK ships is gated on
+        # every push (build.yml); this only reports, through the same issue.
+        env:
+          OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64
+          OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' --tlsv1.2 -o /tmp/osv-scanner "$OSV_URL"
+          echo "$OSV_SHA256  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          code=0
+          /tmp/osv-scanner scan source --format markdown --lockfile gradle/verification-metadata.xml > /tmp/osv.raw || code=$?
+          # Drop the scanner's progress lines; keep the summary and the table.
+          grep -v -E '^(Starting filesystem walk|Scanned |End status:)' /tmp/osv.raw > /tmp/osv.md || true
+          cat /tmp/osv.md
+          if [ "$code" = 1 ]; then
+            { printf '\n### Known vulnerabilities in build-time dependencies\n\nNone of these ships in the APK (that is checked on every push). Fixed by updating the tool that pulls them in.\n\n'
+              cat /tmp/osv.md; } >> /tmp/updates.md
+          elif [ "$code" != 0 ]; then
+            echo "::warning::osv-scanner failed (exit $code); build-tool vulnerabilities not checked this week"
+          fi
+
+      - name: Open, update or close the tracking issue
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
+          TITLE="Dependency updates available"
+          auth=(-H "Authorization: token $TOKEN")
+          # Find the open issue with exactly this title. Forgejo's keyword
+          # search also returns unrelated issues, so match the title itself:
+          # in each issue object "number" comes first and the issue's own
+          # "title" is the next title (a milestone's title comes after it).
+          found="$(curl -fsS "${auth[@]}" "$API/issues?state=open&type=issues&limit=50" \
+                   | grep -oE '"number":[0-9]+|"title":"([^"\\]|\\.)*"' \
+                   | awk -v t="\"title\":\"$TITLE\"" '/^"number"/ { n = substr($0, 10); want = 1; next }
+                                                    want && /^"title"/ { if ($0 == t) { print n; exit } want = 0 }' || true)"
+          json_escape() {
+            awk 'BEGIN { ORS = "" } NR > 1 { printf "\\n" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0 }'
+          }
+          if [ -s /tmp/updates.md ]; then
+            BODY="$( { printf 'Newer stable releases than the ones pinned (checked %s):\n\n' "$(date -u +%Y-%m-%d)"; cat /tmp/updates.md
+                      printf '\nTo update: bump the version, then regenerate `gradle/verification-metadata.xml` as described in `docs/build-and-ci.md` and review the new keys and checksums.\n'; } | json_escape)"
+            if [ -n "$found" ]; then
+              curl -fsS -X PATCH "${auth[@]}" -H "Content-Type: application/json" \
+                -d "{\"body\":\"$BODY\"}" "$API/issues/$found" > /dev/null
+              echo "Updated issue #$found"
+            else
+              curl -fsS -X POST "${auth[@]}" -H "Content-Type: application/json" \
+                -d "{\"title\":\"$TITLE\",\"body\":\"$BODY\"}" "$API/issues" > /dev/null
+              echo "Opened an issue"
+            fi
+          elif [ -n "$found" ]; then
+            curl -fsS -X PATCH "${auth[@]}" -H "Content-Type: application/json" \
+              -d '{"state":"closed"}' "$API/issues/$found" > /dev/null
+            echo "Everything is current; closed issue #$found"
+          else
+            echo "Everything is current."
+          fi
