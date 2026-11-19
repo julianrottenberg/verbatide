@@ -1,23 +1,14 @@
 package com.julianrottenberg.verbatide.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,7 +16,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,17 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.julianrottenberg.verbatide.AppToneMapping
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.Tone
 import com.julianrottenberg.verbatide.ToneManager
@@ -266,67 +251,14 @@ fun TonesScreen(nav: AppNav) {
 
                 if (!isDefault) {
                     item(key = "instruction") {
-                        var instruction by rememberSaveable(tone.key) { mutableStateOf(tone.instruction) }
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                stringResource(R.string.tones_instruction_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            )
-                            OutlinedTextField(
-                                value = instruction,
-                                onValueChange = { instruction = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                minLines = 4,
-                                label = { Text(stringResource(R.string.tones_instruction_label)) },
-                                placeholder = { Text(stringResource(R.string.tones_instruction_placeholder)) },
-                            )
-                            Text(
-                                stringResource(R.string.tones_instruction_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            )
-                            Button(
-                                enabled = !saving,
-                                onClick = {
-                                    scope.launch {
-                                        saving = true
-                                        try {
-                                            viewModel.saveInstruction(tone.key, instruction)
-                                        } finally {
-                                            saving = false
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) {
-                                Icon(AppIcons.Check, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.tones_save_instruction))
-                            }
-                            if (builtIn != null && builtIn.instruction != tone.instruction) {
-                                OutlinedButton(
-                                    enabled = !saving,
-                                    onClick = {
-                                        scope.launch {
-                                            saving = true
-                                            try {
-                                                viewModel.resetInstruction(tone.key)
-                                                instruction = builtIn.instruction
-                                            } finally {
-                                                saving = false
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                ) {
-                                    Icon(AppIcons.Refresh, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(stringResource(R.string.tones_reset_instruction))
-                                }
-                            }
-                        }
+                        ToneInstructionEditor(
+                            tone = tone,
+                            builtIn = builtIn,
+                            saving = saving,
+                            onSaving = { saving = it },
+                            onSave = { viewModel.saveInstruction(tone.key, it) },
+                            onReset = { viewModel.resetInstruction(tone.key) },
+                        )
                     }
 
                     item(key = "assigned-heading") {
@@ -459,215 +391,4 @@ fun TonesScreen(nav: AppNav) {
             onDismiss = { confirmDeleteTone = null },
         )
     }
-}
-
-@Composable
-private fun ToneRow(
-    tone: Tone,
-    assigned: List<AppToneMapping>,
-    apps: List<LauncherApp>,
-    onClick: () -> Unit,
-) {
-    val resources = LocalResources.current
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(tone.displayLabel(resources), style = MaterialTheme.typography.titleMedium)
-            Text(tone.displayDescription(resources), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (assigned.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    assigned.take(5).forEach { mapping ->
-                        AppIcon(
-                            app = apps.firstOrNull { it.packageName == mapping.packageName },
-                            size = 28.dp,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    if (assigned.size > 5) {
-                        Text("+${assigned.size - 5}", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                Text(
-                    pluralStringResource(R.plurals.tones_assigned_count, assigned.size, assigned.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Text(
-                    stringResource(R.string.tones_no_apps_assigned),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AssignedAppRow(
-    mapping: AppToneMapping,
-    app: LauncherApp?,
-    enabled: Boolean,
-    onRemove: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppIcon(app = app)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(mapping.appLabel, style = MaterialTheme.typography.bodyLarge)
-                Text(mapping.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onRemove, enabled = enabled) {
-                Icon(AppIcons.Close, contentDescription = stringResource(R.string.tones_remove_cd, mapping.appLabel))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppPickerRow(
-    app: LauncherApp,
-    selected: Boolean,
-    currentTone: String?,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = selected, onCheckedChange = null)
-        Spacer(Modifier.width(4.dp))
-        AppIcon(app = app)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(app.label, style = MaterialTheme.typography.bodyLarge)
-            if (currentTone != null) {
-                Text(
-                    stringResource(R.string.tones_current, currentTone),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppIcon(
-    app: LauncherApp?,
-    size: Dp = 40.dp,
-) {
-    val icon = app?.icon
-    if (icon != null) {
-        Image(
-            bitmap = icon,
-            contentDescription = null,
-            modifier = Modifier.size(size),
-            contentScale = ContentScale.Fit,
-        )
-    } else {
-        Icon(
-            AppIcons.PhoneAndroid,
-            contentDescription = null,
-            modifier = Modifier.size(size),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun CreateToneDialog(
-    existingLabels: List<String>,
-    saving: Boolean,
-    onCreate: (String, String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var label by rememberSaveable { mutableStateOf("") }
-    var instruction by rememberSaveable { mutableStateOf("") }
-    val normalizedLabel = label.trim()
-    val normalizedInstruction = instruction.trim()
-    val duplicate = existingLabels.any { it.equals(normalizedLabel, ignoreCase = true) }
-    val labelError =
-        when {
-            normalizedLabel.isEmpty() -> stringResource(R.string.tones_name_empty)
-            duplicate -> stringResource(R.string.tones_name_duplicate)
-            else -> null
-        }
-
-    AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(stringResource(R.string.tones_new)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.tones_name)) },
-                    placeholder = { Text(stringResource(R.string.tones_name_placeholder)) },
-                    isError = labelError != null,
-                    supportingText = { Text(labelError ?: stringResource(R.string.tones_name_hint)) },
-                )
-                OutlinedTextField(
-                    value = instruction,
-                    onValueChange = { instruction = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                    minLines = 3,
-                    label = { Text(stringResource(R.string.tones_instruction)) },
-                    placeholder = { Text(stringResource(R.string.tones_instruction_new_placeholder)) },
-                    isError = normalizedInstruction.isEmpty(),
-                    supportingText = {
-                        Text(
-                            if (normalizedInstruction.isEmpty()) {
-                                stringResource(R.string.tones_instruction_empty)
-                            } else {
-                                stringResource(R.string.tones_instruction_sent)
-                            },
-                        )
-                    },
-                )
-                if (saving) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !saving && labelError == null && normalizedInstruction.isNotEmpty(),
-                onClick = { onCreate(normalizedLabel, normalizedInstruction) },
-            ) { Text(stringResource(R.string.tones_create)) }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !saving,
-                onClick = onDismiss,
-            ) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
 }

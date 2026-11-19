@@ -67,6 +67,7 @@ import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
+import com.julianrottenberg.verbatide.SensitiveClip
 import com.julianrottenberg.verbatide.SetupStatus
 import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.ui.AppIcons
@@ -77,6 +78,7 @@ import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.StatusPill
 import com.julianrottenberg.verbatide.ui.theme.VerbatideThemeExt
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -321,7 +323,7 @@ private fun SetupCard(
             // On-device and nothing installed yet: one tap downloads the model
             // that fits the phone's language; the full list stays one tap away.
             val offerModel = s.useLocal && !s.engineReady
-            val rec = remember { recommendedModel(java.util.Locale.getDefault().language) }
+            val rec = remember { recommendedModel(Locale.getDefault().language) }
             ChecklistRow(
                 number = 3,
                 done = s.engineReady,
@@ -451,7 +453,7 @@ private fun LastDictationCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = {
-                        com.julianrottenberg.verbatide.SensitiveClip.copy(context, entry.text)
+                        SensitiveClip.copy(context, entry.text)
                     }) {
                         Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -601,9 +603,10 @@ private fun HistoryLockedCard(onDismiss: () -> Unit) {
 }
 
 /**
- * Once after the update that moved API keys to the new key store: keys saved
- * before could not be carried over, so say so instead of letting the next
- * cloud dictation fail without a reason.
+ * Shown while [SecurePrefs.KEY_KEYS_NEED_REENTRY] is set: keys saved by a
+ * version before 0.12 were in the deprecated key store and could not be carried
+ * over, so the next cloud dictation would fail without a reason. Dismissing
+ * clears the flag; "Add keys" opens Settings › Transcription.
  */
 @Composable
 private fun KeysReentryCard(

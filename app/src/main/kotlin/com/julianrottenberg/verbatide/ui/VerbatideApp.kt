@@ -1,5 +1,9 @@
 package com.julianrottenberg.verbatide.ui
 
+import android.net.Uri
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -19,9 +23,15 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,11 +39,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.julianrottenberg.verbatide.R
+import com.julianrottenberg.verbatide.ui.components.LocalInDetailPane
+import com.julianrottenberg.verbatide.ui.components.LocalSettingsPane
+import com.julianrottenberg.verbatide.ui.components.SettingsPane
 import com.julianrottenberg.verbatide.ui.screens.AboutScreen
 import com.julianrottenberg.verbatide.ui.screens.CleanupScreen
 import com.julianrottenberg.verbatide.ui.screens.DiagnosticsScreen
@@ -54,7 +69,7 @@ object Routes {
     const val TRANSCRIPTION_PATTERN = "settings/transcription?download={download}"
 
     /** Transcription, offering to download [archive] right away (with the usual confirmation). */
-    fun transcriptionDownload(archive: String) = "settings/transcription?download=" + android.net.Uri.encode(archive)
+    fun transcriptionDownload(archive: String) = "settings/transcription?download=" + Uri.encode(archive)
     const val CLEANUP = "settings/cleanup"
     const val PERSONALIZE = "settings/personalize"
     const val DICTIONARY = "settings/dictionary"
@@ -111,14 +126,14 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
     // Before that the only way to keep a transcript out of Recents is
     // FLAG_SECURE, which also blocks screenshots, so it is set only on the two
     // screens that show what the user dictated.
-    val activity = androidx.activity.compose.LocalActivity.current
-    val secure = android.os.Build.VERSION.SDK_INT < 33 && (current == Routes.HOME || current == Routes.HISTORY)
-    androidx.compose.runtime.DisposableEffect(activity, secure) {
+    val activity = LocalActivity.current
+    val secure = Build.VERSION.SDK_INT < 33 && (current == Routes.HOME || current == Routes.HISTORY)
+    DisposableEffect(activity, secure) {
         val window = activity?.window
         if (secure) {
-            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         onDispose {}
     }
@@ -176,7 +191,7 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
             composable(Routes.SETTINGS) { if (twoPane) SettingsTwoPane(nav) else SettingsScreen(nav) }
             composable(
                 Routes.TRANSCRIPTION_PATTERN,
-                arguments = listOf(androidx.navigation.navArgument("download") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }),
+                arguments = listOf(navArgument("download") { type = NavType.StringType; nullable = true; defaultValue = null }),
             ) { entry -> TranscriptionScreen(nav, downloadOnOpen = entry.arguments?.getString("download")) }
             composable(Routes.CLEANUP) { CleanupScreen(nav) }
             composable(Routes.PERSONALIZE) { PersonalizeScreen(nav) }
@@ -199,19 +214,18 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
  */
 @Composable
 private fun SettingsTwoPane(nav: AppNav) {
-    var selected by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(Routes.TRANSCRIPTION) }
+    var selected by rememberSaveable { mutableStateOf(Routes.TRANSCRIPTION) }
     Row(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.julianrottenberg.verbatide.ui.components.LocalSettingsPane provides
-                com.julianrottenberg.verbatide.ui.components.SettingsPane(selected) { selected = it },
+        CompositionLocalProvider(
+            LocalSettingsPane provides SettingsPane(selected) { selected = it },
         ) {
             Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsScreen(nav) }
         }
-        androidx.compose.material3.VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        androidx.compose.runtime.CompositionLocalProvider(com.julianrottenberg.verbatide.ui.components.LocalInDetailPane provides true) {
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        CompositionLocalProvider(LocalInDetailPane provides true) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 // Keyed, so each section gets its own state and scroll position.
-                androidx.compose.runtime.key(selected) {
+                key(selected) {
                     when (selected) {
                         Routes.CLEANUP -> CleanupScreen(nav)
                         Routes.PERSONALIZE -> PersonalizeScreen(nav)

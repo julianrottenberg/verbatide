@@ -10,9 +10,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.julianrottenberg.verbatide.AppPrefs
 
-/** The app's main settings file (historic name kept so upgrades keep their settings). */
-const val MAIN_PREFS = com.julianrottenberg.verbatide.AppPrefs.NAME
+/** The app's main settings file. The name is part of the on-disk format: changing it would orphan every stored setting. */
+const val MAIN_PREFS = AppPrefs.NAME
 
 fun Context.mainPrefs(): SharedPreferences = getSharedPreferences(MAIN_PREFS, Context.MODE_PRIVATE)
 
@@ -25,8 +26,9 @@ fun rememberMainPrefs(): SharedPreferences {
 /**
  * A counter that increments whenever any key in [prefs] changes, from this
  * screen, another screen or the accessibility service. Read it inside a
- * `remember(tick) { ... }` to recompute derived summaries, so a subtitle can
- * never go stale the way the old View-based rows did.
+ * `remember(tick) { ... }` to recompute derived summaries, so a subtitle always
+ * shows the value that is currently stored, even when another screen or the
+ * accessibility service wrote it.
  */
 @Composable
 fun rememberPrefsTick(prefs: SharedPreferences): State<Int> {

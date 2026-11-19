@@ -48,11 +48,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -84,10 +86,10 @@ class SettingsPane(
     val select: (String) -> Unit,
 )
 
-val LocalSettingsPane = androidx.compose.runtime.compositionLocalOf<SettingsPane?> { null }
+val LocalSettingsPane = compositionLocalOf<SettingsPane?> { null }
 
 /** True for a screen shown as the detail pane next to the Settings list. */
-val LocalInDetailPane = androidx.compose.runtime.staticCompositionLocalOf { false }
+val LocalInDetailPane = staticCompositionLocalOf { false }
 
 /**
  * Standard screen: collapsing medium title, back arrow when [onBack] is set,

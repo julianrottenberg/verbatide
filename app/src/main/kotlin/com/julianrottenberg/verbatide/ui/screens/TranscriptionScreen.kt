@@ -57,7 +57,9 @@ import com.julianrottenberg.verbatide.ui.components.TextFieldDialog
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberStringPref
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val CUSTOM_LANGUAGE = "custom"
 
@@ -92,7 +94,7 @@ fun TranscriptionScreen(
         val m = MODEL_CATALOG.firstOrNull { it.archive == downloadOnOpen } ?: return@LaunchedEffect
         offeredOnOpen = true
         // Read the disk, not the list: the list may not have loaded yet.
-        val onDisk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ModelDownloader.isInstalled(context, m) }
+        val onDisk = withContext(Dispatchers.IO) { ModelDownloader.isInstalled(context, m) }
         if (!onDisk && vm.progress.value[m.archive] == null) confirmDownload = m
     }
     var confirmDelete by remember { mutableStateOf<Model?>(null) }
