@@ -1,8 +1,6 @@
 package com.julianrottenberg.verbatide.ui.screens
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -328,8 +326,7 @@ private fun LastDictationCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Verbatide dictation", entry.text))
+                        com.julianrottenberg.verbatide.SensitiveClip.copy(context, entry.text)
                     }) {
                         Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

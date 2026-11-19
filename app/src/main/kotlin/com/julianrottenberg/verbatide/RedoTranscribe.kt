@@ -28,9 +28,18 @@ object RedoTranscribe {
     fun run(
         ctx: Context,
         wav: ByteArray,
-        onDone: (Outcome) -> Unit,
+        done: (Outcome) -> Unit,
     ) {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        // The same post-processing as live dictation, so a redo doesn't change
+        // what the entry means: dictionary replacements, then inline voice
+        // commands ("new paragraph" inside a sentence).
+        val commandsOn = prefs.getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
+        val onDone: (Outcome) -> Unit = { o ->
+            done(
+                o.text?.let { o.copy(text = VoiceCommands.inlineIfEnabled(commandsOn, DictionaryManager.applyReplacements(ctx, it))) } ?: o,
+            )
+        }
         // Same engine and the same fail-closed rule as live dictation: in
         // on-device mode a kept recording is re-transcribed on the phone, and
         // only goes to the cloud if the user allowed that fallback.

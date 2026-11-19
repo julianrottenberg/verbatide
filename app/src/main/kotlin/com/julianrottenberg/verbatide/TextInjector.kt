@@ -1,15 +1,11 @@
 package com.julianrottenberg.verbatide
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.PersistableBundle
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -225,18 +221,7 @@ class TextInjector(
     }
 
     /** Puts [text] on the clipboard flagged as sensitive. */
-    fun copy(text: String) {
-        val clip = ClipData.newPlainText("Verbatide dictation", text)
-        clip.description.extras =
-            PersistableBundle().apply {
-                // Same key on every API level; the constant only exists from 33.
-                putBoolean(
-                    if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE",
-                    true,
-                )
-            }
-        runCatching { clipboard.setPrimaryClip(clip) }
-    }
+    fun copy(text: String) = SensitiveClip.copy(service, text)
 
     /**
      * Removes the last inserted text from the focused field of the same app.

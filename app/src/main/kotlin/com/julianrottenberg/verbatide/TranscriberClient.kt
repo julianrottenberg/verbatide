@@ -25,7 +25,9 @@ object TranscriberClient {
                 null,
                 language = obj.optString("language", "").ifBlank { null },
             )
-            obj.has("error") -> Result(null, obj.getJSONObject("error").getString("message"))
+            // {"error": {"message": …}} and {"error": "…"} both occur; the shared
+            // extractor handles every shape providers use.
+            obj.has("error") || obj.has("message") -> Result(null, PostProcessor.extractError(obj) ?: "Unknown error")
             else -> Result(null, "Unknown response")
         }
     } catch (e: Exception) {

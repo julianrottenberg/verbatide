@@ -50,7 +50,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -88,7 +87,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HistoryScreen(nav: AppNav) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val viewModel: HistoryViewModel = viewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -250,7 +248,7 @@ fun HistoryScreen(nav: AppNav) {
                 state = state,
                 snackbarHostState = snackbarHostState,
                 onCopy = {
-                    clipboard.setText(AnnotatedString(selectedEntry!!.text))
+                    com.julianrottenberg.verbatide.SensitiveClip.copy(context, selectedEntry!!.text)
                     scope.launch { snackbarHostState.showSnackbar("Copied") }
                 },
                 onShare = { shareTranscription(context, selectedEntry!!) },

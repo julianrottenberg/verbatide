@@ -246,7 +246,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         overlay?.detach()
         overlay = null
-        LocalEngine.release()
+        // Off the main thread: release() waits for a running decode, and
+        // blocking onDestroy on it could freeze the UI (ANR).
+        thread(name = "verbatide-model") { LocalEngine.release() }
         super.onDestroy()
     }
 
@@ -580,10 +582,13 @@ class WhisperAccessibilityService : AccessibilityService() {
                         // Failed dictations still get an entry when the audio was
                         // kept, so the user can retry the recording from history.
                         if (pendingRecordingId != null) {
-                            record(
-                                entry("", provider.name.lowercase(), model, null, index, ms)
-                                    .copy(failure = SafeError.summary(error)),
-                            )
+                            // entry() checks the file on disk: off the main thread.
+                            thread(name = "verbatide-history") {
+                                record(
+                                    entry("", provider.name.lowercase(), model, null, index, ms)
+                                        .copy(failure = SafeError.summary(error)),
+                                )
+                            }
                         }
                         finish(token, if (error == null) "No speech detected" else "Transcription failed: ${SecurePrefs.redact(error).take(120)}", 5000)
                     }
@@ -651,6 +656,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         val commandsOn = prefs().getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
         when (val cmd = if (commandsOn) VoiceCommands.parse(dictText) else null) {
             VoiceCommands.Command.DeleteLast -> {
+                pendingRecordingId?.let { RecordingStore.delete(this, it) }
+                pendingRecordingId = null
                 handler.post {
                     if (token != attemptToken) return@post
                     val ok = injector.deleteLast()
@@ -660,7 +667,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             }
             is VoiceCommands.Command.Break -> {
                 // A bare "new paragraph" / "new line" is not dictation: insert
-                // the break, no history entry.
+                // the break, no history entry, and no kept recording either.
+                pendingRecordingId?.let { RecordingStore.delete(this, it) }
+                pendingRecordingId = null
                 deliver(token, cmd.text, entry = null, message = null)
                 return
             }
