@@ -94,7 +94,7 @@ fun DiagnosticsScreen(
     BenchmarkDialogs(vm, bench)
     if (showLog) DiagnosticLogDialog(onClose = { showLog = false })
 
-    var dailyCheck by com.julianrottenberg.verbatide.ui.rememberBooleanPref(QuotaChecker.KEY_DAILY_CHECK, true)
+    var dailyCheck by com.julianrottenberg.verbatide.ui.rememberBooleanPref(QuotaChecker.KEY_DAILY_CHECK, QuotaChecker.DEF_DAILY_CHECK)
 
     ScreenScaffold(title = stringResource(R.string.diagnostics_title), onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(

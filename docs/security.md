@@ -85,7 +85,7 @@ The tags exist so the model treats dictated instructions as data, not as command
 {"model":"…","messages":[{"role":"user","content":"ok"}],"max_tokens":8,"temperature":0.0}
 ```
 
-It runs at most once per 24 hours, triggered by service start and by the start of every recording, and only when the cloud is in use (cloud transcription, cleanup, or the on-device cloud fallback); it probes only the chains in use and can be switched off in Diagnostics. The Diagnostics screen can also run it on demand. A 402 or 401/403 blocks that provider for 24 hours; 429 and inconclusive answers do not. Transcription-only providers are not probed: the next dictation after the block expires is the probe.
+It is off by default and runs only after the user turns it on in Diagnostics. Then it runs at most once per 24 hours, triggered by service start and by the start of every recording, and only when the cloud is in use (cloud transcription, cleanup, or the on-device cloud fallback); it probes only the chains in use. The Diagnostics screen can also run it on demand. A 402 or 401/403 blocks that provider for 24 hours; 429 and inconclusive answers do not. Transcription-only providers are not probed: the next dictation after the block expires is the probe.
 
 ### Other egress
 

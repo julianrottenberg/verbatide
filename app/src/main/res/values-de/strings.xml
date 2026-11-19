@@ -541,7 +541,7 @@
     <!-- Diagnostics -->
     <string name="diagnostics_title">Diagnose</string>
     <string name="diagnostics_providers_title">Anbieter</string>
-    <string name="diagnostics_providers_footer">Die tägliche Prüfung sendet eine winzige Anfrage (das Wort „ok“) an jeden Anbieter, den du nutzt, um ein leeres Konto oder einen widerrufenen Schlüssel zu bemerken, bevor ein Diktat scheitert. Im On-Device-Modus ohne Bereinigung läuft sie nie.</string>
+    <string name="diagnostics_providers_footer">Standardmäßig aus. Wenn an, sendet sie einmal am Tag eine winzige Anfrage (das Wort „ok“) an jeden Anbieter, den du nutzt, um ein leeres Konto oder einen widerrufenen Schlüssel zu bemerken, bevor ein Diktat scheitert. Sie läuft nur, wenn du die Cloud nutzt: Cloud-Transkription, die Cloud-Ausweichlösung oder Bereinigung.</string>
     <string name="diagnostics_daily_title">Nutzung täglich prüfen</string>
     <string name="diagnostics_daily_on">An, nur für genutzte Anbieter</string>
     <string name="diagnostics_check_now">Nutzung jetzt prüfen</string>
@@ -621,6 +621,7 @@
 
     <!-- Usage check -->
     <string name="quota_never_checked">Noch nie geprüft – läuft täglich im Hintergrund</string>
+    <string name="quota_never_checked_off">Nicht geprüft. Tippe auf „Nutzung jetzt prüfen“ oder schalte die tägliche Prüfung ein.</string>
     <string name="quota_checked">Geprüft %1$s · %2$s%3$s</string>
     <string name="quota_due_now">jetzt fällig</string>
     <string name="quota_paused">pausiert: %1$s</string>

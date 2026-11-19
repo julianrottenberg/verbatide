@@ -44,7 +44,7 @@ Any failure tries the next entry; only quota and auth failures park a provider. 
 
 ### Daily usage check
 
-`QuotaChecker` probes every provider that appears in either chain and has a cleanup key. The probe is a chat completion with the user message `ok`, `max_tokens` 8, temperature 0. It runs at most once per 24 hours from the service: at service start and at the start of every recording. Diagnostics has a manual trigger.
+`QuotaChecker` probes every provider that appears in either chain and has a cleanup key. The probe is a chat completion with the user message `ok`, `max_tokens` 8, temperature 0. It is off by default (`QuotaChecker.DEF_DAILY_CHECK`). When the user turns it on, it runs at most once per 24 hours from the service: at service start and at the start of every recording, and only while the cloud is in use. Diagnostics has a manual trigger that works either way.
 
 - 402 or quota-shaped body → block the chat side for 24 h.
 - 401/403 → block the chat side.

@@ -69,7 +69,11 @@ object QuotaChecker {
         now: Long = System.currentTimeMillis(),
     ): String {
         val last = lastCheckAt(prefs)
-        if (last <= 0L) return ctx.getString(R.string.quota_never_checked)
+        if (last <= 0L) {
+            return ctx.getString(
+                if (prefs.getBoolean(KEY_DAILY_CHECK, DEF_DAILY_CHECK)) R.string.quota_never_checked else R.string.quota_never_checked_off,
+            )
+        }
         val paused =
             providersToCheck(prefs).filter { p ->
                 ProviderConfig.Purpose.entries.any { ProviderHealth.isBlocked(prefs, p, it, now) }
@@ -138,13 +142,21 @@ object QuotaChecker {
     const val KEY_DAILY_CHECK = "usage_check_daily"
 
     /**
-     * The daily check only runs when it is switched on and the cloud is
+     * Off unless the user turns it on: it is the app's only background
+     * network request, and dictation already moves past an empty or rejected
+     * provider and pauses it when that happens.
+     */
+    const val DEF_DAILY_CHECK = false
+
+    /**
+     * The daily check only runs when it is switched on (it is off by
+     * default, see [DEF_DAILY_CHECK]) and the cloud is
      * actually in use: cloud transcription, cleanup, or the on-device cloud
      * fallback. An on-device user with cleanup off makes no background
      * requests at all, even with keys saved.
      */
     internal fun dailyCheckWanted(prefs: SharedPreferences): Boolean {
-        if (!prefs.getBoolean(KEY_DAILY_CHECK, true)) return false
+        if (!prefs.getBoolean(KEY_DAILY_CHECK, DEF_DAILY_CHECK)) return false
         val cloudStt = !prefs.getBoolean("use_local", true) || prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)
         val cleanup = prefs.getBoolean("use_post_processing", false)
         return cloudStt || cleanup

@@ -541,7 +541,7 @@
     <!-- Diagnostics -->
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_providers_title">Providers</string>
-    <string name="diagnostics_providers_footer">The daily check sends one tiny request (the word \"ok\") to each provider you use, to notice an empty account or a revoked key before a dictation fails. It never runs in on-device mode with cleanup off.</string>
+    <string name="diagnostics_providers_footer">Off by default. When on, it sends one tiny request (the word \"ok\") a day to each provider you use, to notice an empty account or a revoked key before a dictation fails. It only runs while you use the cloud: cloud transcription, the cloud fallback, or cleanup.</string>
     <string name="diagnostics_daily_title">Check usage daily</string>
     <string name="diagnostics_daily_on">On, only for providers in use</string>
     <string name="diagnostics_check_now">Check usage now</string>
@@ -621,6 +621,7 @@
 
     <!-- Usage check -->
     <string name="quota_never_checked">Never checked — runs daily in the background</string>
+    <string name="quota_never_checked_off">Not checked. Tap Check usage now, or turn on the daily check.</string>
     <string name="quota_checked">Checked %1$s · %2$s%3$s</string>
     <string name="quota_due_now">due now</string>
     <string name="quota_paused">paused: %1$s</string>

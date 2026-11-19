@@ -51,7 +51,7 @@
       <li><strong>On-device mode:</strong> your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.</li>
       <li><strong>Cloud mode:</strong> the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.</li>
       <li><strong>Everything else:</strong> history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.</li>
-      <li><strong>Two kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, and a daily usage check that sends the word <code>ok</code> to the providers you use (switch it off in Diagnostics; it never runs in on-device mode with cleanup off).</li>
+      <li><strong>Two kinds of request happen outside dictation:</strong> model downloads from GitHub when you ask for one, and an optional daily usage check that sends the word <code>ok</code> to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).</li>
     </ul>
 
     <h2>What exists, and where it lives</h2>
@@ -139,7 +139,7 @@
         <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
       </tbody>
     </table>
-    <p>The daily usage check exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.</p>
+    <p>The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.</p>
     <p>Cleartext HTTP is blocked by the app's network security policy, except for <code>localhost</code> and <code>127.0.0.1</code> so a self-hosted endpoint on the same device can work. Every other endpoint must be <code>https</code>.</p>
 
     <h2>What is never collected</h2>

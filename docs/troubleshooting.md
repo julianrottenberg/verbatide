@@ -90,7 +90,7 @@ The bubble shows a short error and the diagnostic log has the full attempt:
 | `No speech detected` | The provider returned an empty transcript | Check the mic, speak closer, or try another provider |
 | `Audio too large` | Over 25 MB | Record a shorter clip |
 
-**Fallback order:** the chain is tried top to bottom, and any failure moves to the next entry. A provider that returned 402 or 401/403 is parked for 24 hours, even if it was the last entry; parked providers go to the back of the order, and the daily usage check clears the chat side earlier if a top-up landed. Cleanup follows the same rules.
+**Fallback order:** the chain is tried top to bottom, and any failure moves to the next entry. A provider that returned 402 or 401/403 is parked for 24 hours, even if it was the last entry; parked providers go to the back of the order, and the daily usage check, if you turned it on, clears the chat side earlier when a top-up landed. Cleanup follows the same rules.
 
 `Diagnostics › Check usage now` shows what the probe saw. `Diagnostics › Diagnostic log` shows each attempt with status and timing.
 
