@@ -697,11 +697,9 @@
     <string name="diagnostics_benchmark">Benchmark providers</string>
     <string name="diagnostics_benchmark_running">Running. See the progress below</string>
     <string name="diagnostics_benchmark_hint">Time every key against your own audio</string>
-    <string name="diagnostics_logs_title">Logs and history</string>
+    <string name="diagnostics_logs_title">Log</string>
     <string name="diagnostics_log_row">Diagnostic log</string>
     <string name="diagnostics_log_sub">Provider attempts, timings and errors</string>
-    <string name="diagnostics_history_row">Dictation history</string>
-    <string name="diagnostics_history_sub">See what you dictated, copy it or delete it</string>
     <string name="benchmark_no_audio_title">No audio to test with</string>
     <string name="benchmark_no_audio_body">The benchmark replays one of your own dictations. Turn on \"Keep audio\" in Settings, dictate once, then try again.</string>
     <plurals name="benchmark_confirm_title">

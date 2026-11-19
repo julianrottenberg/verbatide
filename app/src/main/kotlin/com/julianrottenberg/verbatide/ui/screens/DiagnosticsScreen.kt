@@ -54,7 +54,6 @@ import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
-import com.julianrottenberg.verbatide.ui.Routes
 import com.julianrottenberg.verbatide.ui.components.ConfirmDialog
 import com.julianrottenberg.verbatide.ui.components.EmptyState
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
@@ -170,14 +169,6 @@ fun DiagnosticsScreen(
                             icon = AppIcons.BugReport,
                             showChevron = true,
                         ) { showLog = true }
-                    },
-                    {
-                        SettingsRow(
-                            stringResource(R.string.diagnostics_history_row),
-                            stringResource(R.string.diagnostics_history_sub),
-                            icon = AppIcons.History,
-                            showChevron = true,
-                        ) { nav.open(Routes.HISTORY) }
                     },
                 ),
         )

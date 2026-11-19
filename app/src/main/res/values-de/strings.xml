@@ -697,11 +697,9 @@
     <string name="diagnostics_benchmark">Anbieter benchmarken</string>
     <string name="diagnostics_benchmark_running">Läuft. Siehe Fortschritt unten</string>
     <string name="diagnostics_benchmark_hint">Miss jeden Schlüssel mit deinem eigenen Audio</string>
-    <string name="diagnostics_logs_title">Protokoll und Verlauf</string>
+    <string name="diagnostics_logs_title">Protokoll</string>
     <string name="diagnostics_log_row">Diagnoseprotokoll</string>
     <string name="diagnostics_log_sub">Anbieter-Versuche, Zeiten und Fehler</string>
-    <string name="diagnostics_history_row">Diktat-Verlauf</string>
-    <string name="diagnostics_history_sub">Sieh, was du diktiert hast, kopiere oder lösche es</string>
     <string name="benchmark_no_audio_title">Kein Audio zum Testen</string>
     <string name="benchmark_no_audio_body">Der Benchmark spielt eines deiner eigenen Diktate ab. Schalte in den Einstellungen „Audio aufbewahren“ ein, diktieren einmal und versuche es dann erneut.</string>
     <plurals name="benchmark_confirm_title">
