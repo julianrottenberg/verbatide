@@ -11,7 +11,6 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.concurrent.thread
 
 /**
  * fal.ai Queue-based STT via Wizper (whisper v3 large).
@@ -115,7 +114,7 @@ object FalTranscriber {
         val job = FalJob()
         val delivered = AtomicBoolean(false)
         inFlight.add(job)
-        thread(name = "fal-transcribe") {
+        Workers.run("fal-transcribe") {
             val result =
                 try {
                     run(api, job, wavData, apiKey, language)

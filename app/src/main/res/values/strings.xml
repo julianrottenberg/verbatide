@@ -167,8 +167,8 @@
     <string name="privacy_clipboard_title">Clipboard</string>
     <string name="privacy_clipboard_footer">Verbatide types into empty fields directly. Elsewhere it pastes through the clipboard, marks the clip as sensitive so keyboards and previews hide it, and clears it right after. If a field can\'t take the text, it stays on the clipboard so you can paste it yourself.</string>
     <string name="privacy_keep_clip_title">Keep a copy on the clipboard</string>
-    <string name="privacy_keep_clip_on">On · each dictation stays on the clipboard</string>
-    <string name="privacy_keep_clip_off">Off · clipboard is cleared after inserting</string>
+    <string name="privacy_keep_clip_on">On · each pasted dictation stays on the clipboard</string>
+    <string name="privacy_keep_clip_off">Off · cleared after a paste. A paste (formatted or web fields only) still replaces what you had copied</string>
     <string name="privacy_keys_title">API keys</string>
     <string name="privacy_keys_not_encrypted">Keys are NOT encrypted on this phone</string>
     <string name="privacy_keys_not_encrypted_body">This phone\'s keystore isn\'t available, so keys are stored in app-private storage without encryption.</string>

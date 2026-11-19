@@ -11,7 +11,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import kotlin.concurrent.thread
 
 /**
  * Dictation service: the floating bubble, recording, transcription, cleanup
@@ -150,10 +149,10 @@ class WhisperAccessibilityService : AccessibilityService() {
         runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
         // Recordings no history entry refers to (from an older version, or a
         // crash between saving the audio and writing the entry) are removed.
-        thread(name = "verbatide-history") { RecordingStore.sweepOrphans(this) }
+        Workers.run("verbatide-history") { RecordingStore.sweepOrphans(this) }
         // Load early in on-device mode so the first dictation is fast; the
         // engine releases it again after a while without use.
-        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
+        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) Workers.run("verbatide-model") { LocalEngine.ensureLoaded(this) }
         // The overlay service, not the settings screen, is what runs day to
         // day, so the daily usage probe hangs off it.
         QuotaChecker.maybeCheckDaily(this)
@@ -222,13 +221,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         overlay = null
         // Off the main thread: release() waits for a running decode, and
         // blocking onDestroy on it could freeze the UI (ANR).
-        thread(name = "verbatide-model") { LocalEngine.release() }
+        Workers.run("verbatide-model") { LocalEngine.release() }
         super.onDestroy()
     }
 
     /** Reload the local model (called from settings when the model changes). */
     fun reloadModel() {
-        thread(name = "verbatide-model") { LocalEngine.reload(this) }
+        Workers.run("verbatide-model") { LocalEngine.reload(this) }
     }
 
     /** Posts to the main thread: callers include worker threads. */
@@ -311,7 +310,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         // Warm the on-device model while the user speaks (it may have been
         // released after idling).
-        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
+        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) Workers.run("verbatide-model") { LocalEngine.ensureLoaded(this) }
         capture = c
         // New dictation → new identity for its callbacks.
         pipeline.invalidate()

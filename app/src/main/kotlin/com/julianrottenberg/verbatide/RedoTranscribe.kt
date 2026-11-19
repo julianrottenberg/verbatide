@@ -45,7 +45,7 @@ object RedoTranscribe {
         // on-device mode a kept recording is re-transcribed on the phone, and
         // only goes to the cloud if the user allowed that fallback.
         if (prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)) {
-            Thread({ runLocal(ctx, wav, handle, onDone) }, "verbatide-redo").start()
+            Workers.run("verbatide-redo") { runLocal(ctx, wav, handle, onDone) }
             return handle
         }
         runCloud(ctx, wav, handle, onDone)

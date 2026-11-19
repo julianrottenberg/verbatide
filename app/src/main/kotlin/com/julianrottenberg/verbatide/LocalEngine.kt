@@ -42,7 +42,7 @@ object LocalEngine {
     private val idleRelease =
         Runnable {
             if (SystemClock.elapsedRealtime() - lastUsedAt >= IDLE_RELEASE_MS) {
-                Thread({ releaseIfIdle() }, "verbatide-model").start()
+                Workers.run("verbatide-model") { releaseIfIdle() }
             }
         }
 
@@ -80,7 +80,7 @@ object LocalEngine {
     /** [reload] on a background thread; for settings screens and imports. */
     fun reloadAsync(ctx: Context) {
         val app = ctx.applicationContext
-        Thread({ reload(app) }, "verbatide-model").start()
+        Workers.run("verbatide-model") { reload(app) }
     }
 
     /**

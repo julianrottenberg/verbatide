@@ -167,8 +167,8 @@
     <string name="privacy_clipboard_title">Zwischenablage</string>
     <string name="privacy_clipboard_footer">In leere Felder schreibt Verbatide direkt. Anderswo fügt es über die Zwischenablage ein, markiert den Inhalt als sensibel, damit Tastaturen und Vorschauen ihn verbergen, und leert sie gleich danach. Nimmt ein Feld den Text nicht an, bleibt er in der Zwischenablage, damit du ihn selbst einfügen kannst.</string>
     <string name="privacy_keep_clip_title">Kopie in der Zwischenablage behalten</string>
-    <string name="privacy_keep_clip_on">An · jedes Diktat bleibt in der Zwischenablage</string>
-    <string name="privacy_keep_clip_off">Aus · Zwischenablage wird nach dem Einfügen geleert</string>
+    <string name="privacy_keep_clip_on">An · jedes eingefügte Diktat bleibt in der Zwischenablage</string>
+    <string name="privacy_keep_clip_off">Aus · nach dem Einfügen geleert. Ein Einfügen (nur in formatierten Feldern oder Webseiten) ersetzt trotzdem, was du kopiert hattest</string>
     <string name="privacy_keys_title">API-Schlüssel</string>
     <string name="privacy_keys_not_encrypted">Schlüssel sind auf diesem Gerät NICHT verschlüsselt</string>
     <string name="privacy_keys_not_encrypted_body">Der Keystore dieses Geräts ist nicht verfügbar, deshalb werden Schlüssel unverschlüsselt im app-privaten Speicher abgelegt.</string>

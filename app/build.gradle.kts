@@ -1,3 +1,5 @@
+import org.gradle.testing.jacoco.plugins.JacocoPlugin
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import java.util.Base64
 
 private val BASE64_DECODER = Base64.getDecoder()
@@ -89,6 +91,12 @@ android {
             // stay unsigned rather than falling back to the debug key.
             signingConfigs.findByName("ci")?.let { signingConfig = it }
         }
+        debug {
+            // Line and branch coverage of the JVM tests, on request:
+            //   ./gradlew createDebugUnitTestCoverageReport -Pverbatide.coverage
+            // Report: app/build/reports/coverage/test/debug/. CI prints the totals.
+            enableUnitTestCoverage = providers.gradleProperty("verbatide.coverage").isPresent
+        }
     }
 
     testOptions { unitTests { isIncludeAndroidResources = true } }
@@ -144,7 +152,24 @@ val syncRobolectricRuntime =
         from(robolectricRuntime)
         into(robolectricRuntimeDir)
     }
+// -Pverbatide.robolectric alone runs the interaction tests but not the
+// screenshot suite (which needs more memory than CI has); -Pverbatide.screenshots
+// runs everything.
+val screenshots = providers.gradleProperty("verbatide.screenshots").isPresent
+// Robolectric loads the app's classes through its own class loader, which
+// JaCoCo skips unless told to; without this the coverage report leaves out
+// everything the interaction tests exercise. AGP applies the JaCoCo plugin
+// only when coverage is on, so hook in when it does.
+plugins.withType<JacocoPlugin> {
+    tasks.withType<Test>().configureEach {
+        extensions.configure<JacocoTaskExtension> {
+            isIncludeNoLocationClasses = true
+            excludes = listOf("jdk.internal.*")
+        }
+    }
+}
 tasks.withType<Test>().configureEach {
+    if (robolectric && !screenshots) exclude("**/screenshots/**")
     if (robolectric) {
         maxHeapSize = providers.gradleProperty("verbatide.testHeap").orNull ?: "2g"
         dependsOn(syncRobolectricRuntime)

@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
-import kotlin.concurrent.thread
 
 // Production implementations of the DictationPipeline interfaces.
 
@@ -15,7 +14,7 @@ class HandlerDictationThreads(
         name: String,
         task: () -> Unit,
     ) {
-        thread(name = name) { task() }
+        Workers.run(name) { task() }
     }
 
     override fun post(task: () -> Unit) {

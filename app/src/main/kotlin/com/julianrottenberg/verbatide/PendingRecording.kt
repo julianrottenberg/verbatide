@@ -1,7 +1,6 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
-import kotlin.concurrent.thread
 
 /**
  * The audio kept for the dictation in flight (if the user opted in) and the
@@ -46,7 +45,7 @@ class PendingRecording(
     }
 
     private fun deleteLater(id: String) {
-        thread(name = "verbatide-history") {
+        Workers.run("verbatide-history") {
             RecordingStore.delete(ctx, id)
             RecordingStore.releaseInFlight(id)
         }
@@ -122,7 +121,7 @@ class PendingRecording(
         // if the append happens on another thread. It stays marked in flight
         // (since save) until the entry is on disk.
         val kept = detach()
-        thread(name = "verbatide-history") {
+        Workers.run("verbatide-history") {
             HistoryManager.append(ctx, e)
             if (kept != null) RecordingStore.releaseInFlight(kept)
         }

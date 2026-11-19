@@ -220,7 +220,7 @@ object ModelDownloader {
         val work = {
             runDownload(model, modelsDir, cacheDir, job, freeBytes, fetch)
         }
-        if (async) Thread(work, "model-download-${model.archive}").start() else work()
+        if (async) Workers.run("model-download-${model.archive}", work) else work()
         return true
     }
 

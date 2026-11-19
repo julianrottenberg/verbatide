@@ -127,17 +127,35 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
-      - name: UI interaction tests (Robolectric)
-        # The Compose flows where a mistake costs data or privacy (cleanup
-        # level, the recordings confirmation, an import that moves the Custom
-        # endpoint, the setup checklist). A 768 MB test heap fits the 2 GiB
+      - name: UI interaction tests (Robolectric) and coverage
+        # The Compose flows where a mistake costs data or privacy, the
+        # accessibility checks on every screen, TextInjector against fake node
+        # trees, and the keystore/dictionary storage rules, run together with
+        # the JVM tests under JaCoCo. A 768 MB test heap fits the 2 GiB
         # container. Robolectric runs offline against an Android runtime jar
         # that Gradle resolved and checked against verification-metadata.xml.
+        # Line coverage below COVERAGE_FLOOR fails the build, so tests cannot
+        # quietly erode; raise the floor as coverage grows.
         shell: bash
+        env:
+          COVERAGE_FLOOR: "45"
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
-          ./gradlew testDebugUnitTest -Pverbatide.robolectric -Pverbatide.testHeap=768m --tests '*.robolectric.*' --stacktrace --no-daemon
+          ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport \
+            -Pverbatide.robolectric -Pverbatide.testHeap=768m -Pverbatide.coverage --stacktrace --no-daemon
+          REPORT=app/build/reports/coverage/test/debug/report.xml
+          # The report-level totals are the last counters in the file.
+          totals="$(tail -c 4000 "$REPORT" | grep -o '<counter type="[A-Z]*" missed="[0-9]*" covered="[0-9]*"/>')"
+          pct() {
+            printf '%s\n' "$totals" | grep "type=\"$1\"" | tail -n 1 \
+              | sed -E 's/.*missed="([0-9]+)" covered="([0-9]+)".*/\1 \2/' \
+              | awk '{ printf "%.1f", 100 * $2 / ($1 + $2) }'
+          }
+          LINE="$(pct LINE)"; BRANCH="$(pct BRANCH)"
+          echo "Coverage: lines $LINE %, branches $BRANCH %"
+          awk -v l="$LINE" -v f="$COVERAGE_FLOOR" 'BEGIN { exit (l + 0 < f + 0) }' \
+            || { echo "::error::line coverage $LINE % is below the floor of $COVERAGE_FLOOR %"; exit 1; }
 
       - name: Lint
         shell: bash
