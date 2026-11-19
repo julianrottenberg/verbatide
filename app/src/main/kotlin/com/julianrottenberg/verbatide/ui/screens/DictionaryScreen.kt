@@ -33,11 +33,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.DictEntry
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.components.EmptyState
@@ -47,6 +51,8 @@ import com.julianrottenberg.verbatide.ui.components.settingsGroup
 
 @Composable
 fun DictionaryScreen(nav: AppNav) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val viewModel: DictionaryViewModel = viewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -60,34 +66,36 @@ fun DictionaryScreen(nav: AppNav) {
         viewModel.deletions.collect { deleted ->
             val result =
                 snackbarHostState.showSnackbar(
-                    message = "Deleted \"${deleted.entry.pattern}\"",
-                    actionLabel = "Undo",
+                    message = resources.getString(R.string.dictionary_deleted, deleted.entry.pattern),
+                    actionLabel = resources.getString(R.string.action_undo),
                     withDismissAction = true,
                 )
             if (result == SnackbarResult.ActionPerformed) viewModel.upsert(deleted.entry)
         }
     }
 
-    ScreenScaffold(title = "Dictionary", onBack = nav::back, snackbarHostState = snackbarHostState) {
+    ScreenScaffold(title = stringResource(R.string.dictionary_title), onBack = nav::back, snackbarHostState = snackbarHostState) {
         settingsGroup(
             title = null,
             key = "dictionary-switch",
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         SwitchRow(
-                            title = "Use dictionary",
-                            subtitle = if (state.enabled) "Enabled for transcription and replacements" else "Dictionary is off",
+                            title = stringResource(R.string.dictionary_use),
+                            subtitle =
+                                if (state.enabled) {
+                                    stringResource(R.string.dictionary_enabled)
+                                } else {
+                                    stringResource(R.string.dictionary_off)
+                                },
                             icon = AppIcons.MenuBook,
                             checked = state.enabled,
                             onCheckedChange = viewModel::setEnabled,
                         )
                     },
                 ),
-            footer =
-                "Enabled spellings are sent as transcription hints to OpenAI, Groq and Mistral. " +
-                    "Entries with a replacement also rewrite matching whole words or phrases in every transcript, " +
-                    "including transcripts from providers without vocabulary hints.",
+            footer = resources.getString(R.string.dictionary_footer),
         )
         item(key = "add-entry") {
             Button(
@@ -96,7 +104,7 @@ fun DictionaryScreen(nav: AppNav) {
             ) {
                 Icon(AppIcons.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Add entry")
+                Text(stringResource(R.string.dictionary_add))
             }
         }
 
@@ -110,7 +118,7 @@ fun DictionaryScreen(nav: AppNav) {
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text("Loading dictionary…")
+                        Text(stringResource(R.string.dictionary_loading))
                     }
                 }
             }
@@ -119,8 +127,8 @@ fun DictionaryScreen(nav: AppNav) {
                 item(key = "empty") {
                     EmptyState(
                         icon = AppIcons.MenuBook,
-                        title = "No dictionary entries",
-                        body = "Add names, technical terms or phrases Verbatide mishears, plus an optional replacement spelling.",
+                        title = stringResource(R.string.dictionary_empty_title),
+                        body = stringResource(R.string.dictionary_empty_body),
                     )
                 }
             }
@@ -169,18 +177,22 @@ private fun DictionaryRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(entry.pattern, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    if (entry.replacement.isBlank()) "No replacement · spelling hint only" else "Replace with: ${entry.replacement}",
+                    if (entry.replacement.isBlank()) {
+                        stringResource(R.string.dictionary_no_replacement)
+                    } else {
+                        stringResource(R.string.dictionary_replace_with, entry.replacement)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    if (entry.enabled) "Entry enabled" else "Entry disabled",
+                    if (entry.enabled) stringResource(R.string.dictionary_entry_enabled) else stringResource(R.string.dictionary_entry_disabled),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = onDelete) {
-                Icon(AppIcons.Delete, contentDescription = "Delete ${entry.pattern}")
+                Icon(AppIcons.Delete, contentDescription = stringResource(R.string.dictionary_delete_cd, entry.pattern))
             }
         }
     }
@@ -203,14 +215,18 @@ private fun DictionaryEntryDialog(
         }
     val patternError =
         when {
-            normalizedPattern.isEmpty() -> "Pattern cannot be empty"
-            duplicate -> "This pattern already exists"
+            normalizedPattern.isEmpty() -> stringResource(R.string.dictionary_pattern_empty)
+            duplicate -> stringResource(R.string.dictionary_pattern_duplicate)
             else -> null
         }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New entry" else "Edit entry") },
+        title = {
+            Text(
+                if (existing == null) stringResource(R.string.dictionary_new_title) else stringResource(R.string.dictionary_edit_title),
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -220,22 +236,27 @@ private fun DictionaryEntryDialog(
                     value = pattern,
                     onValueChange = { pattern = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Word or phrase") },
+                    label = { Text(stringResource(R.string.dictionary_pattern)) },
                     singleLine = true,
                     isError = patternError != null,
-                    supportingText = { Text(patternError ?: "What you say or what transcription currently returns") },
+                    supportingText = { Text(patternError ?: stringResource(R.string.dictionary_pattern_hint)) },
                 )
                 OutlinedTextField(
                     value = replacement,
                     onValueChange = { replacement = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Replacement (optional)") },
+                    label = { Text(stringResource(R.string.dictionary_replacement)) },
                     singleLine = true,
-                    supportingText = { Text("Leave blank to keep the spoken phrase unchanged") },
+                    supportingText = { Text(stringResource(R.string.dictionary_replacement_hint)) },
                 )
                 SwitchRow(
-                    title = "Enabled",
-                    subtitle = if (enabled) "Use this entry" else "Keep it without applying it",
+                    title = stringResource(R.string.dictionary_enabled_row),
+                    subtitle =
+                        if (enabled) {
+                            stringResource(R.string.dictionary_enabled_sub)
+                        } else {
+                            stringResource(R.string.dictionary_disabled_sub)
+                        },
                     checked = enabled,
                     onCheckedChange = { enabled = it },
                 )
@@ -254,9 +275,11 @@ private fun DictionaryEntryDialog(
                         ),
                     )
                 },
-            ) { Text(if (existing == null) "Add" else "Save") }
+            ) {
+                Text(if (existing == null) stringResource(R.string.dictionary_add_action) else stringResource(R.string.action_save))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

@@ -1,6 +1,7 @@
 package com.julianrottenberg.verbatide
 
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 
 /**
  * How much the cleanup model may change a transcript.
@@ -18,38 +19,38 @@ import android.content.SharedPreferences
  */
 enum class CleanupLevel(
     val key: String,
-    val title: String,
-    val summary: String,
+    @StringRes val titleRes: Int,
+    @StringRes val summaryRes: Int,
     val maxChange: Double,
 ) {
     EXACT(
         "exact",
-        "Exact",
-        "Punctuation and capitalization only. Every word stays, fillers too.",
+        R.string.cleanup_level_exact,
+        R.string.cleanup_level_exact_summary,
         0.08,
     ),
     LIGHT(
         "light",
-        "Light",
-        "Punctuation, capitalization and clearly misheard words. Drops um and uh. Your wording stays.",
+        R.string.cleanup_level_light,
+        R.string.cleanup_level_light_summary,
         0.2,
     ),
     STANDARD(
         "standard",
-        "Standard",
-        "Light, plus removes false starts and repeated words and applies \"scratch that\" corrections.",
+        R.string.cleanup_level_standard,
+        R.string.cleanup_level_standard_summary,
         0.4,
     ),
     POLISHED(
         "polished",
-        "Polished",
-        "Fixes grammar and smooths sentences. Keeps your meaning and tone, may rephrase.",
+        R.string.cleanup_level_polished,
+        R.string.cleanup_level_polished_summary,
         0.7,
     ),
     CUSTOM(
         "custom",
-        "Custom prompt",
-        "Your own instructions.",
+        R.string.cleanup_level_custom,
+        R.string.cleanup_level_custom_summary,
         0.7,
     ),
     ;

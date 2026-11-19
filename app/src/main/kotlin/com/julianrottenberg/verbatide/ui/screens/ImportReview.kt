@@ -29,12 +29,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.DictionaryManager
 import com.julianrottenberg.verbatide.Provider
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.SettingsBackup
 import com.julianrottenberg.verbatide.ToneManager
@@ -59,6 +63,8 @@ fun ImportReviewDialog(
     onDismiss: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var applying by remember { mutableStateOf(false) }
     val plan by produceState<SettingsBackup.ImportPlan?>(null, json) {
@@ -69,7 +75,7 @@ fun ImportReviewDialog(
     AlertDialog(
         onDismissRequest = { if (!applying) onDismiss() },
         icon = { Icon(AppIcons.FileDownload, contentDescription = null) },
-        title = { Text("Review import") },
+        title = { Text(stringResource(R.string.import_title)) },
         text = {
             Column(
                 Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
@@ -77,8 +83,8 @@ fun ImportReviewDialog(
             ) {
                 when {
                     p == null -> CircularProgressIndicator(Modifier.size(32.dp))
-                    p.error != null -> Text("This isn't a Verbatide settings file (${p.error}). Nothing was changed.")
-                    p.isEmpty && p.rejected.isEmpty() -> Text("Your settings already match this file. Nothing to change.")
+                    p.error != null -> Text(stringResource(R.string.import_invalid, p.error ?: ""))
+                    p.isEmpty && p.rejected.isEmpty() -> Text(stringResource(R.string.import_no_changes))
                     else -> PlanDetails(p)
                 }
             }
@@ -95,19 +101,25 @@ fun ImportReviewDialog(
                             applying = false
                             onMessage(
                                 result.fold(
-                                    { "Imported $n change${if (n == 1) "" else "s"}" },
-                                    { "Import failed: ${it.message}" },
+                                    { context.resources.getQuantityString(R.plurals.import_applied, n, n) },
+                                    { resources.getString(R.string.import_failed, it.message) },
                                 ),
                             )
                             onDismiss()
                         }
                     },
-                ) { Text("Apply $n change${if (n == 1) "" else "s"}") }
+                ) { Text(pluralStringResource(R.plurals.import_apply, n, n)) }
             }
         },
         dismissButton = {
             TextButton(enabled = !applying, onClick = onDismiss) {
-                Text(if (p == null || p.error != null || p.isEmpty) "Close" else "Cancel")
+                Text(
+                    if (p == null || p.error != null || p.isEmpty) {
+                        stringResource(R.string.action_close)
+                    } else {
+                        stringResource(R.string.action_cancel)
+                    },
+                )
             }
         },
     )
@@ -135,6 +147,8 @@ private fun apply(
 
 @Composable
 private fun PlanDetails(p: SettingsBackup.ImportPlan) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val ext = VerbatideThemeExt.colors
     if (p.endpoints.isNotEmpty() || p.clearSecrets.isNotEmpty()) {
         Column(
@@ -147,20 +161,25 @@ private fun PlanDetails(p: SettingsBackup.ImportPlan) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(AppIcons.Warning, contentDescription = null, tint = ext.onWarningContainer, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Different server", style = MaterialTheme.typography.titleSmall, color = ext.onWarningContainer)
+                Text(stringResource(R.string.import_different_server), style = MaterialTheme.typography.titleSmall, color = ext.onWarningContainer)
             }
             for (e in p.endpoints) {
+                val isStt = e.key.contains("stt")
+                val purpose = resources.getString(if (isStt) R.string.import_purpose_transcription else R.string.import_purpose_cleanup)
+                val payload = resources.getString(if (isStt) R.string.import_payload_audio else R.string.import_payload_text)
                 Text(
-                    "${if (e.key.contains("stt")) "Transcription" else "Cleanup"} (Custom) would send your " +
-                        "${if (e.key.contains("stt")) "audio" else "text"} to ${prettyHost(e.newHost)}" +
-                        (e.oldHost?.let { " instead of ${prettyHost(it)}" } ?: "") + ".",
+                    if (e.oldHost != null) {
+                        resources.getString(R.string.import_endpoint_instead, purpose, payload, prettyHost(context, e.newHost), prettyHost(context, e.oldHost))
+                    } else {
+                        resources.getString(R.string.import_endpoint_row, purpose, payload, prettyHost(context, e.newHost))
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = ext.onWarningContainer,
                 )
             }
             if (p.clearSecrets.isNotEmpty()) {
                 Text(
-                    "Your saved Custom key will be removed, so it is never sent to the new server. Add a key for it afterwards if you trust it.",
+                    stringResource(R.string.import_clear_secret),
                     style = MaterialTheme.typography.bodyMedium,
                     color = ext.onWarningContainer,
                 )
@@ -168,23 +187,23 @@ private fun PlanDetails(p: SettingsBackup.ImportPlan) {
         }
     }
     if (p.secretSlots.isNotEmpty()) {
-        Section("API keys in this file") {
-            p.secretSlots.forEach { Text("Replaces ${slotLabel(it)}", style = MaterialTheme.typography.bodyMedium) }
+        Section(stringResource(R.string.import_keys_section)) {
+            p.secretSlots.forEach { Text(stringResource(R.string.import_replaces, slotLabel(context, it)), style = MaterialTheme.typography.bodyMedium) }
         }
     }
     val settings = p.changes
     if (settings.isNotEmpty()) {
-        Section("Settings (${settings.size})") {
+        Section(stringResource(R.string.import_settings_section, settings.size)) {
             settings.forEach { c ->
                 Text(
-                    "${settingLabel(c.key)}: ${display(c.key, c.oldValue)} → ${display(c.key, c.newValue)}",
+                    stringResource(R.string.import_change, settingLabel(context, c.key), display(context, c.key, c.oldValue), display(context, c.key, c.newValue)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
     }
     if (p.rejected.isNotEmpty()) {
-        Section("Ignored (${p.rejected.size})") {
+        Section(stringResource(R.string.import_ignored_section, p.rejected.size)) {
             p.rejected.forEach {
                 Text(
                     "${it.key}: ${it.reason}",
@@ -208,20 +227,26 @@ private fun Section(
 }
 
 /** "https://example.com:443" -> "example.com"; keeps non-default ports and http. */
-internal fun prettyHost(authority: String?): String {
-    if (authority == null) return "nowhere"
+internal fun prettyHost(
+    context: Context,
+    authority: String?,
+): String {
+    if (authority == null) return context.getString(R.string.import_pretty_host_nowhere)
     val m = Regex("^(\\w+)://([^:]+):(\\d+)$").find(authority) ?: return authority
     val (scheme, host, port) = m.destructured
     val defaultPort = (scheme == "https" && port == "443") || (scheme == "http" && port == "80")
     return (if (scheme == "http") "http://" else "") + host + (if (defaultPort) "" else ":$port")
 }
 
-private fun slotLabel(slot: String): String {
+private fun slotLabel(
+    context: Context,
+    slot: String,
+): String {
     val purpose =
         when {
-            slot.startsWith("stt_api_key") -> "transcription"
-            slot.startsWith("chat_api_key") -> "cleanup"
-            else -> "shared"
+            slot.startsWith("stt_api_key") -> context.getString(R.string.import_slot_purpose_transcription)
+            slot.startsWith("chat_api_key") -> context.getString(R.string.import_slot_purpose_cleanup)
+            else -> context.getString(R.string.import_slot_purpose_shared)
         }
     val provider =
         slot
@@ -229,60 +254,70 @@ private fun slotLabel(slot: String): String {
             .removePrefix("_")
             .takeIf { it.isNotEmpty() }
             ?.let { name -> Provider.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.displayName ?: name }
-    return if (provider != null) "the $provider $purpose key" else "the $purpose key"
+    return if (provider != null) {
+        context.getString(R.string.import_slot_key, purpose, provider)
+    } else {
+        context.getString(R.string.import_slot_key_plain, purpose)
+    }
 }
 
 private val LABELS =
     mapOf(
-        "use_local" to "Transcribe on this phone",
-        "use_post_processing" to "Clean up transcripts",
-        "stt_chain" to "Transcription providers",
-        "chat_chain" to "Cleanup providers",
-        "stt_language" to "Language",
-        "model_name" to "On-device model",
-        "custom_stt_base_url" to "Custom transcription address",
-        "custom_stt_model" to "Custom transcription model",
-        "custom_chat_base_url" to "Custom cleanup address",
-        "custom_chat_model" to "Custom cleanup model",
-        "cleanup_level" to "Cleanup level",
-        "cleanup_guard" to "Protect my wording",
-        "custom_post_processing_prompt" to "Custom prompt",
-        "post_processing_prompt" to "Old cleanup prompt",
-        "reasoning_effort" to "Reasoning effort",
-        "history_enabled" to "Save dictations",
-        "history_max_mb" to "History size limit (MB)",
-        "history_max_days" to "Keep history (days)",
-        "keep_audio" to "Keep recordings",
-        "keep_audio_max" to "Keep at most (recordings)",
-        "local_cloud_fallback" to "Use the cloud if the on-device model isn't ready",
-        "keep_clipboard_copy" to "Keep a copy on the clipboard",
-        "bubble_haptics" to "Vibrate on start and stop",
-        "usage_check_daily" to "Check usage daily",
-        "dictionary" to "Dictionary",
-        "dictionary_enabled" to "Dictionary on",
-        "voice_commands_enabled" to "Voice commands",
+        "use_local" to R.string.import_setting_use_local,
+        "use_post_processing" to R.string.import_setting_use_post_processing,
+        "stt_chain" to R.string.import_setting_stt_chain,
+        "chat_chain" to R.string.import_setting_chat_chain,
+        "stt_language" to R.string.import_setting_stt_language,
+        "model_name" to R.string.import_setting_model_name,
+        "custom_stt_base_url" to R.string.import_setting_custom_stt_base_url,
+        "custom_stt_model" to R.string.import_setting_custom_stt_model,
+        "custom_chat_base_url" to R.string.import_setting_custom_chat_base_url,
+        "custom_chat_model" to R.string.import_setting_custom_chat_model,
+        "cleanup_level" to R.string.import_setting_cleanup_level,
+        "cleanup_guard" to R.string.import_setting_cleanup_guard,
+        "custom_post_processing_prompt" to R.string.import_setting_custom_post_processing_prompt,
+        "post_processing_prompt" to R.string.import_setting_post_processing_prompt,
+        "reasoning_effort" to R.string.import_setting_reasoning_effort,
+        "history_enabled" to R.string.import_setting_history_enabled,
+        "history_max_mb" to R.string.import_setting_history_max_mb,
+        "history_max_days" to R.string.import_setting_history_max_days,
+        "keep_audio" to R.string.import_setting_keep_audio,
+        "keep_audio_max" to R.string.import_setting_keep_audio_max,
+        "local_cloud_fallback" to R.string.import_setting_local_cloud_fallback,
+        "keep_clipboard_copy" to R.string.import_setting_keep_clipboard_copy,
+        "bubble_haptics" to R.string.import_setting_bubble_haptics,
+        "usage_check_daily" to R.string.import_setting_usage_check_daily,
+        "dictionary" to R.string.import_setting_dictionary,
+        "dictionary_enabled" to R.string.import_setting_dictionary_enabled,
+        "voice_commands_enabled" to R.string.import_setting_voice_commands_enabled,
     )
 
-private fun settingLabel(key: String): String =
-    LABELS[key]
+private fun settingLabel(
+    context: Context,
+    key: String,
+): String =
+    LABELS[key]?.let { context.getString(it) }
         ?: when {
-            key.startsWith("stt_model_override_") -> "Transcription model for ${key.removePrefix("stt_model_override_")}"
-            key.startsWith("chat_model_override_") -> "Cleanup model for ${key.removePrefix("chat_model_override_")}"
-            key.startsWith("tone_") || key.contains("tone") || key.contains("mapping") -> "App tones"
+            key.startsWith("stt_model_override_") ->
+                context.getString(R.string.import_override_stt, key.removePrefix("stt_model_override_"))
+            key.startsWith("chat_model_override_") ->
+                context.getString(R.string.import_override_chat, key.removePrefix("chat_model_override_"))
+            key.startsWith("tone_") || key.contains("tone") || key.contains("mapping") -> context.getString(R.string.import_label_tones)
             else -> key
         }
 
 private fun display(
+    context: Context,
     key: String,
     value: String?,
 ): String {
-    if (value == null) return "not set"
+    if (value == null) return context.getString(R.string.import_display_not_set)
     if (key.contains("prompt") || key.contains("tone") || key.contains("mapping") || key.contains("override")) {
-        if (key.contains("prompt") || value.length > 40) return "${value.length} characters"
+        if (key.contains("prompt") || value.length > 40) return context.getString(R.string.import_display_characters, value.length)
     }
     return when (value) {
-        "true" -> "on"
-        "false" -> "off"
+        "true" -> context.getString(R.string.import_display_on)
+        "false" -> context.getString(R.string.import_display_off)
         else -> if (value.length > 60) value.take(57) + "…" else value
     }
 }

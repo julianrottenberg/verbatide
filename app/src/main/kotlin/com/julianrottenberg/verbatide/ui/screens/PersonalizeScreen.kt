@@ -5,7 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import com.julianrottenberg.verbatide.DictionaryManager
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ToneManager
 import com.julianrottenberg.verbatide.VoiceCommands
 import com.julianrottenberg.verbatide.ui.AppIcons
@@ -22,48 +25,64 @@ import com.julianrottenberg.verbatide.ui.rememberPrefsTick
 @Composable
 fun PersonalizeScreen(nav: AppNav) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
     var voiceCommands by rememberBooleanPref(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
     // Counts are recomputed on every settings change, so they never go stale.
     val dictionarySummary =
-        remember(tick) {
+        remember(tick, context) {
             val n = DictionaryManager.load(context).size
             val on = DictionaryManager.enabled(prefs)
             when {
-                n == 0 -> "Teach it names and words it gets wrong"
-                !on -> "$n ${if (n == 1) "entry" else "entries"} · off"
-                else -> "$n ${if (n == 1) "entry" else "entries"}"
+                n == 0 -> resources.getString(R.string.personalize_dictionary_hint)
+                !on -> context.resources.getQuantityString(R.plurals.personalize_entries_off, n, n)
+                else -> context.resources.getQuantityString(R.plurals.personalize_entries, n, n)
             }
         }
     val tonesSummary =
-        remember(tick) {
+        remember(tick, context) {
             val n = ToneManager.mappings(context).size
-            if (n == 0) "Set a writing style per app" else "$n ${if (n == 1) "app" else "apps"} with a tone"
+            if (n == 0) {
+                resources.getString(R.string.personalize_tones_hint)
+            } else {
+                context.resources.getQuantityString(R.plurals.personalize_apps_with_tone, n, n)
+            }
         }
 
-    ScreenScaffold(title = "Personalize", onBack = nav::back) {
+    ScreenScaffold(title = stringResource(R.string.personalize_title), onBack = nav::back) {
         settingsGroup(
             title = null,
             key = "personalize",
             rows =
-                listOf(
-                    { SettingsRow("Dictionary", dictionarySummary, AppIcons.MenuBook, showChevron = true) { nav.open(Routes.DICTIONARY) } },
-                    { SettingsRow("App tones", tonesSummary, AppIcons.Palette, showChevron = true) { nav.open(Routes.TONES) } },
+                listOf<@Composable () -> Unit>(
+                    {
+                        SettingsRow(
+                            stringResource(R.string.personalize_dictionary),
+                            dictionarySummary,
+                            AppIcons.MenuBook,
+                            showChevron = true,
+                        ) { nav.open(Routes.DICTIONARY) }
+                    },
+                    {
+                        SettingsRow(
+                            stringResource(R.string.personalize_tones),
+                            tonesSummary,
+                            AppIcons.Palette,
+                            showChevron = true,
+                        ) { nav.open(Routes.TONES) }
+                    },
                 ),
         )
         settingsGroup(
-            title = "Voice commands",
-            footer =
-                "Say \"new line\" or \"new paragraph\" inside a dictation to insert a break. " +
-                    "Say only \"delete that\" to remove what Verbatide inserted last. " +
-                    "Turn this off if you need to dictate those words literally.",
+            title = resources.getString(R.string.personalize_voice_title),
+            footer = resources.getString(R.string.personalize_voice_footer),
             rows =
-                listOf(
+                listOf<@Composable () -> Unit>(
                     {
                         SwitchRow(
-                            "Voice commands",
-                            if (voiceCommands) "On" else "Off",
+                            stringResource(R.string.personalize_voice_row),
+                            if (voiceCommands) stringResource(R.string.toggle_on) else stringResource(R.string.toggle_off),
                             AppIcons.RecordVoiceOver,
                             checked = voiceCommands,
                         ) { voiceCommands = it }

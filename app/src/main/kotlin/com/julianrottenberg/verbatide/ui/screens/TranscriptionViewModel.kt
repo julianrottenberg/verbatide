@@ -1,6 +1,7 @@
 package com.julianrottenberg.verbatide.ui.screens
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.LocalEngine
@@ -9,6 +10,7 @@ import com.julianrottenberg.verbatide.LogStore
 import com.julianrottenberg.verbatide.MODEL_CATALOG
 import com.julianrottenberg.verbatide.Model
 import com.julianrottenberg.verbatide.ModelDownloader
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.WhisperAccessibilityService
 import com.julianrottenberg.verbatide.ui.mainPrefs
@@ -58,6 +60,11 @@ class TranscriptionViewModel(
     /** One-shot messages for a Snackbar. */
     val messages = _messages.receiveAsFlow()
 
+    private fun str(
+        @StringRes id: Int,
+        vararg args: Any,
+    ): String = getApplication<Application>().getString(id, *args)
+
     init {
         refreshInstalled()
     }
@@ -94,13 +101,13 @@ class TranscriptionViewModel(
                         _progress.update { it - model.archive }
                         _installed.update { it + model.archive }
                         select(model)
-                        _messages.trySend("${model.name} is ready and selected")
+                        _messages.trySend(str(R.string.transcription_model_ready, model.name))
                     }
                     is DownloadState.Error -> {
                         val reason = SecurePrefs.redact(state.message)
                         LogStore.add("model", "Download of ${model.name} failed: $reason")
                         _progress.update { it + (model.archive to ModelProgress.Failed(reason)) }
-                        _messages.trySend("Could not download ${model.name}: $reason")
+                        _messages.trySend(str(R.string.transcription_download_failed, model.name, reason))
                     }
                 }
             }
@@ -112,7 +119,9 @@ class TranscriptionViewModel(
             val ok = withContext(Dispatchers.IO) { ModelDownloader.delete(getApplication(), model) }
             _progress.update { it - model.archive }
             refreshInstalled()
-            _messages.trySend(if (ok) "Deleted ${model.name}" else "Could not delete ${model.name}")
+            _messages.trySend(
+                if (ok) str(R.string.transcription_model_deleted, model.name) else str(R.string.transcription_delete_failed, model.name),
+            )
         }
     }
 }

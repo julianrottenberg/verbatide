@@ -97,9 +97,9 @@ class WhisperAccessibilityService : AccessibilityService() {
                 val left = MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND - ms
                 val text =
                     if (left <= WARN_BEFORE_LIMIT_MS) {
-                        "${clock(ms)} · ${left / 1000} s left"
+                        getString(R.string.service_ticker_time_left, clock(ms), left / 1000)
                     } else {
-                        "${clock(ms)} · tap to send, hold to discard"
+                        getString(R.string.service_ticker_recording, clock(ms))
                     }
                 showFeedback(text, durationMs = 0, announce = false)
                 handler.postDelayed(this, 500)
@@ -252,7 +252,7 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     private fun startRecording() {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            showFeedback("Microphone access is off. Open Verbatide to allow it.", 4000)
+            showFeedback(getString(R.string.service_mic_off), 4000)
             return
         }
         val c =
@@ -263,7 +263,11 @@ class WhisperAccessibilityService : AccessibilityService() {
                     handler.post {
                         if (state == State.RECORDING) {
                             stopAndTranscribe(
-                                notice = "Reached the ${clock(MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND)} limit",
+                                notice =
+                                    getString(
+                                        R.string.service_limit_reached,
+                                        clock(MAX_PCM_BYTES.toLong() * 1000 / AudioCapture.BYTES_PER_SECOND),
+                                    ),
                             )
                         }
                     }
@@ -272,7 +276,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     handler.post {
                         if (state == State.RECORDING) {
                             // Transcribe what was captured, and say it may be cut short.
-                            stopAndTranscribe(notice = "$reason; the recording may be incomplete")
+                            stopAndTranscribe(notice = getString(R.string.service_maybe_incomplete, reason))
                         }
                     }
                 },
@@ -307,7 +311,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         capture = null
         state = State.IDLE
         haptic(false)
-        showFeedback("Recording discarded", 1500)
+        showFeedback(getString(R.string.service_recording_discarded), 1500)
     }
 
     private fun cancelTranscription() {
@@ -319,7 +323,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         chainRun = null
         pendingTarget = null
         state = State.IDLE
-        showFeedback("Cancelled", 1500)
+        showFeedback(getString(R.string.service_cancelled), 1500)
     }
 
     /**
@@ -336,7 +340,11 @@ class WhisperAccessibilityService : AccessibilityService() {
         state = State.TRANSCRIBING
         haptic(true)
         pendingNotice = notice
-        showFeedback(if (notice != null) "$notice. Transcribing…" else "Transcribing…", durationMs = 0, announce = true)
+        showFeedback(
+            if (notice != null) getString(R.string.service_notice_transcribing, notice) else getString(R.string.service_transcribing),
+            durationMs = 0,
+            announce = true,
+        )
         // The field the user dictated into, captured now: the result goes
         // there and nowhere else, even if they switch apps while waiting.
         pendingTarget = injector.captureTarget()
@@ -348,7 +356,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             val pcm = c.stop()
             if (token != attemptToken) return@thread
             if (pcm.size < SAMPLE_RATE / 5) { // under 0.1 s
-                finish(token, "Nothing was recorded")
+                finish(token, getString(R.string.service_nothing_recorded))
                 return@thread
             }
             val useLocal = prefs().getBoolean("use_local", true)
@@ -388,7 +396,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 transcribeApi(pcm, token, fromLocalFallback = true)
             } else {
                 LogStore.add(TAG, "On-device model not ready; nothing sent")
-                finish(token, "On-device model isn't ready. Download one in Verbatide › Transcription. Nothing was sent.", 6000)
+                finish(token, getString(R.string.service_local_missing), 6000)
             }
             return
         }
@@ -399,7 +407,7 @@ class WhisperAccessibilityService : AccessibilityService() {
             val text = LocalEngine.transcribe(pcm, SAMPLE_RATE) { token == attemptToken }
             if (token != attemptToken) return
             if (text == null) {
-                finish(token, "The on-device model was unloaded. Try again.")
+                finish(token, getString(R.string.service_local_unloaded))
                 return
             }
             val ms = SystemClock.elapsedRealtime() - t0
@@ -415,7 +423,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         } catch (e: Exception) {
             Log.e(TAG, "Local transcription failed", e)
             LogStore.add(TAG, "On-device transcription failed: ${e.javaClass.simpleName}")
-            finish(token, "On-device transcription failed: ${e.message ?: e.javaClass.simpleName}")
+            finish(token, getString(R.string.service_local_failed, e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -438,15 +446,15 @@ class WhisperAccessibilityService : AccessibilityService() {
             finish(
                 token,
                 if (chain.size > 1) {
-                    "No transcription provider has a key. Add one in Verbatide › Transcription."
+                    getString(R.string.service_no_key_multi)
                 } else {
-                    "Add an API key in Verbatide › Transcription."
+                    getString(R.string.service_no_key_single)
                 },
                 5000,
             )
             return
         }
-        if (fromLocalFallback) showFeedback("On-device not ready. Using ${usable.first().displayName}…", 0)
+        if (fromLocalFallback) showFeedback(getString(R.string.service_local_fallback, usable.first().displayName), 0)
         // Keep the audio once, before the first request, so a failed dictation
         // can be retried from history. Already on a worker thread here.
         recording.save(wav)
@@ -473,7 +481,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                     when (o) {
                         is ChainOutcome.Accepted -> {
                             val hint = TranscriptProcessor.languageHint(p.getString("stt_language", "auto") ?: "auto", o.language)
-                            val note = if (fromLocalFallback) "On-device not ready: used ${o.provider.displayName}" else null
+                            val note = if (fromLocalFallback) getString(R.string.service_local_fallback_note, o.provider.displayName) else null
                             thread(name = "verbatide-result") {
                                 handleTranscription(o.text, hint, o.provider.name.lowercase(), ProviderConfig.sttModelFor(p, o.provider), o.index, o.ms, token, note)
                             }
@@ -501,9 +509,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         val message =
             when {
-                o.timedOut -> "${o.provider.displayName} didn't answer in ${budgetMs / 1000} s. Try again."
-                o.error == null -> "No speech detected"
-                else -> "Transcription failed: ${SecurePrefs.redact(o.error).take(120)}"
+                o.timedOut -> getString(R.string.service_timeout, o.provider.displayName, budgetMs / 1000)
+                o.error == null -> getString(R.string.service_no_speech)
+                else -> getString(R.string.service_transcription_failed, SecurePrefs.redact(o.error).take(120))
             }
         finish(token, message, if (o.timedOut) 4000 else 5000)
     }
@@ -539,6 +547,15 @@ class WhisperAccessibilityService : AccessibilityService() {
                 logAccepted,
                 log = { LogStore.add(TAG, it) },
                 announce = { showFeedback(it, 0) },
+                switchNotice = { step, error, from, to ->
+                    val why =
+                        when {
+                            step.parkThisProvider -> getString(R.string.dictation_reason_unavailable)
+                            error == null -> getString(R.string.dictation_reason_empty)
+                            else -> getString(R.string.dictation_reason_failed)
+                        }
+                    getString(R.string.dictation_switch_notice, from, why, to)
+                },
             ),
     )
 
@@ -560,13 +577,17 @@ class WhisperAccessibilityService : AccessibilityService() {
                 ProviderChain.usable(p, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(this, it).isNotBlank() }
             }
         when (prepared) {
-            TranscriptProcessor.Prepared.Silent -> finish(token, "No speech detected")
+            TranscriptProcessor.Prepared.Silent -> finish(token, getString(R.string.service_no_speech))
             TranscriptProcessor.Prepared.DeleteLast -> {
                 recording.discard()
                 handler.post {
                     if (token != attemptToken) return@post
                     val ok = injector.deleteLast()
-                    finish(token, if (ok) "Deleted the last dictation" else "Nothing to delete here", 2500)
+                    finish(
+                        token,
+                        if (ok) getString(R.string.service_deleted_last) else getString(R.string.service_nothing_to_delete),
+                        2500,
+                    )
                 }
             }
             is TranscriptProcessor.Prepared.Break -> {
@@ -593,7 +614,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                             )
                         handler.post {
                             if (token != attemptToken) return@post
-                            showFeedback("Cleaning up…", 0)
+                            showFeedback(getString(R.string.service_cleaning), 0)
                             startCleanup(request, plan.providers, stt, token)
                         }
                     }
@@ -660,12 +681,12 @@ class WhisperAccessibilityService : AccessibilityService() {
             val outcomeText =
                 when (outcome) {
                     TextInjector.Outcome.INSERTED, TextInjector.Outcome.PASTED -> null
-                    TextInjector.Outcome.COPIED -> "You left the field, so it's on the clipboard. Paste it where you want it."
-                    TextInjector.Outcome.NO_FIELD -> "No text field was selected. It's on the clipboard."
+                    TextInjector.Outcome.COPIED -> getString(R.string.service_outcome_copied)
+                    TextInjector.Outcome.NO_FIELD -> getString(R.string.service_outcome_no_field)
                 }
             val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
             pendingNotice = null
-            finish(token, full.ifBlank { "Inserted" }, if (full.isBlank()) 1200 else 5000)
+            finish(token, full.ifBlank { getString(R.string.service_inserted) }, if (full.isBlank()) 1200 else 5000)
         }
     }
 

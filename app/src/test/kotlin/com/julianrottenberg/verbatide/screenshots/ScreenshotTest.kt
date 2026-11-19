@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -216,4 +217,37 @@ class ScreenshotTest {
     @Test fun aboutLight() = shoot("11-about", false) { com.julianrottenberg.verbatide.ui.screens.AboutScreen(it) }
 
     @Test fun tonesDark() = shoot("08-tones", true) { TonesScreen(it) }
+
+    // --- German -------------------------------------------------------------
+    // Same screens with the locale qualifier set to German, so the values-de
+    // resources are what gets rendered.
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun homeGerman() {
+        shoot("01-home-de", false) { VerbatideApp() }
+        compose.onNodeWithText("Drei Schritte, dann kannst du in jede App diktieren.").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun settingsGerman() {
+        shoot("02-settings-de", false) { SettingsScreen(it) }
+        compose.onNodeWithText("Privatsphäre & Daten").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun cleanupGerman() {
+        cleanupOn()
+        shoot("04-cleanup-de", false) { CleanupScreen(it) }
+        compose.onNodeWithText("Transkripte bereinigen").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun privacyGerman() {
+        shoot("09-privacy-de", false) { PrivacyScreen(it) }
+        compose.onNodeWithText("Diktate speichern").assertExists()
+    }
 }

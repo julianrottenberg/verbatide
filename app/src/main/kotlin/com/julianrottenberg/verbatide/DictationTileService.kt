@@ -19,8 +19,18 @@ class DictationTileService : TileService() {
         val running = WhisperAccessibilityService.instance != null
         tile.state = Tile.STATE_INACTIVE
         tile.label = getString(R.string.qs_tile_label)
-        tile.subtitle = if (running) "Tap, speak, tap again" else "Turn on Verbatide first"
-        tile.contentDescription = if (running) "Start or stop dictation" else "Open Verbatide to turn it on"
+        tile.subtitle =
+            if (running) {
+                getString(R.string.tile_subtitle_running)
+            } else {
+                getString(R.string.tile_subtitle_off)
+            }
+        tile.contentDescription =
+            if (running) {
+                getString(R.string.tile_cd_running)
+            } else {
+                getString(R.string.tile_cd_off)
+            }
         tile.updateTile()
     }
 

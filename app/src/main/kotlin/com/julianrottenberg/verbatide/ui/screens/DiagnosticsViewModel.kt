@@ -1,6 +1,7 @@
 package com.julianrottenberg.verbatide.ui.screens
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.BenchmarkRunner
@@ -13,6 +14,7 @@ import com.julianrottenberg.verbatide.Model
 import com.julianrottenberg.verbatide.ModelDownloader
 import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.QuotaChecker
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.RecordingStore
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.ui.mainPrefs
@@ -90,6 +92,11 @@ class DiagnosticsViewModel(
 
     private val cancelled = AtomicBoolean(false)
 
+    private fun str(
+        @StringRes id: Int,
+        vararg args: Any,
+    ): String = getApplication<Application>().getString(id, *args)
+
     // --- Usage check ---
 
     fun checkUsageNow() {
@@ -111,7 +118,7 @@ class DiagnosticsViewModel(
 
     fun startBenchmark() {
         if (benchmarkActive) {
-            _messages.trySend("A benchmark is already running")
+            _messages.trySend(str(R.string.benchmark_already_running))
             return
         }
         _bench.value = BenchmarkState.Preparing
@@ -152,7 +159,7 @@ class DiagnosticsViewModel(
                 _bench.value = BenchmarkState.Confirm(plan)
             } catch (e: Exception) {
                 _bench.value = BenchmarkState.Idle
-                fail("Could not start the benchmark", e)
+                fail("Could not start the benchmark", R.string.benchmark_start_failed, e)
             }
         }
     }
@@ -187,13 +194,13 @@ class DiagnosticsViewModel(
     fun installThenRun(plan: BenchmarkPlan) {
         cancelled.set(false)
         val missing = plan.missing
-        _bench.value = BenchmarkState.Installing("Starting…", 0, missing.size)
+        _bench.value = BenchmarkState.Installing(str(R.string.benchmark_starting), 0, missing.size)
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             val failures = ArrayList<String>()
             for ((i, model) in missing.withIndex()) {
                 if (cancelled.get()) break
-                _bench.value = BenchmarkState.Installing("${model.name} (${i + 1} of ${missing.size})", i, missing.size)
+                _bench.value = BenchmarkState.Installing(str(R.string.benchmark_installing_progress, model.name, i + 1, missing.size), i, missing.size)
                 val latch = CountDownLatch(1)
                 var outcome: DownloadState? = null
                 ModelDownloader.download(ctx, model) { state ->
@@ -201,7 +208,13 @@ class DiagnosticsViewModel(
                         is DownloadState.Downloading ->
                             _bench.value =
                                 BenchmarkState.Installing(
-                                    "${model.name} (${i + 1} of ${missing.size}) ${(state.progress * 100).toInt()}%",
+                                    str(
+                                        R.string.benchmark_installing_percent,
+                                        model.name,
+                                        i + 1,
+                                        missing.size,
+                                        (state.progress * 100).toInt(),
+                                    ),
                                     i,
                                     missing.size,
                                     cancelled.get(),
@@ -218,7 +231,7 @@ class DiagnosticsViewModel(
             }
             failures.forEach { LogStore.add("bench", "Model install failed: ${SecurePrefs.redact(it)}") }
             if (failures.isNotEmpty()) {
-                _messages.trySend("${failures.size} model(s) failed to install: ${SecurePrefs.redact(failures.first())}")
+                _messages.trySend(str(R.string.benchmark_install_failed, failures.size, SecurePrefs.redact(failures.first())))
             }
             if (cancelled.get()) {
                 _bench.value = BenchmarkState.Idle
@@ -230,7 +243,7 @@ class DiagnosticsViewModel(
 
     private fun runBenchmark(plan: BenchmarkPlan) {
         cancelled.set(false)
-        _bench.value = BenchmarkState.Running("Starting…")
+        _bench.value = BenchmarkState.Running(str(R.string.benchmark_starting))
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             val result =
@@ -243,14 +256,14 @@ class DiagnosticsViewModel(
                         isCancelled = { cancelled.get() },
                     )
                 } catch (e: Exception) {
-                    fail("Benchmark failed", e)
+                    fail("Benchmark failed", R.string.benchmark_failed, e)
                     null
                 }
             _bench.value = BenchmarkState.Idle
             if (result != null) {
                 LogStore.add("bench", "Benchmark finished: ${result.samples.count { it.ok }}/${result.samples.size} ok")
                 if (cancelled.get()) {
-                    _messages.trySend("Benchmark cancelled. Showing what finished.")
+                    _messages.trySend(str(R.string.benchmark_cancelled))
                 }
                 _report.value = result
             }
@@ -259,10 +272,12 @@ class DiagnosticsViewModel(
 
     private fun fail(
         what: String,
+        @StringRes messageRes: Int,
         e: Exception,
     ) {
         val reason = SecurePrefs.redact(e.message ?: e.javaClass.simpleName)
+        // The log line stays English and stable; the snackbar follows the app language.
         LogStore.add("bench", "$what: $reason")
-        _messages.trySend("$what: $reason")
+        _messages.trySend(str(messageRes, reason))
     }
 }

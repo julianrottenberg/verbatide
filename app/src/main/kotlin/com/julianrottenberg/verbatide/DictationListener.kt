@@ -11,6 +11,14 @@ class DictationListener(
     private val logAccepted: Boolean,
     private val log: (String) -> Unit,
     private val announce: (String) -> Unit,
+    /**
+     * Builds the spoken "trying the next provider" notice. The app passes a
+     * localized version; the default keeps the class usable from plain tests.
+     */
+    private val switchNotice: (FallbackPolicy.Step.TryNext, String?, String, String) -> String = { step, error, from, to ->
+        val why = if (step.parkThisProvider) "unavailable" else if (error == null) "returned nothing" else "failed"
+        "$from $why. Trying $to…"
+    },
 ) : ChainListener {
     override fun onAttempt(
         provider: Provider,
@@ -26,8 +34,7 @@ class DictationListener(
         ms: Long,
     ) {
         log("Switch: ${from.displayName} → ${to.displayName} (${step.reason}) after ${ms}ms: ${SafeError.summary(error)}")
-        val why = if (step.parkThisProvider) "unavailable" else if (error == null) "returned nothing" else "failed"
-        announce("${from.displayName} $why. Trying ${to.displayName}…")
+        announce(switchNotice(step, error, from.displayName, to.displayName))
     }
 
     override fun onAccepted(outcome: ChainOutcome.Accepted) {

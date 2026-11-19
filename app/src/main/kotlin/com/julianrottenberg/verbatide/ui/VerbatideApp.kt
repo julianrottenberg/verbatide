@@ -14,12 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.screens.AboutScreen
 import com.julianrottenberg.verbatide.ui.screens.CleanupScreen
 import com.julianrottenberg.verbatide.ui.screens.DiagnosticsScreen
@@ -70,15 +72,15 @@ class AppNav(
 
 private data class Tab(
     val route: String,
-    val label: String,
+    val labelRes: Int,
     val icon: ImageVector,
 )
 
 private val tabs =
     listOf(
-        Tab(Routes.HOME, "Dictate", AppIcons.Mic),
-        Tab(Routes.HISTORY, "History", AppIcons.History),
-        Tab(Routes.SETTINGS, "Settings", AppIcons.Settings),
+        Tab(Routes.HOME, R.string.tab_dictate, AppIcons.Mic),
+        Tab(Routes.HISTORY, R.string.tab_history, AppIcons.History),
+        Tab(Routes.SETTINGS, R.string.tab_settings, AppIcons.Settings),
     )
 
 @Composable
@@ -104,7 +106,7 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
                             selected = current == tab.route,
                             onClick = { nav.openTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.labelRes)) },
                         )
                     }
                 }

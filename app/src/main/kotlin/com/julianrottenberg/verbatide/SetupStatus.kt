@@ -32,13 +32,17 @@ data class SetupStatus(
     /** Ready to dictate. Cleanup without a key is not blocking: raw text is used. */
     val ready: Boolean get() = micGranted && serviceOn && engineReady
 
-    val engineSummary: String
-        get() =
-            if (useLocal) {
-                if (modelInstalled) "On this phone · ${modelName ?: "model"}" else "On this phone · no model yet"
+    /** Engine line for the Home screen; needs a context for the localized wording. */
+    fun engineSummary(context: Context): String =
+        if (useLocal) {
+            if (modelInstalled) {
+                context.getString(R.string.engine_local_model, modelName ?: context.getString(R.string.engine_model_placeholder))
             } else {
-                if (cloudReady) cloudSummary else "Cloud · no API key yet"
+                context.getString(R.string.engine_local_no_model)
             }
+        } else {
+            if (cloudReady) cloudSummary else context.getString(R.string.engine_cloud_no_key)
+        }
 
     companion object {
         fun read(context: Context): SetupStatus {
@@ -64,7 +68,7 @@ data class SetupStatus(
                 modelInstalled = active != null || LocalTranscriber.availableModels(context).isNotEmpty(),
                 modelName = active?.name,
                 cloudReady = sttUsable.isNotEmpty(),
-                cloudSummary = "Cloud · " + sttUsable.joinToString(" → ") { it.displayName },
+                cloudSummary = context.getString(R.string.engine_cloud_ready, sttUsable.joinToString(" → ") { it.displayName }),
                 cleanupOn = prefs.getBoolean("use_post_processing", false),
                 cleanupReady = chatUsable.isNotEmpty(),
                 cleanupLevel = CleanupLevel.current(prefs),

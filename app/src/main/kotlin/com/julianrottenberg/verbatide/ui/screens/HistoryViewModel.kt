@@ -2,12 +2,14 @@ package com.julianrottenberg.verbatide.ui.screens
 
 import android.app.Application
 import android.media.MediaPlayer
+import androidx.annotation.StringRes
 import com.julianrottenberg.verbatide.CleanupLevel
 import com.julianrottenberg.verbatide.CleanupGuard
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
+import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.RecordingStore
 import com.julianrottenberg.verbatide.RedoCleanup
 import com.julianrottenberg.verbatide.RedoTranscribe
@@ -80,6 +82,11 @@ internal class HistoryViewModel(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages
 
+    private fun str(
+        @StringRes id: Int,
+        vararg args: Any,
+    ): String = getApplication<Application>().getString(id, *args)
+
     @OptIn(FlowPreview::class)
     val uiState: StateFlow<HistoryUiState> =
         combine(snapshot, searchQuery.debounce(200).distinctUntilChanged()) { current, query ->
@@ -130,7 +137,7 @@ internal class HistoryViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { HistoryManager.removeByTs(getApplication(), entry.ts) }
             snapshot.update { state -> state.copy(entries = state.entries.filterNot { it.ts == entry.ts }) }
-            _messages.emit("Entry deleted")
+            _messages.emit(str(R.string.history_entry_deleted))
         }
     }
 
@@ -139,7 +146,7 @@ internal class HistoryViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { HistoryManager.clear(getApplication()) }
             snapshot.update { it.copy(entries = emptyList()) }
-            _messages.emit("History cleared")
+            _messages.emit(str(R.string.history_cleared))
         }
     }
 
@@ -157,11 +164,13 @@ internal class HistoryViewModel(
                 val guardOn = prefs.getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
                 val verdict = cleaned?.let { CleanupGuard.check(source, it, level, hasTone = false) }
                 if (cleaned.isNullOrBlank()) {
-                    _messages.emit("Cleanup failed: ${SecurePrefs.redact(outcome.error ?: "Unknown error")}")
+                    _messages.emit(str(R.string.history_cleanup_failed, SecurePrefs.redact(outcome.error ?: str(R.string.history_unknown_error))))
                 } else if (guardOn && verdict is CleanupGuard.Verdict.Reject) {
                     // Same rule as live dictation: an answer that changed more
                     // than the level allows is not saved over the entry.
-                    _messages.emit("Kept your words: cleanup changed ${verdict.percent}% (more than ${level.title} allows)")
+                    _messages.emit(
+                        str(R.string.history_cleanup_kept, verdict.percent, getApplication<Application>().getString(level.titleRes)),
+                    )
                 } else {
                     val updated =
                         entry.copy(
@@ -175,10 +184,12 @@ internal class HistoryViewModel(
                             failure = "",
                         )
                     val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
-                    _messages.emit(if (saved) "Cleaned up again with ${outcome.provider}" else "That entry was deleted, so nothing was saved")
+                    _messages.emit(
+                        if (saved) str(R.string.history_cleaned_with, outcome.provider) else str(R.string.history_entry_gone),
+                    )
                 }
             } catch (error: Exception) {
-                _messages.emit("Cleanup failed: ${SecurePrefs.redact(error.message ?: error.javaClass.simpleName)}")
+                _messages.emit(str(R.string.history_cleanup_failed, SecurePrefs.redact(error.message ?: error.javaClass.simpleName)))
             } finally {
                 finishOperation()
             }
@@ -192,13 +203,13 @@ internal class HistoryViewModel(
             try {
                 val wav = withContext(Dispatchers.IO) { RecordingStore.read(getApplication(), entry.recording) }
                 if (wav == null || wav.isEmpty()) {
-                    _messages.emit("Recording not available")
+                    _messages.emit(str(R.string.history_recording_missing))
                     return@launch
                 }
                 val outcome = withContext(Dispatchers.IO) { RedoTranscribe.runAsync(getApplication(), wav) }
                 val fresh = outcome.text
                 if (fresh.isNullOrBlank()) {
-                    _messages.emit("Transcription failed: ${SecurePrefs.redact(outcome.error ?: "Unknown error")}")
+                    _messages.emit(str(R.string.history_transcription_failed, SecurePrefs.redact(outcome.error ?: str(R.string.history_unknown_error))))
                 } else {
                     val updated =
                         entry.copy(
@@ -217,10 +228,10 @@ internal class HistoryViewModel(
                             failure = "",
                         )
                     val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
-                    _messages.emit(if (saved) "Re-transcribed with ${outcome.provider}" else "That entry was deleted, so nothing was saved")
+                    _messages.emit(if (saved) str(R.string.history_retranscribed, outcome.provider) else str(R.string.history_entry_gone))
                 }
             } catch (error: Exception) {
-                _messages.emit("Transcription failed: ${SecurePrefs.redact(error.message ?: error.javaClass.simpleName)}")
+                _messages.emit(str(R.string.history_transcription_failed, SecurePrefs.redact(error.message ?: error.javaClass.simpleName)))
             } finally {
                 finishOperation()
             }
@@ -249,7 +260,7 @@ internal class HistoryViewModel(
             if (gen != playGeneration) return@launch
             if (!exists) {
                 snapshot.update { it.copy(playingRecordingId = null) }
-                _messages.emit("Recording not available")
+                _messages.emit(str(R.string.history_recording_missing))
                 return@launch
             }
             val player = MediaPlayer()
@@ -275,7 +286,7 @@ internal class HistoryViewModel(
                     snapshot.update { it.copy(playingRecordingId = null) }
                 }
                 failed.release()
-                _messages.tryEmit("Could not play recording")
+                _messages.tryEmit(str(R.string.history_play_failed))
                 true
             }
             try {
@@ -284,7 +295,7 @@ internal class HistoryViewModel(
             } catch (_: Exception) {
                 releasePlayer()
                 snapshot.update { it.copy(playingRecordingId = null) }
-                _messages.emit("Could not play recording")
+                _messages.emit(str(R.string.history_play_failed))
             }
         }
     }
@@ -331,8 +342,8 @@ internal class HistoryViewModel(
             .map { (date, dayEntries) ->
                 val label =
                     when (date) {
-                        today -> "Today"
-                        today.minusDays(1) -> "Yesterday"
+                        today -> str(R.string.history_today)
+                        today.minusDays(1) -> str(R.string.history_yesterday)
                         else -> date.format(formatter)
                     }
                 HistoryDay(date, label, dayEntries)
