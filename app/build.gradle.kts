@@ -31,8 +31,8 @@ android {
         applicationId = "com.julianrottenberg.verbatide"
         minSdk = 30
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.11.0"
+        versionCode = 42
+        versionName = "0.12.0"
 
         ndk { abiFilters += listOf("arm64-v8a") + extraAbis }
     }
@@ -228,7 +228,6 @@ dependencies {
     // this vendored AAR. Its SHA-256 is pinned in app/libs/SHA256SUMS and CI
     // checks it before building.
     implementation(files("libs/sherpa-onnx-1.13.5.aar"))
-    implementation(libs.security.crypto)
     implementation(libs.okhttp)
     implementation(libs.core.ktx)
     implementation(libs.commons.compress)

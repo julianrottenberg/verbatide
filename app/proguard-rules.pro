@@ -7,7 +7,3 @@
 
 # Accessibility service and activities are referenced from the manifest
 # (kept by AAPT rules). Nothing in the app uses reflection on its own classes.
-
-# Tink (used by androidx.security-crypto for the encrypted key store) refers
-# to Error Prone annotations that are compile-time only and not shipped.
--dontwarn com.google.errorprone.annotations.**

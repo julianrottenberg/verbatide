@@ -51,6 +51,10 @@
     <string name="cloud_pick_custom">Your own server or another option</string>
     <string name="cloud_pick_get_key">Get a %1$s API key</string>
     <string name="cloud_pick_next">Next</string>
+    <string name="home_keys_reentry_title">Enter your API keys again</string>
+    <string name="home_keys_reentry_body">This version keeps API keys in a new, more robust key store. Keys saved by the old version could not be carried over, so cloud transcription and cleanup need them again.</string>
+    <string name="home_keys_reentry_open">Add keys</string>
+    <string name="home_keys_reentry_dismiss">Dismiss</string>
     <string name="home_setup_engine_other">Other options</string>
     <string name="home_setup_engine_large">It\'s a large download, so Wi-Fi is best. Other options has smaller models.</string>
     <string name="model_quality_parakeet_small">English · fast and accurate</string>

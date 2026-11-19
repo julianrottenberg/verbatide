@@ -51,6 +51,10 @@
     <string name="cloud_pick_custom">Eigener Server oder andere Option</string>
     <string name="cloud_pick_get_key">%1$s-API-Schlüssel holen</string>
     <string name="cloud_pick_next">Weiter</string>
+    <string name="home_keys_reentry_title">API-Schlüssel erneut eingeben</string>
+    <string name="home_keys_reentry_body">Diese Version speichert API-Schlüssel in einem neuen, robusteren Schlüsselspeicher. Mit der alten Version gespeicherte Schlüssel ließen sich nicht übernehmen, daher brauchen Cloud-Transkription und Bereinigung sie erneut.</string>
+    <string name="home_keys_reentry_open">Schlüssel hinzufügen</string>
+    <string name="home_keys_reentry_dismiss">Ausblenden</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
     <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
     <string name="model_quality_parakeet_small">Englisch · schnell und genau</string>

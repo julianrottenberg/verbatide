@@ -2,12 +2,10 @@ package com.julianrottenberg.verbatide
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 
 /**
- * API keys (and only API keys) live in EncryptedSharedPreferences backed by
- * AndroidKeyStore. All other prefs stay in plain SharedPreferences so a
+ * API keys (and only API keys) live in [KeystoreStore]: AES-256-GCM under a
+ * key the Android Keystore holds. All other prefs stay in plain SharedPreferences so a
  * keystore failure doesn't brick the app — we fall back gracefully, but the
  * Settings screen says so, because "silently unencrypted" is a bad surprise.
  *
@@ -36,11 +34,14 @@ object SecurePrefs {
 
     private const val OWNER_SUFFIX = "_owner"
 
-    // Encrypted file name — keep it distinct from the plain one.
-    private const val ENCRYPTED_NAME = "phonewhisper_secure"
+    @Volatile
+    private var store: KeystoreStore? = null
+
+    /** Set once when keys from the pre-0.12 store had to be dropped; the app asks for them again. */
+    const val KEY_KEYS_NEED_REENTRY = "api_keys_need_reentry"
 
     @Volatile
-    private var encryptedPrefs: SharedPreferences? = null
+    private var legacyChecked = false
 
     // Failure timestamp: retry the keystore after KEYSTORE_RETRY_MS instead of
     // latching for the whole process — the accessibility service lives for days,
@@ -67,34 +68,24 @@ object SecurePrefs {
     fun plainPrefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences(PLAIN_NAME, Context.MODE_PRIVATE)
 
     /**
-     * Returns EncryptedSharedPreferences, or null if the device can't provide
-     * it (no StrongBox, keystore init failure, etc.). Caller should fall back
-     * to plain prefs in that case so dictation still works.
+     * The encrypted store, or null if the phone's Keystore does not work right
+     * now (retried after [KEYSTORE_RETRY_MS]). Callers then fall back to the
+     * plain prefs, for keys only with the user's consent, so dictation still
+     * works.
      */
-    fun encryptedPrefsOrNull(
+    internal fun storeOrNull(
         ctx: Context,
         retryNow: Boolean = false,
-    ): SharedPreferences? {
-        encryptedPrefs?.let { return it }
+    ): KeystoreStore? {
+        store?.let { return it }
+        dropLegacyOnce(ctx)
         val failedAt = encryptedUnavailableAt
         if (!retryNow && failedAt != 0L && android.os.SystemClock.elapsedRealtime() - failedAt < KEYSTORE_RETRY_MS) return null
         return try {
-            val masterKey =
-                MasterKey
-                    .Builder(ctx)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build()
-            val created =
-                EncryptedSharedPreferences.create(
-                    ctx,
-                    ENCRYPTED_NAME,
-                    masterKey,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
+            val created = KeystoreStore.open(ctx.applicationContext)
             migrateIfNeeded(ctx, created)
             encryptedUnavailableAt = 0L
-            encryptedPrefs = created
+            store = created
             created
         } catch (_: Exception) {
             // Keystore unavailable (emulator without secure storage, etc.)
@@ -103,8 +94,30 @@ object SecurePrefs {
         }
     }
 
+    /**
+     * Before 0.12 the keys were in androidx.security-crypto's file, which
+     * cannot be read without that deprecated library. It is deleted once, and
+     * when it held keys the app says once that they need entering again.
+     */
+    private fun dropLegacyOnce(ctx: Context) {
+        if (legacyChecked) return
+        synchronized(this) {
+            if (legacyChecked) return
+            legacyChecked = true
+            if (runCatching { KeystoreStore.dropLegacy(ctx) }.getOrDefault(false)) {
+                plainPrefs(ctx).edit().putBoolean(KEY_KEYS_NEED_REENTRY, true).apply()
+            }
+        }
+    }
+
+    fun keysNeedReentry(ctx: Context): Boolean = plainPrefs(ctx).getBoolean(KEY_KEYS_NEED_REENTRY, false)
+
+    fun dismissKeysNeedReentry(ctx: Context) {
+        plainPrefs(ctx).edit().remove(KEY_KEYS_NEED_REENTRY).apply()
+    }
+
     /** False when keys are being stored in the plain prefs file. Surfaced in Settings. */
-    fun isEncrypted(ctx: Context): Boolean = encryptedPrefsOrNull(ctx) != null
+    fun isEncrypted(ctx: Context): Boolean = storeOrNull(ctx) != null
 
     /** The user agreed, for this phone, to keep keys unencrypted while its keystore does not work. */
     private const val KEY_ALLOW_PLAINTEXT = "allow_plaintext_keys"
@@ -121,11 +134,11 @@ object SecurePrefs {
      * unencrypted with the user's explicit consent. A key is never written to
      * the plain file silently.
      */
-    fun canStoreKey(ctx: Context): Boolean = encryptedPrefsOrNull(ctx, retryNow = true) != null || plaintextAllowed(ctx)
+    fun canStoreKey(ctx: Context): Boolean = storeOrNull(ctx, retryNow = true) != null || plaintextAllowed(ctx)
 
     private fun migrateIfNeeded(
         ctx: Context,
-        encrypted: SharedPreferences,
+        encrypted: KeystoreStore,
     ) {
         val plain = plainPrefs(ctx)
         val plainValues = runCatching { plain.all }.getOrDefault(emptyMap())
@@ -135,9 +148,7 @@ object SecurePrefs {
         //    would otherwise be stranded there and ignored once it recovers.
         val stolen = plainValues.filterKeys { it.contains("api_key") }
         if (stolen.isNotEmpty()) {
-            val edit = encrypted.edit()
-            stolen.forEach { (k, v) -> if (v is String && v.isNotBlank() && !encrypted.contains(k)) edit.putString(k, v) }
-            edit.apply()
+            stolen.forEach { (k, v) -> if (v is String && v.isNotBlank() && !encrypted.contains(k)) encrypted.put(k, v) }
             val cleanup = plain.edit()
             stolen.keys.forEach { cleanup.remove(it) }
             cleanup.apply()
@@ -146,29 +157,29 @@ object SecurePrefs {
         // 2. Fold the legacy single key into the selected providers' slots, then
         //    delete it. Keeping it around meant clearing one provider's key
         //    silently resurrected the old one through the legacy fallback.
-        val legacy = encrypted.getString(KEY_API_KEY, "")?.takeIf { it.isNotBlank() } ?: return
-        val edit = encrypted.edit()
+        val legacy = runCatching { encrypted.get(KEY_API_KEY) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        fun empty(slot: String) = runCatching { encrypted.get(slot) }.getOrNull().isNullOrBlank()
         ProviderConfig.selectedStt(plain).let { p ->
             val slot = sttKeyFor(p)
             if (!encrypted.contains(slot)) {
-                edit.putString(slot, legacy)
-                if (encrypted.getString(KEY_STT_API_KEY, "").isNullOrBlank()) {
-                    edit.putString(KEY_STT_API_KEY, legacy)
-                    edit.putString(KEY_STT_API_KEY + OWNER_SUFFIX, p.name)
+                encrypted.put(slot, legacy)
+                if (empty(KEY_STT_API_KEY)) {
+                    encrypted.put(KEY_STT_API_KEY, legacy)
+                    encrypted.put(KEY_STT_API_KEY + OWNER_SUFFIX, p.name)
                 }
             }
         }
         ProviderConfig.selectedChat(plain).let { p ->
             val slot = chatKeyFor(p)
             if (!encrypted.contains(slot)) {
-                edit.putString(slot, legacy)
-                if (encrypted.getString(KEY_CHAT_API_KEY, "").isNullOrBlank()) {
-                    edit.putString(KEY_CHAT_API_KEY, legacy)
-                    edit.putString(KEY_CHAT_API_KEY + OWNER_SUFFIX, p.name)
+                encrypted.put(slot, legacy)
+                if (empty(KEY_CHAT_API_KEY)) {
+                    encrypted.put(KEY_CHAT_API_KEY, legacy)
+                    encrypted.put(KEY_CHAT_API_KEY + OWNER_SUFFIX, p.name)
                 }
             }
         }
-        edit.remove(KEY_API_KEY).apply()
+        encrypted.remove(KEY_API_KEY)
     }
 
     // Legacy single-key API — kept for tests and any external callers that
@@ -192,18 +203,18 @@ object SecurePrefs {
         ctx: Context,
         key: String,
     ): String {
-        val enc = encryptedPrefsOrNull(ctx)
+        val enc = storeOrNull(ctx)
         if (enc != null) {
             try {
-                if (enc.contains(key)) return enc.getString(key, "") ?: ""
+                if (enc.contains(key)) return enc.get(key).orEmpty()
                 if ((key == KEY_STT_API_KEY || key == KEY_CHAT_API_KEY) && enc.contains(KEY_API_KEY)) {
-                    return enc.getString(KEY_API_KEY, "") ?: ""
+                    return enc.get(KEY_API_KEY).orEmpty()
                 }
                 return ""
             } catch (_: Exception) {
-                // Unreadable encrypted value: retry the store next time, and read
-                // the plain file now so a restore does not crash the service.
-                encryptedPrefs = null
+                // An unreadable value (data restored onto another phone, a
+                // reset Keystore) is no key: the user enters it again.
+                return ""
             }
         }
         val plain = plainPrefs(ctx)
@@ -219,15 +230,12 @@ object SecurePrefs {
         ctx: Context,
         key: String,
     ): String {
-        val enc = encryptedPrefsOrNull(ctx)
+        val enc = storeOrNull(ctx)
         if (enc != null) {
-            try {
-                return enc.getString(key, "") ?: ""
+            return try {
+                enc.get(key).orEmpty()
             } catch (_: Exception) {
-                // Keystore value unreadable under us (restored app data, reset
-                // key). Drop the handle so the next call retries creation
-                // instead of downgrading every later read to plaintext.
-                encryptedPrefs = null
+                ""
             }
         }
         return try {
@@ -250,20 +258,17 @@ object SecurePrefs {
         val trimmed = value.trim()
         if (trimmed.isNotBlank() && !canStoreKey(ctx)) return false
         if (trimmed.length >= 8 && key.contains("api_key") && !key.endsWith(OWNER_SUFFIX)) seenSecrets.add(trimmed)
-        val enc = encryptedPrefsOrNull(ctx)
+        val enc = storeOrNull(ctx)
         if (enc != null) {
             try {
-                if (trimmed.isBlank()) {
-                    enc.edit().remove(key).apply()
-                } else {
-                    enc.edit().putString(key, trimmed).apply()
-                }
+                enc.put(key, trimmed)
                 plainPrefs(ctx).edit().remove(key).apply()
                 return true
             } catch (_: Exception) {
-                // Write failed: keep the value in plain prefs rather than losing
-                // it, and drop the handle so the next call retries the keystore.
-                encryptedPrefs = null
+                // The Keystore refused the write: drop the handle so the next
+                // call opens it again, and fall through to the consent rule.
+                store = null
+                encryptedUnavailableAt = android.os.SystemClock.elapsedRealtime()
             }
         }
         // Only reached for a removal, or with the user's consent to plaintext.

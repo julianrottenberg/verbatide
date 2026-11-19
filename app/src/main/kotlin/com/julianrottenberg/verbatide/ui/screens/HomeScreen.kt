@@ -65,6 +65,7 @@ import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
+import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.SetupStatus
 import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.ui.AppIcons
@@ -129,6 +130,17 @@ fun HomeScreen(nav: AppNav) {
     ScreenScaffold(title = stringResource(R.string.app_name), onBack = null, snackbarHostState = snackbar) {
         val s = status
         if (s == null) return@ScreenScaffold
+        if (s.keysNeedReentry) {
+            item(key = "keys-reentry") {
+                KeysReentryCard(
+                    onOpen = { nav.open(Routes.TRANSCRIPTION) },
+                    onDismiss = {
+                        SecurePrefs.dismissKeysNeedReentry(context.applicationContext)
+                        resumes++
+                    },
+                )
+            }
+        }
         item(key = "status") {
             if (s.ready) ReadyCard(s, nav) else SetupCard(s, nav, onChanged = { resumes++ }, onCloud = { pickCloud = true })
         }
@@ -551,4 +563,32 @@ private fun CloudPickerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+/**
+ * Once after the update that moved API keys to the new key store: keys saved
+ * before could not be carried over, so say so instead of letting the next
+ * cloud dictation fail without a reason.
+ */
+@Composable
+private fun KeysReentryCard(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ext = VerbatideThemeExt.colors
+    Surface(
+        color = ext.warningContainer,
+        contentColor = ext.onWarningContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_keys_reentry_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.home_keys_reentry_body), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpen) { Text(stringResource(R.string.home_keys_reentry_open)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_keys_reentry_dismiss)) }
+            }
+        }
+    }
 }

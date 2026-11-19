@@ -2,7 +2,7 @@
 
 What a maintainer needs to know: where things live, how to build and release, and the invariants not to break. Read this with [README.md](../README.md), [architecture.md](architecture.md) and [security.md](security.md).
 
-Last updated against `versionName 0.11.0` (`versionCode 41`), package `com.julianrottenberg.verbatide`.
+Last updated against `versionName 0.12.0` (`versionCode 42`), package `com.julianrottenberg.verbatide`.
 
 ## Where things are
 
@@ -72,7 +72,7 @@ All screens are Compose, and settings import is reviewed before it is applied.
 ## Legacy names that are not bugs
 
 - The plain prefs file is still `phonewhisper`. Renaming it without a migration loses every setting.
-- The encrypted prefs file is `phonewhisper_secure`, and the keys are `stt_api_key_*` / `chat_api_key_*`.
+- The encrypted key file is `verbatide_keys` (`KeystoreStore`), and the slots are `stt_api_key_*` / `chat_api_key_*`. The pre-0.12 file `phonewhisper_secure` is deleted on first use.
 - The fal storage upload names files `phonewhisper-<timestamp>.wav`. It is a server-side filename, not branding.
 
 ## Common changes

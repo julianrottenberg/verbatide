@@ -6,7 +6,7 @@
 |---|---|
 | 0.11.x | Yes |
 
-Only the current `0.11.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
+Only the current `0.12.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
 ## Reporting a vulnerability
 
@@ -22,7 +22,7 @@ These are implemented and checkable in the source.
 
 **Keys**
 
-- API keys live in `EncryptedSharedPreferences` backed by the Android Keystore: AES-256-GCM for values, AES-256-SIV for keys (`SecurePrefs.kt`).
+- API keys are encrypted with AES-256-GCM under a key the Android Keystore generates and never releases; each value is bound to its slot name, so a value moved to another slot does not decrypt (`KeystoreStore.kt`, `SecurePrefs.kt`).
 - Keys are stored per provider and per pipeline stage, so one account's key is never sent to another provider's endpoint.
 - The keystore is retried after a failure instead of latching the process into plaintext. If it is genuinely unavailable, nothing is stored until the user confirms, in the key dialog, that the key may be kept unencrypted on this phone; **Privacy & data › API keys** then says "Keys are NOT encrypted on this phone". Imports never store keys unencrypted; they skip them and say how many.
 - Legacy plaintext key slots are moved into the encrypted store on first use.
@@ -75,7 +75,7 @@ These are implemented and checkable in the source.
 ## Known limitations
 
 - On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage. The app shows this state, but does not block cloud use once the user has agreed.
-- Keys are encrypted with `androidx.security:security-crypto` 1.1.0 (`EncryptedSharedPreferences`), which Google has deprecated in favour of using the Keystore directly. It still works and is pinned by checksum. Moving to a Keystore-held AES-GCM key needs a migration of every stored key, and that will only ship after it has been tested on real devices, because a failed migration would silently lose users' keys.
+- Keys saved before 0.12 were in `androidx.security:security-crypto`'s store, which Google deprecated. 0.12 uses the Keystore directly and drops that library; keys from the old store cannot be read without it, so the old file and its key are deleted and the app asks once for the keys again.
 - Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
 - The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
 - The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.

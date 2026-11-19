@@ -26,6 +26,8 @@ data class SetupStatus(
     val cleanupReady: Boolean,
     val cleanupLevel: CleanupLevel,
     val sideloaded: Boolean,
+    /** Keys from before 0.12 could not be carried into the new key store. */
+    val keysNeedReentry: Boolean = false,
 ) {
     val engineReady: Boolean get() = if (useLocal) modelInstalled else cloudReady
 
@@ -72,6 +74,8 @@ data class SetupStatus(
                 cleanupReady = chatUsable.isNotEmpty(),
                 cleanupLevel = CleanupLevel.current(prefs),
                 sideloaded = isSideloaded(context),
+                // After the key reads above, which drop the old store once.
+                keysNeedReentry = SecurePrefs.keysNeedReentry(context),
             )
         }
 

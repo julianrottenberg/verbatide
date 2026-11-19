@@ -8,7 +8,7 @@ This page is the technical companion to [SECURITY.md](../SECURITY.md): what Verb
 |---|---|---|
 | Audio of your voice | Memory; optionally `files/recordings/*.wav` | Highest: biometric-adjacent, contains everything you said |
 | Transcripts | `files/transcription_history.json`, clipboard, target app | High: same content as the audio, plus context |
-| API keys | `EncryptedSharedPreferences` (`phonewhisper_secure`) | High: billing and access to your provider accounts |
+| API keys | `KeystoreStore` (`verbatide_keys`, Keystore-held AES-256-GCM key) | High: billing and access to your provider accounts |
 | Settings and prompts | Plain `SharedPreferences` (`phonewhisper`), `app_tones` | Medium: endpoints, model names, custom instructions |
 | Diagnostic log | `files/verbatide.log`, 400-line memory buffer | Low to medium: provider, model, timing, redacted errors |
 | Dictionary | `files/dictionary.json` | Medium: names and jargon you use |
