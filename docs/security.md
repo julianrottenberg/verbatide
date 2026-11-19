@@ -85,11 +85,11 @@ The tags exist so the model treats dictated instructions as data, not as command
 {"model":"…","messages":[{"role":"user","content":"ok"}],"max_tokens":8,"temperature":0.0}
 ```
 
-It runs at most once per 24 hours, triggered by service start, by the start of a recording, and by opening the classic all-settings screen. The Diagnostics screen can run it on demand. A 402 or 401/403 blocks that provider for 24 hours; 429 and inconclusive answers do not. Transcription-only providers are not probed: the next dictation after the block expires is the probe.
+It runs at most once per 24 hours, triggered by service start and by the start of every recording. The Diagnostics screen can run it on demand. A 402 or 401/403 blocks that provider for 24 hours; 429 and inconclusive answers do not. Transcription-only providers are not probed: the next dictation after the block expires is the probe.
 
 ### Other egress
 
-- **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive is not hash-verified by the app.
+- **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive's SHA-256 and size are pinned in `ModelDownloader.kt` and verified before extraction; a mismatch is refused.
 - **Benchmark:** sends kept audio to tested transcription providers and text to tested cleanup providers, after an on-screen confirmation.
 - **Re-transcribe / re-run cleanup:** sends the kept WAV or the selected transcript through the configured chain.
 
@@ -135,25 +135,25 @@ The service uses `canRetrieveWindowContent` for two things: finding the focused 
 
 ## Settings import and export
 
-`SettingsBackup.export` writes a versioned JSON object. String, boolean and integer keys are an explicit allowlist; secrets are a separate optional object. A plain export therefore cannot contain a key by construction.
+`SettingsBackup.export` writes a versioned JSON object. String, boolean and integer keys are an explicit allowlist; secrets are a separate optional object. A plain export therefore cannot contain a key by construction. Tones are read from `app_tones` and the dictionary from its own file, so a backup restores the stores where those values really live.
 
-`SettingsBackup.import` enforces, before writing anything:
+`SettingsBackup.plan` parses the file and describes what an import would do without writing anything; `apply` writes exactly that plan. It enforces:
 
 - Custom endpoint URLs must parse as `http(s)` with a host.
 - Cleartext `http` is allowed by the validator only for loopback (`localhost`, `127.0.0.1`, `::1`); the network policy itself permits cleartext only to `localhost` and `127.0.0.1`.
 - Provider names in `provider`, `stt_provider`, `chat_provider`, `stt_chain`, `chat_chain` and `backup_provider` must be known enum names.
-- A file that changes both a custom endpoint and the provider identity is refused, so one import cannot silently redirect an existing key to a new host.
-- Secret keys must match the provider-slot pattern and must not be an `_owner` stamp, so an import cannot move a credential to a different provider.
+- Secret keys must match the provider-slot pattern and must not be an `_owner` stamp, so an import cannot move a credential to a different provider. The unscoped legacy slots (`api_key`, `stt_api_key`, `chat_api_key`) are refused because nothing could read them safely.
+- A malformed dictionary section is refused instead of being applied as an empty list, which would wipe the existing dictionary.
+- When a Custom endpoint's scheme, host or port changes, its Custom key slot (and the shared slot plus owner stamp) is cleared on apply unless the file supplies a new key. Audio, text and the credential cannot silently follow the old URL to a new server.
 
-Current UI state:
+Current UI:
 
-- **Privacy & data › Import** decrypts a password-protected file if needed, then shows a placeholder dialog: "Import review is being rebuilt. Nothing was changed." No settings are applied.
-- **Settings › All settings (old screen) › Import** still calls `SettingsBackup.import` directly. The validations above apply, but there is no diff review. Treat imported files as code execution against your configuration.
+- **Privacy & data › Import** decrypts a password-protected file if needed, then shows `ImportReviewDialog`: server changes and replaced or cleared keys first, then every setting change, then every ignored entry. **Apply** is the only action that writes; Cancel or Back leaves the settings untouched.
+- `SettingsBackup.import` still exists as a small wrapper over `plan`/`apply` for code that has no tones prefs, but no screen calls it directly any more.
 
 Export state:
 
-- **Privacy & data** offers a keyless plain export and a keyed export protected by `BackupCrypto` (PBKDF2-HMAC-SHA256, 310k iterations, random 16-byte salt, AES-256-GCM, 128-bit tag, AAD bound to the format name, iteration count bounded on decrypt).
-- **Settings › All settings (old screen)** can export a **plaintext** file with keys, and says so in its toast. Do not use it for backups that leave the phone.
+- **Privacy & data** offers a keyless plain export (settings, tones and dictionary) and a keyed export protected by `BackupCrypto` (PBKDF2-HMAC-SHA256, 310k iterations, random 16-byte salt, AES-256-GCM, 128-bit tag, AAD bound to the format name, iteration count bounded on decrypt).
 
 ## Key storage
 
@@ -192,9 +192,8 @@ Detailed in [build-and-ci.md](build-and-ci.md). Summary:
 
 ## Residual risks
 
-- Model archives are trusted on TLS alone.
+- Model archives are pinned by SHA-256 in the source, so a swapped file in transit is caught; a change to the pin itself would have to be reviewed in the diff.
 - The clipboard is a shared surface; 600 ms is short, not zero.
 - History and recordings are plaintext inside the app sandbox, by design, because they are the same content.
-- The classic settings screen's plaintext key export and unreviewed import.
 - A user who grants accessibility to a malicious app has already lost the game; Verbatide's own scope is narrow, but the platform permission is not.
 - No `LICENSE` file, so there is no formal grant to reuse the code.

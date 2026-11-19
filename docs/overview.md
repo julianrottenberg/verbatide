@@ -6,7 +6,7 @@ The design goal is narrow: keep your words. Cleanup is optional and bounded, the
 
 ## Lineage
 
-Verbatide is built on Phone Whisper by kafkasl. The floating bubble, the accessibility-based insertion and the sherpa-onnx integration come from there. This project adds the provider chains, the cleanup levels and guard, per-app tones, history with optional audio, encrypted key storage and a Compose settings shell.
+Verbatide is built on Phone Whisper by kafkasl. The floating bubble, the accessibility-based insertion and the sherpa-onnx integration come from there. This project adds the provider chains, the cleanup levels and guard, per-app tones, history with optional audio, encrypted key storage, the import review and a fully Compose UI.
 
 ## What is in the box
 
@@ -16,6 +16,7 @@ Verbatide is built on Phone Whisper by kafkasl. The floating bubble, the accessi
 - **Cleanup with a ceiling:** Exact, Light, Standard, Polished or Custom, with "Protect my wording" rejecting an answer that changed too much.
 - **Personalisation:** dictionary spellings, six built-in per-app tones plus custom ones, and whole-utterance voice commands.
 - **Local records:** history on by default, kept audio off by default, both app-private and excluded from Android backup.
+- **Reviewed import:** a backup lists its server changes, key changes and ignored entries before anything is applied.
 - **Diagnostics:** a bounded log of what each provider did, and a benchmark against your own recording.
 
 ## What it is not
@@ -23,7 +24,7 @@ Verbatide is built on Phone Whisper by kafkasl. The floating bubble, the accessi
 - Not a keyboard, and not a replacement for one.
 - Not a cloud service. There is no Verbatide backend, account or analytics pipeline.
 - Not a background listener. The microphone opens when you dictate and closes when you stop.
-- Not finished. The UI is mid-migration from Views to Compose; see [architecture.md](architecture.md#ui-migration-state).
+- Not finished. It is pre-1.0: the screens work, the insertion rules and cleanup guard have unit tests, but the accessibility service has no instrumentation suite and there is no license file yet. See [architecture.md](architecture.md#screens).
 
 ## Where things are
 

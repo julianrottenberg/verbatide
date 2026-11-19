@@ -34,8 +34,8 @@ These are implemented and checkable in the source.
 - `android:allowBackup="false"`, plus explicit exclusions in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` for the plain settings file, the encrypted key file, `recordings/`, `transcription_history.json` and `verbatide.log`.
 - An export without keys is plain JSON and contains no credentials.
 - An export with keys is encrypted before it is written: PBKDF2-HMAC-SHA256 with a per-file random salt and 310,000 iterations derives an AES-256-GCM key; the whole file is authenticated, so a wrong password or a modified file fails instead of importing garbage (`BackupCrypto.kt`).
-- `SettingsBackup.import` validates custom endpoint URLs (https, or cleartext only for loopback), rejects unknown provider names, and refuses a file that both moves a custom endpoint and reshuffles provider selection.
-- **Known gap:** the classic settings screen (**Settings › All settings (old screen)**) can still export a plaintext file that includes keys, and its import applies immediately without a review step. The new **Privacy & data** screen does not; its import is a placeholder that changes nothing.
+- `SettingsBackup.plan` validates before offering **Apply**: custom endpoint URLs must be https (cleartext only for loopback), provider names must be known, a malformed dictionary section and an old unscoped key slot (`api_key`, `stt_api_key`, `chat_api_key`) are refused, and `_owner` stamps cannot be imported.
+- A Custom endpoint whose scheme, host or port changes has its Custom key slot cleared on apply unless the file supplies a new key, so a restored settings file cannot redirect an existing credential to a new server.
 
 **Network**
 
@@ -69,14 +69,14 @@ These are implemented and checkable in the source.
 - The Android command-line tools zip is checked against its SHA-256 before extraction.
 - The vendored `sherpa-onnx` AAR is checked with `sha256sum -c app/libs/SHA256SUMS` before every build.
 - Release builds are minified with R8 and signed only when CI supplies the keystore through secrets. A tag build refuses to publish an unsigned APK. The decoded keystore is deleted by an `if: always()` step, and the failure reporter scrubs secret values before posting a build log to an issue.
+- On-device models are verified against a SHA-256 and size pinned in `ModelDownloader.kt`; a mismatch is refused before extraction. Extraction happens in a staging directory and a `.complete` marker is written only after every file the recognizer needs is present.
 
 ## Known limitations
 
-- Model archives are downloaded from GitHub over TLS but are **not** checksum-verified by the app. The tar extractor rejects path traversal, but a compromised GitHub release would still be trusted.
 - Keystore fallback means a phone with a broken keystore stores keys unencrypted. The app shows this, but does not block cloud use.
 - Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
 - The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
-- The classic plaintext key export and the unreviewed import described above.
+- The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.
 - No `LICENSE` file exists yet. The source is public, but redistribution rights are not granted by a license.
 
 ## Dependencies

@@ -8,32 +8,37 @@ Verbatide is a single-activity Android app (minSdk 30) with one always-on access
 MainActivity (ComponentActivity)
   └─ VerbatideApp()                       Compose, NavHost, bottom tab bar
        ├─ Dictate  (HomeScreen)           setup checklist, try-it field, last dictation
-       ├─ History  (placeholder)
+       ├─ History  (HistoryScreen)        day grouping, search, detail sheet, diff
        └─ Settings (SettingsScreen)
             ├─ Transcription             engine, models, language, provider chain
             ├─ Cleanup                   switch, levels, guard, reasoning, chain
-            ├─ Personalize               dictionary / tones entries, voice commands
-            ├─ Privacy & data            history, recordings, clipboard, keys, export
+            ├─ Personalize               Dictionary, App tones, voice commands
+            ├─ Privacy & data            history, recordings, clipboard, keys, export/import
             ├─ Diagnostics               usage check, benchmark, log viewer
             └─ About                     version, source, releases, credits
 
-WhisperAccessibilityService (AccessibilityService)
+WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
+  ├─ BubbleOverlay      the bubble and message windows, drag, snapping, position
   ├─ BubbleView         the floating button, three visual modes
-  ├─ AudioCapture       16 kHz mono PCM, hard 25 MB cap, live level
+  ├─ AudioCapture       16 kHz mono PCM, hard 25 MB cap enforced while recording
   ├─ TextInjector       capture the target field, insert, clipboard, delete-last
-  ├─ LocalTranscriber   sherpa-onnx, lazy load, model swapping
+  ├─ FallbackPolicy     accept / try next / fail, shared by STT and cleanup
+  ├─ LocalTranscriber   sherpa-onnx, lazy load, model swapping, Whisper chunking
+  ├─ ModelFiles         model file lookup for loader and installer
+  ├─ AudioChunker       split long audio at quiet points for Whisper
   ├─ TranscriberClient  OpenAI-compatible multipart STT
   ├─ FalTranscriber     fal.ai storage upload + queue polling
   ├─ PostProcessor      chat cleanup, reasoning fields, language guard
-  ├─ CleanupGuard       word-level edit check against the level
+  ├─ CleanupGuard       weighted word-change check against the level
   ├─ DictionaryManager  replacements, vocabulary hints
   ├─ VoiceCommands      whole-utterance and inline commands
   ├─ HistoryManager     JSON history with retention
   ├─ RecordingStore     optional WAV per entry
   ├─ LogStore           bounded diagnostic log
   ├─ ProviderConfig     providers, chains, defaults, URL validation
-  ├─ ProviderHealth     24 h blocks on 402/401/403
-  └─ QuotaChecker       daily "can this account answer" probe
+  ├─ ProviderHealth     24 h blocks on quota/auth failures
+  ├─ QuotaChecker       daily "can this account answer" probe
+  └─ HttpBodies         hard 2 MB cap on every response body
 ```
 
 `MainActivity` does nothing but `enableEdgeToEdge()`, run the cleanup-prompt migration, and set `VerbatideApp()` as the content. Navigation, back stack and state restoration live in `ui/VerbatideApp.kt`.
@@ -41,11 +46,11 @@ WhisperAccessibilityService (AccessibilityService)
 ## Dictation pipeline
 
 1. **Entry point.** The bubble's `onClick`, the Quick Settings tile (`DictationTileService`), or the accessibility button callback all end in `toggleFromShortcut` → `onTap`.
-2. **Start.** `startRecording` checks `RECORD_AUDIO`, opens `AudioCapture`, bumps `attemptToken`, and enters `RECORDING`. A ticker updates the elapsed time and warns 30 seconds before the size cap.
+2. **Start.** `startRecording` checks `RECORD_AUDIO`, opens `AudioCapture`, bumps `attemptToken`, and enters `RECORDING`. The cap is enforced while recording; a microphone failure ends the recording, transcribes what was captured and says the recording may be incomplete. A ticker updates the elapsed time and warns 30 seconds before the size cap.
 3. **Stop.** `stopAndTranscribe` captures `pendingTarget = injector.captureTarget()`, takes the token, and enters `TRANSCRIBING`. The capture runs on a worker thread.
 4. **Transcribe.** `use_local` selects `transcribeLocal` or `transcribeApi`.
-   - Local: waits for any in-flight model load, loads from disk if a model exists, decodes under `localLock`, and fails closed if nothing is loaded.
-   - Cloud: builds the usable chain (health-ordered, key present, Custom URL set) and tries entries in order through `attemptStt`.
+   - Local: waits for any in-flight model load, loads from disk if a model exists, decodes under `localLock`, and fails closed if nothing is loaded. Whisper models read 30 seconds per pass, so longer audio is split at quiet points by `AudioChunker` and joined.
+   - Cloud: builds the usable chain (health-ordered, key present, Custom URL set) and tries entries in order through `attemptStt`, asking `FallbackPolicy` after every attempt.
 5. **Post-process.** `handleTranscriptionResult` applies dictionary replacements, then voice commands, then optional cleanup (`attemptCleanup` + `CleanupGuard`).
 6. **Deliver.** `deliver` calls `injector.insert(pendingTarget, text, keepClipboard)`, records history, reports the outcome, and returns to `IDLE`.
 
@@ -75,19 +80,21 @@ WhisperAccessibilityService (AccessibilityService)
 | `files/transcription_history.json` | Transcripts and metadata | 90 days / 50 MB |
 | `files/recordings/<id>.wav` | Optional kept audio | Off by default; 50 files when on |
 | `files/verbatide.log` | Diagnostic log | 400 lines / 256 KB |
-| `files/models/<archive>/` | sherpa-onnx models | Until deleted |
-| `cacheDir/*.tar.bz2` | Model download in progress | Deleted after extraction |
+| `files/models/<archive>/` | sherpa-onnx models, with a `.complete` marker | Until deleted |
+| `cacheDir/*.tar.bz2` | Model archive being downloaded | Deleted after extraction |
+| `files/.model-staging-*` | Extraction in progress | Renamed into place or deleted |
 
 The history file is a JSON array, rewritten atomically through a temp file. A corrupt file is renamed to `.corrupt` instead of being overwritten, so a truncated write does not silently destroy every dictation. `syncAudio` runs on every append and deletes WAVs that no entry references.
 
-## UI migration state
+## Screens
 
-This matters when reading the code: the Compose shell is real, but not every screen has been ported.
+Every screen is Compose; there are no View-based activities left.
 
-- **Real Compose screens:** Home, Settings, Transcription, Cleanup, Personalize, Privacy & data, Diagnostics, About.
-- **Placeholders:** `HistoryScreen`, `DictionaryScreen` and `TonesScreen` render only a title. The working implementations are still the View-based `HistoryActivity`, `DictionaryActivity` and `TonesActivity`, launched from **Settings › All settings (old screen)**. The Diagnostics screen's "Dictation history" row navigates to the empty Compose route.
-- **Transition entry:** `SettingsScreen` has an "All settings (old screen)" row that opens `LegacySettingsActivity`, which still contains the complete older settings UI, export/import, history/dictionary/tone launchers, and the quota check.
-- **Import review:** `ImportReviewDialog` is a placeholder that applies nothing.
+- **History** (`HistoryScreen`, `HistoryViewModel`): entries grouped under Today, Yesterday or a date, with a debounced search over text, raw text and provider/model. Tapping an entry opens a detail sheet with copy, share, play the kept recording, re-transcribe it, re-run cleanup and delete. When cleanup changed the text, the sheet shows a word diff under "What cleanup changed", with a spoken description for TalkBack. The overflow menu clears all history after a confirmation that names the count.
+- **Re-running cleanup** from History applies `CleanupGuard` with the current level and the same reject-and-keep rule as live dictation; a rejected answer leaves the entry untouched and says why. It does not apply a per-app tone allowance, because the entry does not record the target app.
+- **Dictionary** (`DictionaryScreen`): on/off switch, add/edit/delete with undo, duplicate and empty-pattern checks. Enabled spellings are sent as hints to providers that take one, and replacements rewrite whole words in every transcript.
+- **App tones** (`TonesScreen`): the built-in tones plus custom ones, an editable instruction per tone, a reset to the built-in instruction, and assignment of installed apps. Instruction edits and app selections are staged locally until their own Save.
+- **Import review** (`ImportReview.kt`): `SettingsBackup.plan` describes the file without writing anything; `apply` writes only after **Apply**. The review leads with server changes (Custom endpoint scheme, host, port) and key slots that would be replaced or cleared, then every setting change, then every ignored entry. A malformed dictionary section and an unscoped legacy key slot are refused.
 
 ## Accessibility surface
 
@@ -97,16 +104,15 @@ This matters when reading the code: the Compose shell is real, but not every scr
 
 ## Providers and health
 
-`ProviderConfig` owns the provider enum, per-provider defaults, split STT/chat chains, per-provider model overrides, and custom URL validation. `ProviderHealth` owns the 24-hour block table, keyed by provider and purpose. `QuotaChecker` owns the daily probe and its cached summary.
+`ProviderConfig` owns the provider enum, per-provider defaults, split STT/chat chains, per-provider model overrides, and custom URL validation. `ProviderHealth` owns the 24-hour block table, keyed by provider and purpose. `QuotaChecker` owns the daily probe and its cached summary. `FallbackPolicy` turns one attempt's result into accept, try-next or fail, for transcription and cleanup alike: an empty answer moves on without parking, a quota or auth failure parks the provider for 24 hours, and anything else fails without switching.
 
-Everything except fal.ai uses `TranscriberClient` (multipart) and `PostProcessor` (JSON chat). fal.ai has its own client because Wizper rejects `data:` URLs and needs a storage upload plus queue polling. MiniMax has two transport quirks handled in place: the ASR language is an HTTP header, and cleanup always sends `reasoning_effort=low`.
+Everything except fal.ai uses `TranscriberClient` (multipart) and `PostProcessor` (JSON chat). Both read response bodies through `HttpBodies`, which caps a body at 2 MB. fal.ai has its own client because Wizper rejects `data:` URLs and needs a storage upload plus queue polling. MiniMax has two transport quirks handled in place: the ASR language is an HTTP header, and cleanup always sends `reasoning_effort=low`.
 
 ## Build shape
 
 - One Gradle module, `:app`; one vendored AAR, `app/libs/sherpa-onnx-1.13.5.aar` (checksummed in CI).
-- Compose BOM 2026.09.00, Material 3, Navigation Compose.
-- View-based legacy activities depend on AppCompat and the Material Components library.
-- Release builds enable R8 and resource shrinking; `proguard-rules.pro` keeps the sherpa-onnx JNI surface.
+- Compose BOM 2026.09.00, Material 3, Navigation Compose. AppCompat and the Material Components library are not used.
+- Release builds enable R8 and resource shrinking; `proguard-rules.pro` keeps the sherpa-onnx JNI surface. The `profileinstaller` dependency installs the baseline profiles that Compose and AndroidX ship.
 - Release APKs are `arm64-v8a` only unless `-Pverbatide.extraAbis` is passed.
 - CI is Forgejo-first: the same workflow file runs on the Forgejo runner, and a `v*` tag publishes the signed APK there. GitHub is a read-only mirror.
 
