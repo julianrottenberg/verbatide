@@ -9,13 +9,11 @@ import java.io.IOException
 object TranscriberClient {
     data class Result(val text: String?, val error: String?, val language: String? = null)
 
-    private val client = OkHttpClient.Builder()
-        // Inactivity timeouts. The total budget is per call (see [budgetMs]) so a
-        // 30 s dictation keeps a short leash while a 5 min one is not cut off.
-        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
+    // Inactivity timeouts. The total budget is per call (see [budgetMs]) so a
+    // 30 s dictation keeps a short leash while a 5 min one is not cut off.
+    // Replaceable so tests can see the exact request without a network.
+    @androidx.annotation.VisibleForTesting
+    internal var client: OkHttpClient = Http.client(readSeconds = 180, writeSeconds = 30)
 
     fun parseResponse(json: String): Result = try {
         val obj = JSONObject(json)

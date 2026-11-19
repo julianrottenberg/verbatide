@@ -1,7 +1,6 @@
 package com.julianrottenberg.verbatide
 
 import android.content.Context
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -11,7 +10,6 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 data class Model(
     val name: String,
@@ -98,11 +96,7 @@ object ModelDownloader {
      */
     internal const val MARKER = ".complete"
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val client = Http.client(readSeconds = 60, writeSeconds = 15)
 
     fun modelDir(ctx: Context, model: Model) = File(ctx.filesDir, "models/${model.archive}")
 
