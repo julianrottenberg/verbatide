@@ -5,6 +5,10 @@ import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -99,23 +103,42 @@ private fun ReadyCard(
 ) {
     val context = LocalContext.current
     val ext = VerbatideThemeExt.colors
+    val onPanel = MaterialTheme.colorScheme.onPrimary
+    // The app's one saturated surface: the brand Tide, with the bubble's
+    // level ring echoed as quiet concentric arcs in the corner. Decoration
+    // only; it is drawn behind the content and has no semantics.
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = onPanel,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(AppIcons.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                }
-                Spacer(Modifier.width(16.dp))
-                Text(stringResource(R.string.home_ready_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Column(
+            Modifier
+                .drawBehind {
+                    val c = Offset(size.width - 28.dp.toPx(), 28.dp.toPx())
+                    for (i in 1..4) {
+                        drawCircle(
+                            color = onPanel.copy(alpha = 0.16f - i * 0.03f),
+                            radius = (28 + i * 26).dp.toPx(),
+                            center = c,
+                            style = Stroke(width = (10 - i * 2).dp.toPx()),
+                        )
+                    }
+                }.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(56.dp).background(onPanel, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AppIcons.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             }
+            Text(
+                stringResource(R.string.home_ready_title),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+            )
             Text(
                 stringResource(R.string.home_ready_body),
                 style = MaterialTheme.typography.bodyLarge,
@@ -141,8 +164,9 @@ private fun ReadyCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text(stringResource(R.string.transcription_title)) }
-                TextButton(onClick = { nav.open(Routes.CLEANUP) }) { Text(stringResource(R.string.cleanup_title)) }
+                val onPanelButton = ButtonDefaults.textButtonColors(contentColor = onPanel)
+                TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }, colors = onPanelButton) { Text(stringResource(R.string.transcription_title)) }
+                TextButton(onClick = { nav.open(Routes.CLEANUP) }, colors = onPanelButton) { Text(stringResource(R.string.cleanup_title)) }
             }
         }
     }

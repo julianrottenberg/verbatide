@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
@@ -93,7 +93,10 @@ fun ScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    val sideInset = ((LocalConfiguration.current.screenWidthDp.dp - MaxContentWidth) / 2).coerceAtLeast(0.dp)
+    // Measured from the space this screen actually gets (a navigation rail
+    // may take part of the window), not from the whole screen width.
+    BoxWithConstraints {
+    val sideInset = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -148,6 +151,7 @@ fun ScreenScaffold(
                 )
             }
         }
+    }
     }
 }
 

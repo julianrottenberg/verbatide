@@ -267,4 +267,33 @@ class ScreenshotTest {
     @Test
     @Config(sdk = [35], qualifiers = "w840dp-h1200dp-320dpi")
     fun settingsTablet() = shoot("13-settings-tablet", false) { SettingsScreen(it) }
+
+    /** Everything set up: mic granted, service on, a model installed, one dictation done. */
+    private fun readyState() {
+        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val me = android.content.ComponentName(ctx, com.julianrottenberg.verbatide.WhisperAccessibilityService::class.java).flattenToString()
+        android.provider.Settings.Secure.putString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, me)
+        val archive = com.julianrottenberg.verbatide.MODEL_CATALOG.first().archive
+        File(ctx.filesDir, "models/$archive").apply { mkdirs() }.resolve(".complete").writeText("ok")
+        com.julianrottenberg.verbatide.AppPrefs.of(ctx).edit().putString("model_name", archive).commit()
+        seedHistory()
+    }
+
+    @Test fun homeReadyLight() {
+        readyState()
+        shoot("01-home-ready", false) { VerbatideApp() }
+    }
+
+    @Test fun homeReadyDark() {
+        readyState()
+        shoot("01-home-ready", true) { VerbatideApp() }
+    }
+
+    /** Tablet width with the whole app: tabs on a rail, content at reading width. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-240dpi")
+    fun appTablet() {
+        readyState()
+        shoot("13-home-tablet", false) { VerbatideApp() }
+    }
 }

@@ -1,6 +1,13 @@
 package com.julianrottenberg.verbatide.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -98,12 +105,16 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
     // The outer scaffold only owns the tab bar. Its content insets are zero so
     // each screen's own Scaffold still pads for the status bar; when the tab
     // bar is shown, consuming its height stops screens padding for the
-    // navigation bar a second time.
+    // navigation bar a second time. From 600 dp (tablets, unfolded phones,
+    // landscape) the tabs move to a rail on the side, so the content column
+    // is not a narrow strip above a bar stretched across the whole screen.
+    BoxWithConstraints {
+    val wide = maxWidth >= 600.dp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showTabs) {
+            if (showTabs && !wide) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
@@ -117,10 +128,24 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
             }
         },
     ) { inner ->
+        Row(Modifier.padding(bottom = inner.calculateBottomPadding()).consumeWindowInsets(inner)) {
+        if (showTabs && wide) {
+            NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                Spacer(Modifier.height(12.dp))
+                tabs.forEach { tab ->
+                    NavigationRailItem(
+                        selected = current == tab.route,
+                        onClick = { nav.openTab(tab.route) },
+                        icon = { Icon(tab.icon, contentDescription = null) },
+                        label = { Text(stringResource(tab.labelRes)) },
+                    )
+                }
+            }
+        }
         NavHost(
             navController = controller,
             startDestination = startRoute,
-            modifier = Modifier.padding(bottom = inner.calculateBottomPadding()).consumeWindowInsets(inner),
+            modifier = Modifier.weight(1f),
         ) {
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
@@ -137,5 +162,7 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(nav) }
             composable(Routes.ABOUT) { AboutScreen(nav) }
         }
+        }
+    }
     }
 }
