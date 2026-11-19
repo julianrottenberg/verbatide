@@ -21,14 +21,22 @@ class LocalTranscriber private constructor(
      * rest, so longer audio is split at quiet moments ([AudioChunker]) and the
      * pieces are joined. Transducer and CTC models take the whole recording.
      */
-    fun transcribe(samples: FloatArray, sampleRate: Int = 16000): String {
+    fun transcribe(
+        samples: FloatArray,
+        sampleRate: Int = 16000,
+        stillWanted: () -> Boolean = { true },
+    ): String {
         val limit = maxChunkSeconds
         if (limit == null || samples.size <= limit * sampleRate) return decode(samples, sampleRate)
-        return AudioChunker
-            .split(samples, sampleRate, maxSeconds = limit - 2)
-            .map { decode(it, sampleRate) }
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
+        // A cancelled dictation stops at the next chunk boundary instead of
+        // decoding minutes of audio nobody wants (and holding the engine).
+        val out = StringBuilder()
+        for (chunk in AudioChunker.split(samples, sampleRate, maxSeconds = limit - 2)) {
+            if (!stillWanted()) return out.toString().trim()
+            val text = decode(chunk, sampleRate)
+            if (text.isNotBlank()) out.append(text).append(' ')
+        }
+        return out.toString().trim()
     }
 
     private fun decode(samples: FloatArray, sampleRate: Int): String {

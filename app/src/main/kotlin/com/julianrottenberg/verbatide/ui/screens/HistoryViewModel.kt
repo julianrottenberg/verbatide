@@ -124,7 +124,13 @@ internal class HistoryViewModel(
                 val (entries, enabled) =
                     withContext(Dispatchers.IO) {
                         val context = getApplication<Application>()
-                        HistoryManager.load(context) to HistoryManager.enabled(context.mainPrefs())
+                        // Recordings pruned by the keep-at-most cap stay referenced
+                        // in older entries; drop those references so Play and
+                        // Re-transcribe aren't offered for files that are gone.
+                        val existing = com.julianrottenberg.verbatide.RecordingStore.existingIds(context)
+                        HistoryManager.load(context).map { e ->
+                            if (e.recording.isNotBlank() && e.recording !in existing) e.copy(recording = "", durMs = 0) else e
+                        } to HistoryManager.enabled(context.mainPrefs())
                     }
                 snapshot.update {
                     it.copy(entries = entries, historyEnabled = enabled, isLoading = false)

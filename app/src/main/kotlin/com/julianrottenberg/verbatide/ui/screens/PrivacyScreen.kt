@@ -119,7 +119,7 @@ fun PrivacyScreen(nav: AppNav) {
         value =
             withContext(Dispatchers.IO) {
                 Storage(
-                    historyCount = HistoryManager.load(app).size,
+                    historyCount = HistoryManager.count(app),
                     recordings = RecordingStore.count(app),
                     recordingBytes = RecordingStore.bytesUsed(app),
                     keysEncrypted = SecurePrefs.isEncrypted(app),

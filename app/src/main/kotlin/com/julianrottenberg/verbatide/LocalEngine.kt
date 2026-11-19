@@ -115,7 +115,7 @@ object LocalEngine {
             // earlier may have been freed by a switch or a shutdown.
             if (!stillWanted()) return null
             val current = transcriber ?: return null
-            return current.transcribe(samples, sampleRate).also { touch() }
+            return current.transcribe(samples, sampleRate, stillWanted).also { touch() }
         }
     }
 

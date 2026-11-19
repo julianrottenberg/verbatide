@@ -72,7 +72,7 @@ fun HomeScreen(nav: AppNav) {
         value = withContext(Dispatchers.IO) { SetupStatus.read(context.applicationContext) }
     }
     val last by produceState<HistoryEntry?>(null, resumes) {
-        value = withContext(Dispatchers.IO) { HistoryManager.load(context.applicationContext).firstOrNull { it.text.isNotBlank() } }
+        value = withContext(Dispatchers.IO) { HistoryManager.latest(context.applicationContext) }
     }
 
     ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {

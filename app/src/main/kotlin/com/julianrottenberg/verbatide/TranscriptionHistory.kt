@@ -159,7 +159,25 @@ object HistoryManager {
         }
     }
 
-    fun count(ctx: Context): Int = load(ctx).size
+    /** Number of entries; counts lines without parsing them (JSON Lines), or parses the old array format. */
+    fun count(ctx: Context): Int =
+        synchronized(this) {
+            try {
+                HistoryStore(historyFile(ctx)).count()
+            } catch (_: Exception) {
+                0
+            }
+        }
+
+    /** The newest entry with text, read from the end of the file without loading the rest. */
+    fun latest(ctx: Context): HistoryEntry? =
+        synchronized(this) {
+            try {
+                HistoryStore(historyFile(ctx)).latest()
+            } catch (_: Exception) {
+                null
+            }
+        }
 
     fun bytesUsed(ctx: Context): Long =
         try {
@@ -263,6 +281,46 @@ object HistoryManager {
         }
 
         fun load(): List<HistoryEntry> = readOldestFirst().sortedByDescending { it.ts }
+
+        fun count(): Int {
+            if (!file.isFile) return 0
+            if (isLegacyArray()) return readOldestFirst().size
+            return file.bufferedReader().useLines { lines -> lines.count { it.isNotBlank() } }
+        }
+
+        /**
+         * The newest entry with text. Lines are appended in time order, so the
+         * file is scanned backwards in blocks and parsing stops at the first
+         * match: Home shows the last dictation without reading 50 MB.
+         */
+        fun latest(): HistoryEntry? {
+            if (!file.isFile || file.length() == 0L) return null
+            if (isLegacyArray()) return load().firstOrNull { it.text.isNotBlank() }
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                var pos = raf.length()
+                var carry = ByteArray(0)
+                val block = 64 * 1024
+                while (pos > 0) {
+                    val start = maxOf(0L, pos - block)
+                    val buf = ByteArray((pos - start).toInt())
+                    raf.seek(start)
+                    raf.readFully(buf)
+                    val chunk = buf + carry
+                    // Everything before the first newline may be a partial line;
+                    // keep it for the next (earlier) block unless at file start.
+                    val firstNl = if (start == 0L) -1 else chunk.indexOf('\n'.code.toByte())
+                    val complete = if (firstNl < 0) chunk else chunk.copyOfRange(firstNl + 1, chunk.size)
+                    carry = if (firstNl < 0) ByteArray(0) else chunk.copyOfRange(0, firstNl)
+                    val lines = String(complete, Charsets.UTF_8).split('\n').filter { it.isNotBlank() }
+                    for (line in lines.asReversed()) {
+                        val e = runCatching { fromJson(JSONObject(line)) }.getOrNull() ?: continue
+                        if (e.text.isNotBlank()) return e
+                    }
+                    pos = start
+                }
+            }
+            return null
+        }
 
         /** The removed entries, or null if the file could not be written. */
         fun removeByTs(ts: Long): List<HistoryEntry>? {

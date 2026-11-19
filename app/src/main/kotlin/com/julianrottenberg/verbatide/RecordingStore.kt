@@ -116,6 +116,17 @@ object RecordingStore {
      * Deletes files that no history entry references, then the oldest ones beyond
      * [maxFiles]. Called after a history append/delete so the two never drift.
      */
+    /** Deletes kept recordings no history entry refers to. Reads the history; call off the main thread. */
+    fun sweepOrphans(ctx: Context) {
+        if (count(ctx) == 0) return
+        val ids = HistoryManager.load(ctx).mapNotNull { it.recording.takeIf { id -> id.isNotBlank() } }
+        prune(ctx, ids, maxFiles(AppPrefs.of(ctx)))
+    }
+
+    /** Ids of the recordings that actually exist on disk. */
+    fun existingIds(ctx: Context): Set<String> =
+        dir(ctx).listFiles()?.filter { it.isFile && it.name.endsWith(".wav") }?.map { it.name.removeSuffix(".wav") }?.toSet().orEmpty()
+
     fun prune(
         ctx: Context,
         keepIds: Collection<String>,

@@ -130,6 +130,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         // The accessibility button / shortcut toggles dictation without the
         // bubble: an entry point for TalkBack, Switch Access and one-handed use.
         runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
+        // Recordings no history entry refers to (from an older version, or a
+        // crash between saving the audio and writing the entry) are removed.
+        thread(name = "verbatide-history") { RecordingStore.sweepOrphans(this) }
         // Load early in on-device mode so the first dictation is fast; the
         // engine releases it again after a while without use.
         if (prefs().getBoolean("use_local", true)) thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
@@ -322,6 +325,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         chainRun?.cancel()
         chainRun = null
         pendingTarget = null
+        // A cancelled dictation gets no history entry, so its kept audio
+        // would be an orphan nobody can see or delete.
+        thread(name = "verbatide-history") { recording.discard() }
         state = State.IDLE
         showFeedback(getString(R.string.service_cancelled), 1500)
     }
@@ -402,11 +408,20 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         // Keep audio for local dictations too, when the user opted in.
         recording.save(WavWriter.encode(pcm))
+        if (token != attemptToken) {
+            recording.discard()
+            return
+        }
+        val localModel = prefs().getString("model_name", "") ?: ""
         try {
             val t0 = SystemClock.elapsedRealtime()
             val text = LocalEngine.transcribe(pcm, SAMPLE_RATE) { token == attemptToken }
-            if (token != attemptToken) return
+            if (token != attemptToken) {
+                recording.discard()
+                return
+            }
             if (text == null) {
+                recordLocalFailure(localModel, "on-device model unloaded")
                 finish(token, getString(R.string.service_local_unloaded))
                 return
             }
@@ -423,8 +438,18 @@ class WhisperAccessibilityService : AccessibilityService() {
         } catch (e: Exception) {
             Log.e(TAG, "Local transcription failed", e)
             LogStore.add(TAG, "On-device transcription failed: ${e.javaClass.simpleName}")
+            recordLocalFailure(localModel, "on-device error: ${e.javaClass.simpleName}")
             finish(token, getString(R.string.service_local_failed, e.message ?: e.javaClass.simpleName))
         }
+    }
+
+    /** Like a failed cloud attempt: kept audio becomes a retryable history entry instead of an orphan. */
+    private fun recordLocalFailure(
+        model: String,
+        failure: String,
+    ) {
+        if (recording.id == null) return
+        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure))
     }
 
     private val sttTransport by lazy { CloudSttTransport(this) }
@@ -577,7 +602,11 @@ class WhisperAccessibilityService : AccessibilityService() {
                 ProviderChain.usable(p, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(this, it).isNotBlank() }
             }
         when (prepared) {
-            TranscriptProcessor.Prepared.Silent -> finish(token, getString(R.string.service_no_speech))
+            TranscriptProcessor.Prepared.Silent -> {
+                // Nothing was said: no entry, so no kept recording either.
+                thread(name = "verbatide-history") { recording.discard() }
+                finish(token, getString(R.string.service_no_speech))
+            }
             TranscriptProcessor.Prepared.DeleteLast -> {
                 recording.discard()
                 handler.post {

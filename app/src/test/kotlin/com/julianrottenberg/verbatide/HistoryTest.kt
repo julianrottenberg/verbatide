@@ -166,4 +166,26 @@ class HistoryTest {
         store.append(entry(ts(3), "keep3"), now = ts(10), maxBytes = 0, maxDays = 0)
         assertEquals(setOf("keep1", "keep3"), store.load().map { it.text }.toSet())
     }
+
+    @Test
+    fun `latest reads the newest entry with text from the end`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        // Enough entries to span several 64 kB blocks.
+        for (i in 1..2000) store.append(entry(ts(i), "dictation number $i ".repeat(4)), now = ts(3000), maxBytes = 0, maxDays = 0)
+        store.append(entry(ts(2001), ""), now = ts(3000), maxBytes = 0, maxDays = 0)
+        assertEquals(ts(2000), store.latest()!!.ts)
+        assertEquals(2001, store.count())
+    }
+
+    @Test
+    fun `latest and count work on the old array format and on an empty store`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        org.junit.Assert.assertNull(store.latest())
+        assertEquals(0, store.count())
+        file.writeText(JSONArray().put(entryJson(entry(ts(1), "a"))).put(entryJson(entry(ts(2), "b"))).toString())
+        assertEquals("b", store.latest()!!.text)
+        assertEquals(2, store.count())
+    }
 }
