@@ -7,11 +7,11 @@ Verbatide is a single-activity Android app (minSdk 30) with one always-on access
 ```
 MainActivity (ComponentActivity)
   └─ VerbatideApp()                       Compose, NavHost; tab bar, or a rail from 600 dp
-       ├─ Dictate  (HomeScreen)           setup checklist, try-it field, last dictation
+       ├─ Dictate  (HomeScreen)           setup checklist (model, microphone, service), try-it field, last dictation
        ├─ History  (HistoryScreen)        day grouping, search, detail sheet, diff
        └─ Settings (SettingsScreen)
-            ├─ Transcription             engine, models, language, provider chain
-            ├─ Cleanup                   switch, levels, guard, reasoning, chain
+            ├─ Transcription             engine, models, language, provider and key; advanced: fallback order, overrides
+            ├─ Cleanup                   switch, provider and key; advanced: levels, guard, reasoning, chain
             ├─ Personalize               Dictionary, App tones, voice commands
             ├─ Privacy & data            history, recordings, clipboard, keys, export/import
             ├─ Diagnostics               usage check, benchmark, log viewer
@@ -96,6 +96,9 @@ The history file is JSON Lines: each dictation appends one line, so saving costs
 
 Every screen is Compose; there are no View-based activities left.
 
+- **Setup checklist** (`SetupCard` in `HomeSetup.kt`): the speech model is step 1. One tap on Download starts `recommendedModel` for the phone's language through `ModelDownloadFlow`, which asks first only on a metered connection and never downloads without a tap. `ModelDownloadService` keeps the download alive while the user does steps 2 and 3, and the step shows progress, cancel and retry from the same `TranscriptionViewModel` state as the model list. When setup finishes, "Try it here" takes focus once.
+- **Basic and advanced settings** (`AdvancedSettings`): one persisted switch, `show_advanced_settings`. `AdvancedSettings.migrate` runs at app start: a new install starts hidden, an existing one starts shown when any hidden setting differs from its default (a chain, a key behind the first provider, a cleanup level, the guard, reasoning, a model override, the cloud fallback, a size limit, the WebDAV address); an import that brings such settings turns it on. Hiding a control never changes what it does. Screens with hidden controls end in one line saying so, with the switch.
+- **Layout.** `ScreenScaffold` centres a screen at 640 dp; a screen that passes `secondary` gets two columns from 720 dp of free width (the Settings detail pane on a large tablet, Home). Model rows show size, languages and speed as chips (`ModelRow`), and Transcription, Cleanup and Privacy start with a quiet "Active now" chip line (`activeNow`).
 - **History** (`HistoryScreen`, `HistoryViewModel`): entries grouped under Today, Yesterday or a date, with a debounced search over text, raw text and provider/model. Tapping an entry opens a detail sheet with copy, share, play the kept recording, re-transcribe it, re-run cleanup and delete. When cleanup changed the text, the sheet shows a word diff under "What cleanup changed", with a spoken description for TalkBack. The overflow menu clears all history after a confirmation that names the count.
 - **Re-running cleanup** from History applies `CleanupGuard` with the current level and the same reject-and-keep rule as live dictation; a rejected answer leaves the entry untouched and says why. It does not apply a per-app tone allowance, because the entry does not record the target app.
 - **Dictionary** (`DictionaryScreen`): on/off switch, add/edit/delete with undo, duplicate and empty-pattern checks. Enabled spellings are sent as hints to providers that take one, and replacements rewrite whole words in every transcript.
