@@ -139,6 +139,7 @@ class PendingRecording(
         val entry = if (kept == null && e.recording.isNotBlank()) e.copy(recording = "", durMs = 0) else e
         Workers.run("verbatide-history") {
             val written = HistoryManager.append(ctx, entry, epoch)
+            if (written) CloudBackup.maybeAutoBackup(ctx)
             if (kept != null) {
                 // No entry (history off, or cleared since this dictation began):
                 // nothing would ever reference the audio, so it goes now.

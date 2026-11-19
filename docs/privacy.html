@@ -110,7 +110,7 @@
     <p>The app's own screens keep transcripts out of the system's Recents thumbnails. On Android 13 and later that applies to the whole app and screenshots still work. Android 11 and 12 offer no such switch, so there the Home and History screens are marked secure, which also blocks screenshots of those two screens.</p>
 
     <h2>API keys</h2>
-    <p>Keys are stored per provider and per pipeline stage (transcription or cleanup) in <code>EncryptedSharedPreferences</code> backed by the Android Keystore (AES-256-GCM values, AES-256-SIV keys). They are used only in the <code>Authorization</code> header of requests to the provider they belong to.</p>
+    <p>Keys are stored per provider and per pipeline stage (transcription or cleanup) encrypted with AES-256-GCM under a key held by the Android Keystore, which never leaves it. They are used only in the <code>Authorization</code> header of requests to the provider they belong to.</p>
     <p>If this phone cannot provide a working keystore, a key is stored in plain app-private storage only after you confirm that in the key dialog; an import skips such keys and tells you. <strong>Privacy &amp; data › API keys</strong> shows which state you are in: "Keys are encrypted" or "Keys are NOT encrypted on this phone".</p>
     <p>Keys are excluded from Android backup. A settings export without keys never contains them. A settings export with keys is encrypted with a password you choose before it is written (PBKDF2-HMAC-SHA256, 600,000 iterations, AES-256-GCM). There is no way to recover that password.</p>
 
@@ -140,6 +140,7 @@
         <tr><td>Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now)</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
         <tr><td>When you save an API key</td><td>The same request as the usage check, once, to check the key you just entered (not for fal.ai or a Custom endpoint)</td><td>That provider</td></tr>
         <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
+        <tr><td>Off by default. When you set up <strong>Backup to your server</strong>: on demand, and once a day on Wi-Fi if you turn that on</td><td>One file encrypted on the phone with your backup password (PBKDF2 + AES-256-GCM): settings, tones and dictionary; API keys and the newest history (up to 8 MB) only if you include them. Never recordings</td><td>The WebDAV folder you entered, nothing else</td></tr>
       </tbody>
     </table>
     <p>The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.</p>
@@ -177,7 +178,7 @@
     <p>This policy describes the app as built from this repository. If the data flows change, this file changes with them. The source is public, so you can check any statement here against the code, starting with <code>WhisperAccessibilityService.kt</code>, <code>TextInjector.kt</code>, <code>ProviderConfig.kt</code>, <code>QuotaChecker.kt</code>, <code>FalTranscriber.kt</code> and <code>SecurePrefs.kt</code>.</p>
 
     <h2>Contact</h2>
-    <p>Questions and corrections: open an issue at <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/issues">git.julianrottenberg.com/julianrottenberg/verbatide/issues</a>.</p>
+    <p>Questions and corrections: open an issue at <a href="https://git.julianrottenberg.com/julianrottenberg/verbatide/issues">git.julianrottenberg.com/julianrottenberg/verbatide/issues</a>. Privacy or security problems you would rather not post publicly: <a href="mailto:privacy@julianrottenberg.com">privacy@julianrottenberg.com</a>.</p>
     <p>Built on Phone Whisper by kafkasl.</p>
   </main>
 

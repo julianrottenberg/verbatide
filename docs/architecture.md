@@ -78,7 +78,7 @@ The service owns what has to live in an `AccessibilityService`: lifecycle, `Audi
 | Path / file | Content | Default retention |
 |---|---|---|
 | `SharedPreferences("phonewhisper")` | Settings, chains, prompts, limits, block state | Until app data is cleared |
-| `EncryptedSharedPreferences("phonewhisper_secure")` | API keys, owner stamps | Until cleared |
+| `KeystoreStore` (`verbatide_keys`, AES-256-GCM, Keystore key `verbatide_api_keys_v1`) | API keys, owner stamps | Until cleared |
 | `SharedPreferences("app_tones")` | Tone definitions, custom tones, per-app mappings | Until cleared |
 | `files/dictionary.json` | Dictionary entries | Until deleted |
 | `files/transcription_history.json` (JSON Lines, one dictation per line) | Transcripts and metadata | 90 days / 50 MB |

@@ -8,7 +8,7 @@ This page is the technical companion to [SECURITY.md](../SECURITY.md): what Verb
 |---|---|---|
 | Audio of your voice | Memory; optionally `files/recordings/*.wav` | Highest: biometric-adjacent, contains everything you said |
 | Transcripts | `files/transcription_history.json`, clipboard, target app | High: same content as the audio, plus context |
-| API keys | `EncryptedSharedPreferences` (`phonewhisper_secure`) | High: billing and access to your provider accounts |
+| API keys | `KeystoreStore` (`verbatide_keys`, Keystore-held AES-256-GCM key) | High: billing and access to your provider accounts |
 | Settings and prompts | Plain `SharedPreferences` (`phonewhisper`), `app_tones` | Medium: endpoints, model names, custom instructions |
 | Diagnostic log | `files/verbatide.log`, 400-line memory buffer | Low to medium: provider, model, timing, redacted errors |
 | Dictionary | `files/dictionary.json` | Medium: names and jargon you use |
@@ -91,6 +91,7 @@ It is off by default and runs only after the user turns it on in Diagnostics. Th
 
 - **Model downloads:** `GET https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/<archive>.tar.bz2`. No user data, but GitHub sees your IP. The archive's SHA-256 and size are pinned in `ModelDownloader.kt` and verified before extraction; a mismatch is refused. While a download runs, `ModelDownloadService` (a `dataSync` foreground service, the reason for the `FOREGROUND_SERVICE` permissions) keeps the process alive and stops when the download ends. Its progress notification is the only use of `POST_NOTIFICATIONS`. On Android 13 and later the app asks for it once, when the first download starts; the download runs whether or not you allow it.
 - **Benchmark:** sends kept audio to tested transcription providers and text to tested cleanup providers, after an on-screen confirmation.
+- **WebDAV backup (off by default, `CloudBackup`, `WebDavClient`):** PUT/GET/MKCOL of one file in the folder the user entered, with HTTP Basic auth. The file is a `BackupCrypto` envelope (PBKDF2-HMAC-SHA256 600k + AES-256-GCM) made on the phone with the user's backup password, so the server stores only ciphertext. https only (plain http to localhost only), no user info in the address, redirects not followed so the password cannot be sent elsewhere. The server password and the backup password are kept in `KeystoreStore`; neither is ever exported.
 - **Re-transcribe / re-run cleanup:** sends the kept WAV or the selected transcript through the configured chain.
 
 ## Accessibility: exactly what is subscribed

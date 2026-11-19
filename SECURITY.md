@@ -6,14 +6,13 @@
 |---|---|
 | 0.11.x | Yes |
 
-Only the current `0.11.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
+Only the current `0.12.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
 ## Reporting a vulnerability
 
 Please do not post exploit details in a public issue.
 
-1. Open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues> that says you have a security report and asks for a private channel. Include nothing sensitive in that issue: no payload, no key, no affected third-party app details.
-2. You will get a channel for the details and for coordinating a fix and disclosure.
+Email the report to **privacy@julianrottenberg.com**. Include the version (**Settings › About**), what an attacker can do, and the steps to reproduce it. Leave out any real API key or anyone's personal data; a placeholder is enough. You will get a reply on that address for the details and for coordinating a fix and its disclosure.
 
 There is no formal response-time guarantee; reports are handled on a best-effort basis. If the issue also affects Phone Whisper, report it to that project as well.
 
@@ -23,7 +22,7 @@ These are implemented and checkable in the source.
 
 **Keys**
 
-- API keys live in `EncryptedSharedPreferences` backed by the Android Keystore: AES-256-GCM for values, AES-256-SIV for keys (`SecurePrefs.kt`).
+- API keys are encrypted with AES-256-GCM under a key the Android Keystore generates and never releases; each value is bound to its slot name, so a value moved to another slot does not decrypt (`KeystoreStore.kt`, `SecurePrefs.kt`).
 - Keys are stored per provider and per pipeline stage, so one account's key is never sent to another provider's endpoint.
 - The keystore is retried after a failure instead of latching the process into plaintext. If it is genuinely unavailable, nothing is stored until the user confirms, in the key dialog, that the key may be kept unencrypted on this phone; **Privacy & data › API keys** then says "Keys are NOT encrypted on this phone". Imports never store keys unencrypted; they skip them and say how many.
 - Legacy plaintext key slots are moved into the encrypted store on first use.
@@ -33,6 +32,7 @@ These are implemented and checkable in the source.
 
 - `android:allowBackup="false"`, plus explicit exclusions in `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` for the plain settings file, the encrypted key file, `recordings/`, `transcription_history.json` and `verbatide.log`.
 - An export without keys is plain JSON and contains no credentials.
+- The optional WebDAV backup uploads only a file encrypted on the phone with the user's backup password (the same envelope as a keyed export); the server never sees settings, keys or history in the clear. It does not follow redirects, so the server password cannot be sent to another host.
 - An export with keys is encrypted before it is written: PBKDF2-HMAC-SHA256 with a per-file random salt and 600,000 iterations (OWASP's current figure for this hash; files written with 310,000 still open) derives an AES-256-GCM key; the whole file is authenticated, so a wrong password or a modified file fails instead of importing garbage (`BackupCrypto.kt`).
 - `SettingsBackup.plan` validates before offering **Apply**: custom endpoint URLs must be https (cleartext only for loopback), provider names must be known, a malformed dictionary section and an old unscoped key slot (`api_key`, `stt_api_key`, `chat_api_key`) are refused, and `_owner` stamps cannot be imported.
 - A Custom endpoint whose scheme, host or port changes has its Custom key slot cleared on apply unless the file supplies a new key, so a restored settings file cannot redirect an existing credential to a new server.
@@ -76,7 +76,7 @@ These are implemented and checkable in the source.
 ## Known limitations
 
 - On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage. The app shows this state, but does not block cloud use once the user has agreed.
-- Keys are encrypted with `androidx.security:security-crypto` 1.1.0 (`EncryptedSharedPreferences`), which Google has deprecated in favour of using the Keystore directly. It still works and is pinned by checksum. Moving to a Keystore-held AES-GCM key needs a migration of every stored key, and that will only ship after it has been tested on real devices, because a failed migration would silently lose users' keys.
+- Keys saved before 0.12 were in `androidx.security:security-crypto`'s store, which Google deprecated. 0.12 uses the Keystore directly and drops that library; keys from the old store cannot be read without it, so the old file and its key are deleted and the app asks once for the keys again.
 - Any app that can read the clipboard may see a transcript during the short window before it is cleared, if the clipboard flag is ignored.
 - The accessibility service can see the content of the focused field while inserting. That is inherent to cross-app insertion.
 - The pinned model hashes protect against a swapped archive in transit, not against a maintainer who changes the pin in a new release. Check the diff if you care about that.

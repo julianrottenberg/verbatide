@@ -71,7 +71,7 @@ The app's own screens keep transcripts out of the system's Recents thumbnails. O
 
 ## API keys
 
-Keys are stored per provider and per pipeline stage (transcription or cleanup) in `EncryptedSharedPreferences` backed by the Android Keystore (AES-256-GCM values, AES-256-SIV keys). They are used only in the `Authorization` header of requests to the provider they belong to.
+Keys are stored per provider and per pipeline stage (transcription or cleanup) encrypted with AES-256-GCM under a key held by the Android Keystore, which never leaves it. They are used only in the `Authorization` header of requests to the provider they belong to.
 
 If this phone cannot provide a working keystore, a key is stored in plain app-private storage only after you confirm that in the key dialog; an import skips such keys and tells you. **Privacy & data › API keys** shows which state you are in: "Keys are encrypted" or "Keys are NOT encrypted on this phone".
 
@@ -109,6 +109,7 @@ Verbatide makes a network request only in these situations:
 | Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now) | A chat request whose user message is `ok`, at most 8 tokens | The providers in the chains you use |
 | When you save an API key | The same request as the usage check, once, to check the key you just entered (not for fal.ai or a Custom endpoint) | That provider |
 | You download a model | Nothing about you; a plain GET | `github.com/k2-fsa/sherpa-onnx/releases` |
+| Off by default. When you set up **Backup to your server**: on demand, and once a day on Wi-Fi if you turn that on | One file encrypted on the phone with your backup password (PBKDF2 + AES-256-GCM): settings, tones and dictionary; API keys and the newest history (up to 8 MB) only if you include them. Never recordings | The WebDAV folder you entered, nothing else |
 
 The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.
 
@@ -147,6 +148,6 @@ This policy describes the app as built from this repository. If the data flows c
 
 ## Contact
 
-Questions and corrections: open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>.
+Questions and corrections: open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>. Privacy or security problems you would rather not post publicly: **privacy@julianrottenberg.com**.
 
 Built on Phone Whisper by kafkasl.
