@@ -113,7 +113,9 @@ object VoiceCommands {
     fun applyInline(text: String): String {
         var out = text
         for ((phrase, replacement) in INLINE_RULES) {
-            val pattern = Regex("(?i)(^|[$PUNCT])(\\s*)" + Regex.escape(phrase) + "(\\s*[$PUNCT]?)")
+            // Punctuation (or the text's edge) on BOTH sides, as documented:
+            // "Next line is the important one." must stay prose.
+            val pattern = Regex("(?i)(^|[$PUNCT])(\\s*)" + Regex.escape(phrase) + "(\\s*(?:[$PUNCT]|$))")
             out = out.replace(pattern) { m -> m.groupValues[1] + replacement }
         }
         // Drop the spaces the removed phrase left behind, then tidy stray

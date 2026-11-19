@@ -78,4 +78,14 @@ class VoiceCommandsTest {
         // Inside prose it stays prose.
         assertEquals("Wir brauchen eine neue Zeile im Formular.", VoiceCommands.applyInline("Wir brauchen eine neue Zeile im Formular."))
     }
+
+    @Test fun `a sentence that starts with a break phrase stays prose`() {
+        assertEquals("Next line is the important one.", VoiceCommands.applyInline("Next line is the important one."))
+        assertEquals("New paragraph ideas are welcome.", VoiceCommands.applyInline("New paragraph ideas are welcome."))
+        assertEquals("Neue Zeile wird gebraucht.", VoiceCommands.applyInline("Neue Zeile wird gebraucht."))
+    }
+
+    @Test fun `a break phrase at the very end still breaks`() {
+        assertEquals("Done.\n", VoiceCommands.applyInline("Done. New line"))
+    }
 }

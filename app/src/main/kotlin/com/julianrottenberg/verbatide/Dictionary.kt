@@ -203,7 +203,12 @@ object DictionaryManager {
         prompt: String?,
     ): String {
         if (prompt.isNullOrBlank()) return transcript
-        return transcript.replace(prompt, "").trim()
+        // Whisper returns the prompt itself when the audio is silent. Only
+        // that case is an echo: removing the prompt *inside* a transcript
+        // deleted every correct use of a one-word dictionary entry ("I use
+        // Kubernetes daily" lost "Kubernetes").
+        fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        return if (norm(transcript) == norm(prompt)) "" else transcript.trim()
     }
 
     /**

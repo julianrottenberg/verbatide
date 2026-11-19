@@ -102,4 +102,9 @@ class DictionaryTest {
         assertEquals("", DictionaryManager.stripPromptEcho("Kubernetes, Verbatide", "Kubernetes, Verbatide"))
         assertEquals("hello Kubernetes", DictionaryManager.stripPromptEcho("hello Kubernetes", "Kubernetes, Verbatide"))
     }
+
+    @Test fun `a one-word vocabulary prompt never deletes the word from real speech`() {
+        assertEquals("I use Kubernetes daily.", DictionaryManager.stripPromptEcho("I use Kubernetes daily.", "Kubernetes"))
+        assertEquals("", DictionaryManager.stripPromptEcho(" Kubernetes. ", "Kubernetes"))
+    }
 }
