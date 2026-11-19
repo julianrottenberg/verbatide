@@ -285,6 +285,23 @@ class WhisperAccessibilityService : AccessibilityService() {
             showFeedback(getString(R.string.service_mic_off), 4000)
             return
         }
+        // The accessibility button and shortcut work on the lock screen, where
+        // a dictation could type into whatever the lock screen shows. The
+        // Quick Settings tile asks to unlock first; these refuse.
+        if ((getSystemService(KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked == true) {
+            showFeedback(getString(R.string.service_locked), 3500)
+            return
+        }
+        if (BenchmarkRunner.localRunning) {
+            showFeedback(getString(R.string.service_benchmark_running), 3500)
+            return
+        }
+        // From the tile or shortcut a password field can have focus (the
+        // bubble never shows there). Refuse before the microphone opens.
+        if (injector.passwordFocused()) {
+            showFeedback(getString(R.string.service_password_field_start), 4000)
+            return
+        }
         val c =
             AudioCapture(
                 strings = uiStrings(),

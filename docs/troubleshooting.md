@@ -22,7 +22,7 @@ Go to **App info › Permissions › Microphone** and choose **Allow**, then ret
 The bubble is shown only when it has something to do. Check these in order:
 
 1. **Is a text field focused?** The bubble appears when the focused node is editable and not a password field. A screen with no input, or a label that only looks like one, shows nothing.
-2. **Is it a password field?** By design, password fields never show the bubble and nothing is pasted into them. If you start from the tile or accessibility button while one has focus, there is no target, so the result goes to the clipboard instead. Paste it somewhere else, or focus a normal field and dictate again.
+2. **Is it a password field?** By design, password fields never show the bubble and nothing is pasted into them. If you start from the tile or accessibility button while one has focus, Verbatide says so and does not record; if a password field takes focus during a recording, the recording is dropped when you stop. Nothing is transcribed, sent or copied either way. Focus a normal field and dictate again.
 3. **Does the app expose a focused input node?** Some games, canvases, remote-desktop clients and custom-drawn editors do not. Nothing can be inserted there.
 4. **Is the dictation service on?** Check system **Settings › Accessibility**, or the Home screen checklist. If the service is off, there is no bubble.
 5. **Is the bubble off-screen?** It docks to the left or right edge at the height you dragged it to. Rotating or folding the phone re-places it inside the new bounds. If it is still lost, restart the accessibility service; its position is stored per side and per mille of screen height.
@@ -104,7 +104,7 @@ In every failure case the raw transcript is inserted. Cleanup never costs you th
 
 ## A model download fails
 
-A download keeps going while you use other apps; a notification shows its progress (if notifications are allowed for Verbatide). If it stops anyway, tap Retry: it continues where it stopped instead of starting over.
+A download keeps going while you use other apps; a notification shows its progress if notifications are allowed for Verbatide (Android 13 and later ask once, at the first download; you can change it in Android settings › Apps › Verbatide › Notifications). If it stops anyway, tap Retry: it continues where it stopped instead of starting over.
 
 - Check free space: models are 100 to 465 MB before extraction.
 - Each archive is checked against a SHA-256 and size pinned in the app. A mismatch is refused before anything is extracted, and the partial download is deleted; retry from the model row.

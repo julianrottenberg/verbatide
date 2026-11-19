@@ -39,14 +39,14 @@ object Palette {
     val TideLight = Color(0xFF86D5C5)
     val Foam = Color(0xFFD5EDE6)
     val Shoal = Color(0xFFEDF1F0)
-    val Signal = Color(0xFFC93A30)
+    val Signal = Color(0xFFC4362C)
     val SignalLight = Color(0xFFFF8A80)
     val Deep = Color(0xFF0D181C)
     val Sand = Color(0xFF8A5A00)
     val SandLight = Color(0xFFF2C063)
 }
 
-private val LightColors =
+internal val LightColors =
     lightColorScheme(
         primary = Palette.Tide,
         onPrimary = Color.White,
@@ -83,10 +83,10 @@ private val LightColors =
         surfaceContainerLow = Color(0xFFFFFFFF),
         surfaceContainer = Color(0xFFE4EAE9),
         surfaceContainerHigh = Color(0xFFDDE4E3),
-        surfaceContainerHighest = Color(0xFFD6DEDD),
+        surfaceContainerHighest = Color(0xFFDBE2E1),
     )
 
-private val DarkColors =
+internal val DarkColors =
     darkColorScheme(
         primary = Palette.TideLight,
         onPrimary = Color(0xFF00382F),
@@ -139,7 +139,7 @@ data class ExtendedColors(
     val onWarningContainer: Color,
 )
 
-private val LightExtended =
+internal val LightExtended =
     ExtendedColors(
         recording = Palette.Signal,
         onRecording = Color.White,
@@ -151,7 +151,7 @@ private val LightExtended =
         onWarningContainer = Color(0xFF2C1A00),
     )
 
-private val DarkExtended =
+internal val DarkExtended =
     ExtendedColors(
         recording = Palette.SignalLight,
         onRecording = Color(0xFF3B0907),

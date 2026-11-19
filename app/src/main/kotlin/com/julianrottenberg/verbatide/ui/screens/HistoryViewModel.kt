@@ -286,7 +286,13 @@ internal class HistoryViewModel(
     fun clearAll() {
         stopPlayback()
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { HistoryManager.clear(getApplication()) }
+            val cleared = withContext(Dispatchers.IO) { HistoryManager.clear(getApplication()) }
+            if (!cleared) {
+                // Show what is really left rather than an empty list.
+                reload()
+                _messages.emit(str(R.string.history_clear_failed))
+                return@launch
+            }
             snapshot.update { it.copy(entries = emptyList(), loadedLines = 0, hasMore = false, totalCount = 0) }
             dataVersion.value++
             _messages.emit(str(R.string.history_cleared))
@@ -328,7 +334,7 @@ internal class HistoryViewModel(
                         )
                     val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
                     _messages.emit(
-                        if (saved) str(R.string.history_cleaned_with, outcome.provider) else str(R.string.history_entry_gone),
+                        if (saved) str(R.string.history_cleaned_with, providerLabel(getApplication<Application>().resources, outcome.provider)) else str(R.string.history_entry_gone),
                     )
                 }
             } catch (error: Exception) {
@@ -371,7 +377,7 @@ internal class HistoryViewModel(
                             failure = "",
                         )
                     val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
-                    _messages.emit(if (saved) str(R.string.history_retranscribed, outcome.provider) else str(R.string.history_entry_gone))
+                    _messages.emit(if (saved) str(R.string.history_retranscribed, providerLabel(getApplication<Application>().resources, outcome.provider)) else str(R.string.history_entry_gone))
                 }
             } catch (error: Exception) {
                 _messages.emit(str(R.string.history_transcription_failed, FailureText.forUser(error.message, getApplication<Application>().uiStrings())))

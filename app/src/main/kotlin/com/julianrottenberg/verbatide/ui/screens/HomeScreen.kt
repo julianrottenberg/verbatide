@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -528,6 +529,17 @@ private fun CloudPickerDialog(
                         selected = picked == p.name,
                         onSelect = { picked = p.name },
                     )
+                }
+                val uriHandler = LocalUriHandler.current
+                picked?.let { name ->
+                    val p = Provider.valueOf(name)
+                    ProviderConfig.keysPage(p)?.let { url ->
+                        TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
+                            Icon(AppIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.cloud_pick_get_key, p.displayName))
+                        }
+                    }
                 }
                 TextButton(onClick = onOtherOptions) { Text(stringResource(R.string.cloud_pick_custom)) }
             }

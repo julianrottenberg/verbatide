@@ -115,9 +115,13 @@ class PendingRecording(
         )
     }
 
-    /** Appends [e] on a worker thread (a full read + rewrite of the history file), handing the audio over to it. */
     override fun historyEpoch(): Long = HistoryManager.epoch()
 
+    /**
+     * Appends [e] on a worker thread (one line added to the history file),
+     * handing the audio over to it. Not written when history was cleared
+     * since [epoch].
+     */
     override fun record(
         e: HistoryEntry,
         epoch: Long,

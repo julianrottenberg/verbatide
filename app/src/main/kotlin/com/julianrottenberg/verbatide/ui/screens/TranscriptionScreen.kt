@@ -1,8 +1,12 @@
 package com.julianrottenberg.verbatide.ui.screens
 
-import com.julianrottenberg.verbatide.AppPrefs
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,12 +34,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.MODEL_CATALOG
-import com.julianrottenberg.verbatide.ModelDownloader
 import com.julianrottenberg.verbatide.Model
+import com.julianrottenberg.verbatide.ModelDownloader
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.WhisperAccessibilityService
@@ -96,6 +102,20 @@ fun TranscriptionScreen(
     val providers = rememberProviderSettingsState(Purpose.STT, onMessage)
     ProviderSettingsDialogs(providers)
 
+    // A download runs in a foreground service with a progress notification.
+    // On Android 13+ that notification needs permission; it is asked for once,
+    // when the first download starts, and the download runs either way.
+    val notificationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun askForNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = AppPrefs.of(context)
+        if (prefs.getBoolean(AppPrefs.KEY_ASKED_NOTIFICATIONS, false)) return
+        prefs.edit().putBoolean(AppPrefs.KEY_ASKED_NOTIFICATIONS, true).apply()
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     confirmDownload?.let { m ->
         val metered = remember(m) { isActiveNetworkMetered(context) }
         ConfirmDialog(
@@ -109,7 +129,10 @@ fun TranscriptionScreen(
             confirmLabel = stringResource(R.string.transcription_download),
             destructive = false,
             icon = AppIcons.Download,
-            onConfirm = { vm.download(m) },
+            onConfirm = {
+                vm.download(m)
+                askForNotificationsOnce()
+            },
             onDismiss = { confirmDownload = null },
         )
     }

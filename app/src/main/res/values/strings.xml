@@ -49,6 +49,7 @@
     <string name="cloud_pick_title">Transcribe with a cloud service</string>
     <string name="cloud_pick_body">Each recording is sent to the service you pick, and that service bills your account for it. You need an API key from it: create one in the service\'s API settings, then paste it on the next step. The key is checked right away.</string>
     <string name="cloud_pick_custom">Your own server or another option</string>
+    <string name="cloud_pick_get_key">Get a %1$s API key</string>
     <string name="cloud_pick_next">Next</string>
     <string name="home_setup_engine_other">Other options</string>
     <string name="home_setup_engine_large">It\'s a large download, so Wi-Fi is best. Other options has smaller models.</string>
@@ -215,6 +216,8 @@
     <string name="privacy_export_failed">Export failed: %1$s</string>
     <string name="privacy_couldnt_read">Couldn\'t read that file</string>
     <string name="privacy_recordings_deleted">Recordings deleted</string>
+    <string name="privacy_recordings_delete_failed">Some recordings could not be deleted. Try again, or clear Verbatide\'s storage in Android settings.</string>
+    <string name="history_clear_failed">Some history could not be deleted. Try again, or clear Verbatide\'s storage in Android settings.</string>
     <string name="privacy_history_deleted">History deleted</string>
     <string name="privacy_couldnt_open_backup">Couldn\'t open the backup</string>
     <string name="privacy_file_open_failed">Couldn\'t open the file</string>
@@ -470,6 +473,7 @@
     <string name="history_cleared">History cleared</string>
     <string name="history_cleanup_failed">Cleanup failed: %1$s</string>
     <string name="history_cleanup_kept">Kept your words: cleanup changed %1$d%% (more than %2$s allows)</string>
+    <string name="history_provider_on_device">On this phone</string>
     <string name="history_cleaned_with">Cleaned up again with %1$s</string>
     <string name="history_entry_gone">That entry was deleted, so nothing was saved</string>
     <string name="history_recording_missing">Recording not available</string>
@@ -652,6 +656,7 @@
     <string name="log_clear_cd">Clear the log</string>
     <string name="log_empty_title">Nothing logged yet</string>
     <string name="log_empty_body">Dictate once and provider attempts, timings and errors will show up here.</string>
+    <string name="benchmark_dictation_running">Finish the dictation first, then run the benchmark.</string>
     <string name="benchmark_already_running">A benchmark is already running</string>
     <string name="benchmark_start_failed">Could not start the benchmark: %1$s</string>
     <plurals name="benchmark_install_failed">
@@ -838,6 +843,9 @@
     <string name="service_local_fallback_note">On-device not ready: used %1$s</string>
     <string name="service_timeout">%1$s didn\'t answer in %2$d s. Try again.</string>
     <string name="service_password_field">A password field has focus. Verbatide does not dictate passwords, so nothing was transcribed, sent or copied.</string>
+    <string name="service_locked">Unlock your phone to dictate.</string>
+    <string name="service_benchmark_running">A benchmark is testing the on-device models. Dictate when it finishes.</string>
+    <string name="service_password_field_start">A password field has focus. Verbatide does not dictate passwords.</string>
     <string name="service_nothing_heard">Nothing heard, so nothing was sent. Is the microphone muted or covered?</string>
     <string name="service_no_speech">No speech detected</string>
     <string name="redo_too_long" tools:ignore="PluralsCandidate">Too long to clean up (over %1$d characters). The entry was left as it is.</string>

@@ -33,17 +33,17 @@ object ProviderConfig {
     // -----------------------------------------------------------------------
     // Stored keys (split per purpose + legacy fallback)
     // -----------------------------------------------------------------------
-    private const val KEY_PROVIDER = "provider" // legacy single key
-    private const val KEY_STT_PROVIDER = "stt_provider"
-    private const val KEY_CHAT_PROVIDER = "chat_provider"
-    private const val KEY_CUSTOM_STT_URL = "custom_stt_base_url"
-    private const val KEY_CUSTOM_STT_MODEL = "custom_stt_model"
+    internal const val KEY_PROVIDER = "provider" // legacy single key
+    internal const val KEY_STT_PROVIDER = "stt_provider"
+    internal const val KEY_CHAT_PROVIDER = "chat_provider"
+    internal const val KEY_CUSTOM_STT_URL = "custom_stt_base_url"
+    internal const val KEY_CUSTOM_STT_MODEL = "custom_stt_model"
     private const val KEY_STT_MODEL_OVERRIDE = "stt_model_override"
     private const val KEY_CHAT_MODEL_OVERRIDE = "chat_model_override"
-    private const val KEY_CUSTOM_CHAT_URL = "custom_chat_base_url"
-    private const val KEY_CUSTOM_CHAT_MODEL = "custom_chat_model"
-    private const val KEY_STT_CHAIN = "stt_chain"
-    private const val KEY_CHAT_CHAIN = "chat_chain"
+    internal const val KEY_CUSTOM_CHAT_URL = "custom_chat_base_url"
+    internal const val KEY_CUSTOM_CHAT_MODEL = "custom_chat_model"
+    internal const val KEY_STT_CHAIN = "stt_chain"
+    internal const val KEY_CHAT_CHAIN = "chat_chain"
     val sttProviders: List<Provider> get() = Provider.entries.filter { it.supportsStt }
     val chatProviders: List<Provider> get() = Provider.entries.filter { it.supportsChat }
 
@@ -278,6 +278,21 @@ object ProviderConfig {
         val current = chain(prefs, purpose)
         saveChain(prefs, purpose, listOf(provider) + current.filter { it != provider })
     }
+    /** The page where an account holder creates an API key; null for Custom. Checked 2026-11. */
+    fun keysPage(provider: Provider): String? =
+        when (provider) {
+            Provider.OPENAI -> "https://platform.openai.com/api-keys"
+            Provider.GROQ -> "https://console.groq.com/keys"
+            Provider.OPENROUTER -> "https://openrouter.ai/settings/keys"
+            Provider.TOGETHER -> "https://api.together.ai/settings/api-keys"
+            Provider.VENICE -> "https://venice.ai/settings/api"
+            Provider.MISTRAL -> "https://console.mistral.ai/api-keys"
+            Provider.NANOGPT -> "https://nano-gpt.com/api"
+            Provider.MINIMAX -> "https://platform.minimax.io/user-center/basic-information/interface-key"
+            Provider.FAL -> "https://fal.ai/dashboard/keys"
+            Provider.CUSTOM -> null
+        }
+
     /**
      * The guided cloud setup on Home, after the key for [provider] was saved
      * and checked: dictation moves to that service unless the service turned
@@ -421,7 +436,7 @@ object ProviderConfig {
     // -----------------------------------------------------------------------
     // Backup (fallback) provider
     // -----------------------------------------------------------------------
-    private const val KEY_BACKUP_PROVIDER = "backup_provider"
+    internal const val KEY_BACKUP_PROVIDER = "backup_provider"
 
     /** Null means "no fallback configured" — unlike [fromString], which defaults to OpenAI. */
     fun backupProvider(prefs: SharedPreferences): Provider? {

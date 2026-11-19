@@ -49,6 +49,7 @@
     <string name="cloud_pick_title">Mit einem Cloud-Dienst transkribieren</string>
     <string name="cloud_pick_body">Jede Aufnahme wird an den gewählten Dienst gesendet, der sie über dein Konto abrechnet. Du brauchst einen API-Schlüssel dieses Dienstes: Erstelle ihn in dessen API-Einstellungen und füge ihn im nächsten Schritt ein. Der Schlüssel wird sofort geprüft.</string>
     <string name="cloud_pick_custom">Eigener Server oder andere Option</string>
+    <string name="cloud_pick_get_key">%1$s-API-Schlüssel holen</string>
     <string name="cloud_pick_next">Weiter</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
     <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
@@ -215,6 +216,8 @@
     <string name="privacy_export_failed">Export fehlgeschlagen: %1$s</string>
     <string name="privacy_couldnt_read">Die Datei konnte nicht gelesen werden</string>
     <string name="privacy_recordings_deleted">Aufnahmen gelöscht</string>
+    <string name="privacy_recordings_delete_failed">Einige Aufnahmen konnten nicht gelöscht werden. Versuche es erneut oder lösche den Speicher von Verbatide in den Android-Einstellungen.</string>
+    <string name="history_clear_failed">Ein Teil des Verlaufs konnte nicht gelöscht werden. Versuche es erneut oder lösche den Speicher von Verbatide in den Android-Einstellungen.</string>
     <string name="privacy_history_deleted">Verlauf gelöscht</string>
     <string name="privacy_couldnt_open_backup">Das Backup konnte nicht geöffnet werden</string>
     <string name="privacy_file_open_failed">Die Datei konnte nicht geöffnet werden</string>
@@ -470,6 +473,7 @@
     <string name="history_cleared">Verlauf gelöscht</string>
     <string name="history_cleanup_failed">Bereinigung fehlgeschlagen: %1$s</string>
     <string name="history_cleanup_kept">Deine Wörter behalten: Die Bereinigung hat %1$d%% geändert (mehr, als %2$s erlaubt)</string>
+    <string name="history_provider_on_device">Auf diesem Gerät</string>
     <string name="history_cleaned_with">Erneut bereinigt mit %1$s</string>
     <string name="history_entry_gone">Dieser Eintrag wurde gelöscht, es wurde nichts gespeichert</string>
     <string name="history_recording_missing">Aufnahme nicht verfügbar</string>
@@ -652,6 +656,7 @@
     <string name="log_clear_cd">Protokoll löschen</string>
     <string name="log_empty_title">Noch nichts protokolliert</string>
     <string name="log_empty_body">Diktiere einmal, dann erscheinen hier Anbieter-Versuche, Zeiten und Fehler.</string>
+    <string name="benchmark_dictation_running">Beende zuerst das Diktat und starte dann den Benchmark.</string>
     <string name="benchmark_already_running">Es läuft bereits ein Benchmark</string>
     <string name="benchmark_start_failed">Der Benchmark konnte nicht gestartet werden: %1$s</string>
     <plurals name="benchmark_install_failed">
@@ -838,6 +843,9 @@
     <string name="service_local_fallback_note">Gerät nicht bereit: %1$s verwendet</string>
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
     <string name="service_password_field">Ein Passwortfeld ist ausgewählt. Verbatide diktiert keine Passwörter, daher wurde nichts transkribiert, gesendet oder kopiert.</string>
+    <string name="service_locked">Entsperre dein Telefon, um zu diktieren.</string>
+    <string name="service_benchmark_running">Ein Benchmark testet gerade die Modelle auf dem Gerät. Diktiere, wenn er fertig ist.</string>
+    <string name="service_password_field_start">Ein Passwortfeld ist ausgewählt. Verbatide diktiert keine Passwörter.</string>
     <string name="service_nothing_heard">Nichts gehört, also wurde nichts gesendet. Ist das Mikrofon stummgeschaltet oder verdeckt?</string>
     <string name="service_no_speech">Keine Sprache erkannt</string>
     <string name="redo_too_long" tools:ignore="PluralsCandidate">Zu lang für die Bereinigung (über %1$d Zeichen). Der Eintrag bleibt, wie er ist.</string>

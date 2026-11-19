@@ -34,4 +34,15 @@ class CloudSetupTest {
             assertEquals(before, ProviderConfig.chain(prefs, ProviderConfig.Purpose.STT))
         }
     }
+
+    @Test fun `every service but Custom links to an https page for its API keys`() {
+        for (p in Provider.entries) {
+            val url = ProviderConfig.keysPage(p)
+            if (p == Provider.CUSTOM) {
+                assertEquals(null, url)
+            } else {
+                assertTrue("$p: $url", url != null && url.startsWith("https://"))
+            }
+        }
+    }
 }

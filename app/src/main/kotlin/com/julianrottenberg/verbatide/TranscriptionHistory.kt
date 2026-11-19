@@ -137,10 +137,11 @@ object HistoryManager {
                 LogStore.add("history", "Couldn't save a dictation to history (storage error)")
                 return false
             }
+            if (result.tidySkipped) LogStore.add("history", "Couldn't read history to tidy it; will retry on the next dictation")
             // Prune recordings only against what is actually on disk. A plain
             // append doesn't read the file; it is read only when recordings
             // are over their cap.
-            syncAudio(ctx, prefs, result.kept) { store.load() }
+            syncAudio(ctx, prefs, result.kept) { store.loadOrNull() }
             return true
         }
     }
@@ -155,20 +156,36 @@ object HistoryManager {
             }
         }
 
-    fun clear(ctx: Context) {
+    /**
+     * Deletes the history, its side files and every kept recording. True only
+     * when none of them is left, so the screen never says "deleted" about
+     * data that is still on the phone.
+     */
+    fun clear(ctx: Context): Boolean {
         // Same monitor as append/replace/remove: a clear that races an append used
         // to leave the file deleted but the audio referenced (or vice versa).
         synchronized(this) {
             epoch.incrementAndGet()
-            try {
-                // Not just the main file: the corrupt sidecar is a full copy of
-                // every transcript, and the temp file may hold the last few.
-                filesFor(historyFile(ctx)).forEach { it.delete() }
-                RecordingStore.clear(ctx)
-            } catch (_: Exception) {
-            }
+            // Not just the main file: the corrupt sidecar is a full copy of
+            // every transcript, and the temp file may hold the last few.
+            val files = filesFor(historyFile(ctx))
+            files.forEach { runCatching { it.delete() } }
+            val historyGone = files.none { runCatching { it.exists() }.getOrDefault(true) }
+            val audioGone = RecordingStore.clear(ctx)
+            if (!historyGone || !audioGone) LogStore.add("history", "Delete all left files behind (history ${!historyGone}, recordings ${!audioGone})")
+            return historyGone && audioGone
         }
     }
+
+    /** Every entry, newest first; null when the history file could not be read. */
+    fun loadOrNull(ctx: Context): List<HistoryEntry>? =
+        synchronized(this) {
+            try {
+                HistoryStore(historyFile(ctx)).loadOrNull()
+            } catch (_: Exception) {
+                null
+            }
+        }
 
     /** Number of entries; counts lines without parsing them (JSON Lines), or parses the old array format. */
     fun count(ctx: Context): Int =
@@ -277,7 +294,7 @@ object HistoryManager {
         ctx: Context,
         prefs: SharedPreferences,
         compacted: List<HistoryEntry>?,
-        load: () -> List<HistoryEntry>,
+        load: () -> List<HistoryEntry>?,
     ) {
         val files = RecordingStore.count(ctx)
         if (!RecordingStore.enabled(prefs)) {
@@ -288,7 +305,10 @@ object HistoryManager {
         // when there are more files than the cap; otherwise nothing to do and
         // the history file isn't read at all.
         if (files == 0 || (compacted == null && files <= RecordingStore.maxFiles(prefs))) return
-        val ids = (compacted ?: load()).mapNotNull { it.recording.takeIf { id -> id.isNotBlank() } }
+        // A history that could not be read lists nothing; pruning against it
+        // would delete every kept recording. Leave them for the next append.
+        val entries = compacted ?: load() ?: return
+        val ids = entries.mapNotNull { it.recording.takeIf { id -> id.isNotBlank() } }
         RecordingStore.prune(ctx, ids, RecordingStore.maxFiles(prefs))
     }
 
@@ -310,9 +330,13 @@ object HistoryManager {
         private val file: File,
         private val prefs: SharedPreferences? = null,
     ) {
-        /** Result of an append: [kept] is set when retention rewrote the file. */
+        /**
+         * Result of an append: [kept] is set when retention rewrote the file;
+         * [tidySkipped] when retention was due but the file could not be read.
+         */
         data class Appended(
             val kept: List<HistoryEntry>?,
+            val tidySkipped: Boolean = false,
         )
 
         /** Appends one entry; null if it could not be written. */
@@ -328,7 +352,13 @@ object HistoryManager {
                 val ageDue = maxDays > 0 && now - lastCompactedAt() > COMPACT_INTERVAL_MS
                 val sizeDue = maxBytes > 0 && file.length() > maxBytes
                 if (!legacy && !ageDue && !sizeDue) return Appended(kept = null)
-                val all = readOldestFirst() + if (legacy) listOf(entry) else emptyList()
+                // A read that failed is not an empty history: rewriting from it
+                // would replace every dictation with this one. Skip the
+                // compaction; the line appended above stays, and the next
+                // append tries again.
+                val read = readOldestFirst()
+                if (read == null) return if (legacy) null else Appended(kept = null, tidySkipped = true)
+                val all = read + if (legacy) listOf(entry) else emptyList()
                 val kept = retain(all, now, maxBytes, maxDays)
                 pruneRecoveryData(now, maxDays)
                 if (!rewrite(kept)) return null
@@ -337,11 +367,14 @@ object HistoryManager {
             }
         }
 
-        fun load(): List<HistoryEntry> = readOldestFirst().sortedByDescending { it.ts }
+        fun load(): List<HistoryEntry> = readOldestFirst().orEmpty().sortedByDescending { it.ts }
+
+        /** Like [load], but null when the file could not be read: for callers that delete what is not listed. */
+        fun loadOrNull(): List<HistoryEntry>? = readOldestFirst()?.sortedByDescending { it.ts }
 
         fun count(): Int {
             if (!file.isFile) return 0
-            if (isLegacyArray()) return readOldestFirst().size
+            if (isLegacyArray()) return readOldestFirst().orEmpty().size
             return file.bufferedReader().useLines { lines -> lines.count { it.isNotBlank() } }
         }
 
@@ -377,7 +410,8 @@ object HistoryManager {
          * valid when retention trims the oldest entries; a dictation appended
          * in between shifts it by one, and the caller drops the repeat by
          * timestamp. No lock is needed: every rewrite replaces the file by
-         * rename, so an open reader keeps the version it started with.
+         * rename, so an open reader keeps the version it started with, and an
+         * append caught half-written is skipped (see [forEachLineFromEnd]).
          */
         fun page(
             skip: Int,
@@ -456,12 +490,20 @@ object HistoryManager {
         /**
          * Calls [visit] with each non-blank line, last line first, until it
          * returns false. Reads 64 KB blocks from the end; a line longer than a
-         * block is carried over whole rather than split.
+         * block is carried over whole rather than split. A last line without
+         * its newline is skipped: it is an append still being written (these
+         * readers take no lock) or one a crash cut short.
          */
         private fun forEachLineFromEnd(visit: (String) -> Boolean) {
             java.io.RandomAccessFile(file, "r").use { raf ->
                 var pos = raf.length()
                 var carry = ByteArray(0)
+                var dropUnfinished =
+                    pos > 0 &&
+                        run {
+                            raf.seek(pos - 1)
+                            raf.read() != NEWLINE.toInt()
+                        }
                 while (pos > 0) {
                     val start = maxOf(0L, pos - READ_BLOCK)
                     val buf = ByteArray((pos - start).toInt())
@@ -484,7 +526,11 @@ object HistoryManager {
                         complete = chunk
                         carry = ByteArray(0)
                     }
-                    val lines = String(complete, Charsets.UTF_8).split('\n')
+                    var lines = String(complete, Charsets.UTF_8).split('\n')
+                    if (dropUnfinished) {
+                        lines = lines.dropLast(1)
+                        dropUnfinished = false
+                    }
                     for (line in lines.asReversed()) {
                         if (line.isNotBlank() && !visit(line)) return
                     }
@@ -495,7 +541,7 @@ object HistoryManager {
         /** The removed entries, or null if the file could not be written. */
         fun removeByTs(ts: Long): List<HistoryEntry>? {
             synchronized(this) {
-                val all = readOldestFirst()
+                val all = readOldestFirst() ?: return null
                 val removed = all.filter { it.ts == ts }
                 if (removed.isEmpty()) return removed
                 return if (rewrite(all.filter { it.ts != ts })) removed else null
@@ -508,7 +554,7 @@ object HistoryManager {
             entry: HistoryEntry,
         ): Boolean {
             synchronized(this) {
-                val all = readOldestFirst()
+                val all = readOldestFirst() ?: return false
                 if (all.none { it.ts == ts }) return false
                 return rewrite(all.filter { it.ts != ts } + entry)
             }
@@ -566,21 +612,31 @@ object HistoryManager {
 
         private fun isLegacyArray(): Boolean {
             if (!file.isFile || file.length() == 0L) return false
-            return file.bufferedReader().use { r ->
-                var c = r.read()
-                while (c != -1 && Character.isWhitespace(c)) c = r.read()
-                c == '['.code
-            }
+            // Unreadable: assume the current format; the read that follows
+            // fails on its own and is reported as such, not as empty.
+            return runCatching {
+                file.bufferedReader().use { r ->
+                    var c = r.read()
+                    while (c != -1 && Character.isWhitespace(c)) c = r.read()
+                    c == '['.code
+                }
+            }.getOrDefault(false)
         }
 
         private fun appendLine(entry: HistoryEntry): Boolean =
             try {
                 // A write cut off by a crash leaves a last line without its
                 // newline; start on a fresh line so only that line is damaged.
-                val needsBreak = file.length() > 0 && java.io.RandomAccessFile(file, "r").use { f ->
-                    f.seek(f.length() - 1)
-                    f.read() != '\n'.code
-                }
+                // If that byte cannot be read, add the break anyway: a blank
+                // line is skipped by every reader.
+                val needsBreak =
+                    file.length() > 0 &&
+                        runCatching {
+                            java.io.RandomAccessFile(file, "r").use { f ->
+                                f.seek(f.length() - 1)
+                                f.read() != '\n'.code
+                            }
+                        }.getOrDefault(true)
                 FileOutputStream(file, true).bufferedWriter().use {
                     if (needsBreak) it.write("\n")
                     it.write(toJson(entry).toString() + "\n")
@@ -590,12 +646,22 @@ object HistoryManager {
                 false
             }
 
-        private fun readOldestFirst(): List<HistoryEntry> {
+        /**
+         * Every entry, oldest first; null when the file could not be read (an
+         * I/O error), which callers must not mistake for an empty history.
+         */
+        private fun readOldestFirst(): List<HistoryEntry>? {
             if (!file.exists() || file.length() == 0L) return emptyList()
             if (isLegacyArray()) {
                 // The pre-JSON-Lines format: one array. Converted on the next write.
+                val text =
+                    try {
+                        file.readText()
+                    } catch (_: java.io.IOException) {
+                        return null
+                    }
                 return try {
-                    val arr = JSONArray(file.readText())
+                    val arr = JSONArray(text)
                     (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }.sortedBy { it.ts }
                 } catch (_: Exception) {
                     // Unparseable as a whole: move it aside rather than let the
@@ -616,7 +682,7 @@ object HistoryManager {
                     }
                 }
             } catch (_: Exception) {
-                return emptyList()
+                return null
             }
             if (bad.isNotEmpty()) {
                 // Keep what could not be read, then drop it from the main file.

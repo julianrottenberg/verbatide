@@ -18,6 +18,9 @@ object AppPrefs {
     /** True: on-device transcription; false: the cloud chain. */
     const val KEY_USE_LOCAL = "use_local"
 
+    /** The notification permission was asked for once, at the first model download (Android 13+). */
+    const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
+
     /** Directory name of the chosen on-device model; see [LocalTranscriber.resolveModel]. */
     const val KEY_MODEL_NAME = "model_name"
 

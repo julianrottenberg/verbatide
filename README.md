@@ -35,7 +35,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default), grouped by day and searchable. Open an entry to copy, share, play its recording, re-transcribe it, re-run cleanup or see what cleanup changed. Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
 - **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors (status codes only, never the text), plus a benchmark that times your providers against your own audio.
 - **English and German.** The interface follows the phone's language. On-device, Parakeet 0.6B v3 covers 25 European languages and Whisper Base 99; in the cloud, pick the spoken language or let the provider detect it.
-- **Accessible.** The bubble is a real button for TalkBack and Switch Access, with actions to discard a recording and to move it without dragging; text scales to 200% without clipping.
+- **Accessible.** The bubble is a real button for TalkBack and Switch Access, with actions to discard a recording and to move it without dragging; text scales to 200% without clipping, and a test holds every text color in both themes to WCAG's 4.5:1 contrast.
 
 ## Install
 
@@ -67,7 +67,7 @@ The rules come from `TextInjector.kt`:
 - **Plain field with text in it:** inserted at the caret with `ACTION_SET_TEXT`, also without the clipboard.
 - **Formatted or web editor** (links, mentions, a browser page): pasted through the clipboard, because setting the text would rewrite the whole field. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard". Either way the paste replaces whatever you had copied before: Android does not let a background service read the clipboard, so the previous clip cannot be put back. Plain fields are not affected.
 - **Field is gone or refuses the text:** the transcript stays on the clipboard and the app tells you to paste it yourself.
-- **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, the recording is dropped when you stop: nothing is transcribed, sent to a provider, or copied.
+- **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, Verbatide says so and does not record; a recording stopped while one has focus is dropped. Nothing is transcribed, sent to a provider, or copied.
 - Some editors expose neither a paste action nor `ACTION_SET_TEXT`; those cannot receive dictation.
 
 ## Providers

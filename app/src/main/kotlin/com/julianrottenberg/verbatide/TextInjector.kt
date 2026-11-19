@@ -112,6 +112,15 @@ class TextInjector(
     override fun isPassword(target: Target): Boolean = runCatching { target.node.isPassword }.getOrDefault(true)
 
     /**
+     * Whether the input focus in the active window is a password field. One
+     * IPC, cheap enough for the main thread when a dictation starts, so the
+     * microphone is never opened for a password. [captureTarget] checks again
+     * when recording stops.
+     */
+    fun passwordFocused(): Boolean =
+        runCatching { service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isPassword == true }.getOrDefault(false)
+
+    /**
      * Inserts [text] into [target]. Never moves focus to another node. Must
      * run on the main thread (accessibility actions and the clipboard).
      */
@@ -233,12 +242,9 @@ class TextInjector(
         if (ok && !keepOnClipboard) {
             // Clear shortly after so the transcript does not linger in the
             // clipboard. The delay covers editors that read the clipboard
-            // asynchronously (WebView). Known trade-off: Android 10+ does not
-            // let a background service read the clipboard, so this cannot check
-            // that the clip is still ours; a clip the user copies within these
-            // 600 ms would be cleared too. Users who prefer to keep clips can
+            // asynchronously (WebView). Users who prefer to keep clips can
             // turn on "Keep a copy on the clipboard".
-            handler.postDelayed({ runCatching { clipboard.clearPrimaryClip() } }, CLEAR_DELAY_MS)
+            clearLaterIfStill(text)
         }
         return ok
     }
@@ -275,7 +281,7 @@ class TextInjector(
         val needle = lastText
         if (needle.isBlank() || System.currentTimeMillis() - lastAt > DELETE_WINDOW_MS) return false
         val target = captureTarget() ?: return false
-        if (target.packageName != lastPackage) return false
+        if (isPassword(target) || target.packageName != lastPackage) return false
         val node = target.node
         val current = node.text?.toString().orEmpty()
         // Only when the inserted text is still where we put it relative to the
@@ -321,12 +327,30 @@ class TextInjector(
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, range.first)
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, range.last + 1)
             }
+        val cut = node.text?.toString()?.let { t -> if (range.last < t.length) t.substring(range.first, range.last + 1) else null }
         if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, select)) return false
         if (!node.performAction(AccessibilityNodeInfo.ACTION_CUT)) return false
         // The editor put the deleted dictation on the clipboard; it is not
         // something the user asked to copy.
-        handler.postDelayed({ runCatching { clipboard.clearPrimaryClip() } }, CLEAR_DELAY_MS)
+        if (cut != null) clearLaterIfStill(cut) else handler.postDelayed({ runCatching { clipboard.clearPrimaryClip() } }, CLEAR_DELAY_MS)
         return true
+    }
+
+    /**
+     * Clears the clipboard [CLEAR_DELAY_MS] from now if it still holds [text].
+     * Where Android lets the service read the clipboard, a clip the user made
+     * in the meantime is left alone. Where it does not (Android 10+ for a
+     * background service, on most phones), the clip is unreadable and is
+     * cleared as before: the window is 600 ms.
+     */
+    private fun clearLaterIfStill(text: String) {
+        handler.postDelayed({
+            val current =
+                runCatching {
+                    clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                }.getOrNull()
+            if (current == null || current == text) runCatching { clipboard.clearPrimaryClip() }
+        }, CLEAR_DELAY_MS)
     }
 
     companion object {

@@ -398,9 +398,9 @@ fun PrivacyScreen(nav: AppNav) {
                 onConfirm = {
                     keepAudio = false
                     scope.launch {
-                        withContext(Dispatchers.IO) { RecordingStore.clear(app) }
+                        val cleared = withContext(Dispatchers.IO) { RecordingStore.clear(app) }
                         refresh++
-                        say(resources.getString(R.string.privacy_recordings_deleted))
+                        say(resources.getString(if (cleared) R.string.privacy_recordings_deleted else R.string.privacy_recordings_delete_failed))
                     }
                 },
                 onDismiss = { dialog = null },
@@ -413,9 +413,9 @@ fun PrivacyScreen(nav: AppNav) {
                 destructive = true,
                 onConfirm = {
                     scope.launch {
-                        withContext(Dispatchers.IO) { RecordingStore.clear(app) }
+                        val cleared = withContext(Dispatchers.IO) { RecordingStore.clear(app) }
                         refresh++
-                        say(resources.getString(R.string.privacy_recordings_deleted))
+                        say(resources.getString(if (cleared) R.string.privacy_recordings_deleted else R.string.privacy_recordings_delete_failed))
                     }
                 },
                 onDismiss = { dialog = null },
@@ -428,12 +428,10 @@ fun PrivacyScreen(nav: AppNav) {
                 destructive = true,
                 onConfirm = {
                     scope.launch {
-                        withContext(Dispatchers.IO) {
-                            HistoryManager.clear(app)
-                            RecordingStore.clear(app)
-                        }
+                        // Deletes the kept recordings too.
+                        val cleared = withContext(Dispatchers.IO) { HistoryManager.clear(app) }
                         refresh++
-                        say(resources.getString(R.string.privacy_history_deleted))
+                        say(resources.getString(if (cleared) R.string.privacy_history_deleted else R.string.history_clear_failed))
                     }
                 },
                 onDismiss = { dialog = null },

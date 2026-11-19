@@ -125,6 +125,20 @@ class TextInjectorTest {
     }
 
     @Test
+    fun `a clip the user copies right after a paste is not cleared`() {
+        val text = SpannableString(" Dear Ann")
+        text.setSpan(URLSpan("https://example.com"), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val node = field(text = text, selectionStart = text.length, selectionEnd = text.length)
+        makeLive(node)
+
+        assertEquals(TextInjector.Outcome.PASTED, injector.insert(target(node), "hello", keepOnClipboard = false))
+        clipboard.setPrimaryClip(ClipData.newPlainText("user", "copied by the user"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+
+        assertEquals("copied by the user", clipboard.primaryClipText())
+    }
+
+    @Test
     fun `web content uses paste instead of replacing all text`() {
         val parent = node(className = "android.webkit.WebView")
         val child = field(text = "existing", selectionStart = 8, selectionEnd = 8)

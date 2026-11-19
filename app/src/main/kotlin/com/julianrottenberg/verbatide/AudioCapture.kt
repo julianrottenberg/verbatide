@@ -89,6 +89,20 @@ class AudioCapture(
         r: AudioRecord,
         bufSize: Int,
     ) {
+        // The recorder is released here, by the thread that reads from it,
+        // once its last read has returned: releasing it from stop() while a
+        // slow driver is still inside read() is a native crash.
+        try {
+            readLoop(r, bufSize)
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    private fun readLoop(
+        r: AudioRecord,
+        bufSize: Int,
+    ) {
         val buf = ByteArray(bufSize)
         var lastLevelAt = 0L
         var emptyReads = 0
@@ -139,12 +153,12 @@ class AudioCapture(
     fun stop(): ByteArray {
         running = false
         record?.let { r ->
+            // stop() makes a blocked read() return; the capture thread then
+            // leaves its loop and releases the recorder (see [loop]).
             runCatching { r.stop() }
-            // read() returns once the record is stopped; wait for the loop to
-            // flush its last chunk before taking the buffer.
+            // Wait for the loop to flush its last chunk before taking the buffer.
             runCatching { worker?.join(1_000) }
             if (worker?.isAlive == true) android.util.Log.w("AudioCapture", "Capture thread still running 1 s after stop; its last chunk is dropped")
-            runCatching { r.release() }
         }
         record = null
         worker = null

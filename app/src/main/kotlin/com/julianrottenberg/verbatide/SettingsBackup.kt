@@ -19,28 +19,29 @@ import java.net.URL
  * a key exported from the wrong prefs file round-trips as "missing", which is
  * how tones were silently lost.
  *
- * Key names must stay in sync with ProviderConfig/MainActivity pref keys.
+ * Key names come from the constants of the code that owns each pref, so a
+ * rename there cannot silently drop a setting from backups.
  */
 object SettingsBackup {
     const val BACKUP_VERSION = 4
 
     private val MAIN_STRING_KEYS =
         listOf(
-            "provider",
-            "stt_provider",
-            "chat_provider",
+            ProviderConfig.KEY_PROVIDER,
+            ProviderConfig.KEY_STT_PROVIDER,
+            ProviderConfig.KEY_CHAT_PROVIDER,
             // Ordered failover chains — v2 exported only the primaries, so a
             // restore silently forgot every fallback provider.
-            "stt_chain",
-            "chat_chain",
-            "backup_provider",
+            ProviderConfig.KEY_STT_CHAIN,
+            ProviderConfig.KEY_CHAT_CHAIN,
+            ProviderConfig.KEY_BACKUP_PROVIDER,
             AppPrefs.KEY_MODEL_NAME,
-            "custom_stt_base_url",
-            "custom_stt_model",
-            "custom_chat_base_url",
-            "custom_chat_model",
-            "post_processing_prompt",
-            "custom_post_processing_prompt",
+            ProviderConfig.KEY_CUSTOM_STT_URL,
+            ProviderConfig.KEY_CUSTOM_STT_MODEL,
+            ProviderConfig.KEY_CUSTOM_CHAT_URL,
+            ProviderConfig.KEY_CUSTOM_CHAT_MODEL,
+            CleanupLevel.KEY_ACTIVE_PROMPT,
+            CleanupLevel.KEY_CUSTOM_PROMPT,
             AppPrefs.KEY_REASONING,
             AppPrefs.KEY_STT_LANGUAGE,
             CleanupLevel.KEY,
@@ -54,7 +55,7 @@ object SettingsBackup {
             ToneManager.KEY_OVERRIDES,
         )
 
-    private val URL_KEYS = listOf("custom_stt_base_url", "custom_chat_base_url")
+    private val URL_KEYS = listOf(ProviderConfig.KEY_CUSTOM_STT_URL, ProviderConfig.KEY_CUSTOM_CHAT_URL)
 
     private val BOOL_KEYS =
         listOf(
@@ -85,7 +86,7 @@ object SettingsBackup {
         )
 
     private val IDENTITY_KEYS =
-        listOf("provider", "stt_provider", "chat_provider", "stt_chain", "chat_chain", "backup_provider")
+        listOf(ProviderConfig.KEY_PROVIDER, ProviderConfig.KEY_STT_PROVIDER, ProviderConfig.KEY_CHAT_PROVIDER, ProviderConfig.KEY_STT_CHAIN, ProviderConfig.KEY_CHAT_CHAIN, ProviderConfig.KEY_BACKUP_PROVIDER)
 
     /** Per-provider overrides. The pre-0.9.23 global keys are deliberately not touched. */
     private val MODEL_OVERRIDE = Regex("^(stt|chat)_model_override_[a-z0-9_]+$")
@@ -441,6 +442,17 @@ object SettingsBackup {
         if (plan.error != null) return Result.failure(IllegalArgumentException(plan.error))
         var count = 0
 
+        // The dictionary first: it is the one part whose write can fail (a
+        // file, not preferences). If it does, nothing else has been changed
+        // yet, so a failed import leaves the old settings whole instead of
+        // half replaced.
+        plan.rawDictionary?.let { json ->
+            if (onDictionary != null) {
+                if (!onDictionary(json)) return Result.failure(DictionaryNotSaved())
+                count++
+            }
+        }
+
         if (plan.rawValues.isNotEmpty()) {
             val editor = prefs.edit()
             for ((k, v) in plan.rawValues) {
@@ -462,15 +474,6 @@ object SettingsBackup {
                 count++
             }
             editor.apply()
-        }
-
-        plan.rawDictionary?.let { json ->
-            if (onDictionary != null) {
-                // A dictionary that could not be written is not "imported":
-                // stop and say so instead of reporting a complete restore.
-                if (!onDictionary(json)) return Result.failure(DictionaryNotSaved())
-                count++
-            }
         }
 
         if (putKey != null) {
@@ -565,7 +568,7 @@ object SettingsBackup {
      * survive a host change; per-provider keys of other providers stay intact.
      */
     private fun customSecretSlots(urlKey: String): List<String> =
-        if (urlKey == "custom_stt_base_url") {
+        if (urlKey == ProviderConfig.KEY_CUSTOM_STT_URL) {
             listOf(
                 SecurePrefs.sttKeyFor(Provider.CUSTOM),
                 SecurePrefs.KEY_STT_API_KEY,

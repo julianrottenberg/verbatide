@@ -121,6 +121,13 @@ class DiagnosticsViewModel(
             _messages.trySend(str(R.string.benchmark_already_running))
             return
         }
+        // The benchmark loads on-device models one after another; a dictation
+        // in progress may hold its own. One at a time.
+        val dictation = com.julianrottenberg.verbatide.WhisperAccessibilityService.instance?.currentState
+        if (dictation != null && dictation != com.julianrottenberg.verbatide.WhisperAccessibilityService.State.IDLE) {
+            _messages.trySend(str(R.string.benchmark_dictation_running))
+            return
+        }
         _bench.value = BenchmarkState.Preparing
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()

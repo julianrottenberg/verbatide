@@ -17,6 +17,15 @@ import java.util.Locale
  * user needs.
  */
 object BenchmarkRunner {
+    /**
+     * True while on-device models are being benchmarked. Each one is loaded
+     * next to nothing else; dictation does not start meanwhile, so the
+     * dictation engine cannot load a second large model beside it.
+     */
+    @Volatile
+    var localRunning = false
+        private set
+
     data class Sample(
         val stage: String,
         val provider: String,
@@ -188,7 +197,23 @@ object BenchmarkRunner {
         // Each model is loaded on its own below; the dictation engine's model
         // is released first so two large models are never in memory together.
         // The next dictation loads it again.
-        LocalEngine.release()
+        localRunning = true
+        try {
+            LocalEngine.release()
+            localModels(ctx, samples, out, onProgress, isCancelled)
+        } finally {
+            localRunning = false
+        }
+        return out
+    }
+
+    private fun localModels(
+        ctx: Context,
+        samples: FloatArray,
+        out: MutableList<Sample>,
+        onProgress: (String) -> Unit,
+        isCancelled: () -> Boolean,
+    ) {
         for (name in LocalTranscriber.availableModels(ctx).sorted()) {
             if (isCancelled()) break
             onProgress(ctx.getString(R.string.benchmark_progress_transcribing_local, name))
@@ -232,7 +257,6 @@ object BenchmarkRunner {
                     transcriber.release()
                 }
         }
-        return out
     }
 
     /** 16-bit little-endian PCM after the 44-byte WAV header, as sherpa expects. */

@@ -86,7 +86,7 @@ enum class CleanupLevel(
         }
 
         const val KEY_CUSTOM_PROMPT = "custom_post_processing_prompt"
-        private const val KEY_ACTIVE_PROMPT = "post_processing_prompt"
+        internal const val KEY_ACTIVE_PROMPT = "post_processing_prompt"
 
         /**
          * One-time move from "the stored prompt is the setting" to a named

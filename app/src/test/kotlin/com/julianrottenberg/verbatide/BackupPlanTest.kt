@@ -268,11 +268,18 @@ class BackupPlanTest {
     }
 
     @Test
-    fun `an import whose dictionary cannot be saved is reported as failed`() {
-        val json = """{"backup_version":4,"values":{"stt_language":"de"},"dictionary":[{"id":1,"pattern":"kubernetes","replacement":"Kubernetes","enabled":true}]}"""
+    fun `an import whose dictionary cannot be saved is reported as failed and changes nothing`() {
+        val json = """{"backup_version":4,"values":{"stt_language":"de"},"tones":{"tone_overrides":"{}"},"dictionary":[{"id":1,"pattern":"kubernetes","replacement":"Kubernetes","enabled":true}]}"""
         val main = FakePrefs(mainInitial)
-        val plan = SettingsBackup.plan(main, null, json)
-        val result = SettingsBackup.apply(plan, main, onDictionary = { false })
+        val tones = FakePrefs()
+        val before = main.all.toMap()
+        val plan = SettingsBackup.plan(main, tones, json)
+        val keysWritten = mutableListOf<String>()
+        val result =
+            SettingsBackup.apply(plan, main, tones, putKey = { k, _ -> keysWritten += k }, clearKey = { keysWritten += it }, onDictionary = { false })
         assertTrue(result.exceptionOrNull() is DictionaryNotSaved)
+        assertEquals("no setting is half imported", before, main.all.toMap())
+        assertTrue(tones.all.isEmpty())
+        assertTrue(keysWritten.isEmpty())
     }
 }

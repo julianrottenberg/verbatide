@@ -300,7 +300,8 @@ private fun HistoryRow(
     onClick: () -> Unit,
 ) {
     val time = remember(entry.ts) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.ts)) }
-    val providerModel = listOf(entry.provider, entry.model).filter { it.isNotBlank() }.joinToString(" · ")
+    val resources = LocalResources.current
+    val providerModel = listOf(providerLabel(resources, entry.provider), entry.model).filter { it.isNotBlank() }.joinToString(" · ")
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -463,7 +464,7 @@ private fun HistoryDetail(
 
         DetailSection(title = stringResource(R.string.history_details)) {
             DetailLine(stringResource(R.string.history_label_time), DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(entry.ts)))
-            DetailLine(stringResource(R.string.history_label_provider), entry.provider.ifBlank { "—" })
+            DetailLine(stringResource(R.string.history_label_provider), providerLabel(LocalResources.current, entry.provider).ifBlank { "—" })
             DetailLine(
                 stringResource(R.string.history_label_fallback),
                 if (entry.fallbackDepth > 0) {
@@ -479,7 +480,7 @@ private fun HistoryDetail(
                 if (entry.sttMs > 0) stringResource(R.string.history_ms, entry.sttMs) else "—",
             )
             DetailLine(stringResource(R.string.history_label_cleanup), if (entry.cleaned) stringResource(R.string.toggle_on) else stringResource(R.string.toggle_off))
-            DetailLine(stringResource(R.string.history_label_cleanup_provider), entry.cleanupProvider.ifBlank { "—" })
+            DetailLine(stringResource(R.string.history_label_cleanup_provider), providerLabel(LocalResources.current, entry.cleanupProvider).ifBlank { "—" })
             DetailLine(stringResource(R.string.history_label_cleanup_model), entry.cleanupModel.ifBlank { "—" })
             DetailLine(stringResource(R.string.history_label_reasoning), entry.reasoning.ifBlank { "—" })
             DetailLine(
@@ -657,3 +658,18 @@ private fun ListFooterProgress(text: String) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/**
+ * History stores providers by id ("groq", "on-device") so entries read the
+ * same in every language and app version; on screen they get their display
+ * name, and "on-device" is translated.
+ */
+internal fun providerLabel(
+    resources: android.content.res.Resources,
+    id: String,
+): String =
+    when {
+        id.isBlank() -> ""
+        id == "on-device" -> resources.getString(R.string.history_provider_on_device)
+        else -> com.julianrottenberg.verbatide.Provider.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }?.displayName ?: id
+    }

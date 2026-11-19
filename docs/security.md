@@ -120,7 +120,7 @@ Why each event type is needed:
 
 **Deliberately absent:** `typeViewTextChanged` and `typeViewSelectionChanged`. The service does not follow what you type or where the caret moves. It only needs to know whether a non-password editable node has focus.
 
-The service uses `canRetrieveWindowContent` for two things: finding the focused editable node (`TextInjector.captureTarget`, `findFocusedInput`) and performing the insertion action on it. It does not copy window text into storage. Password nodes are rejected by `TextInjector.isTextInput`, so the bubble stays hidden. A dictation started from the tile or shortcut while one has focus is captured as a password target, and the pipeline drops it at stop (`FieldWriter.isPassword`): the audio is not transcribed or sent, and nothing is copied.
+The service uses `canRetrieveWindowContent` for two things: finding the focused editable node (`TextInjector.captureTarget`, `findFocusedInput`) and performing the insertion action on it. It does not copy window text into storage. Password nodes are rejected by `TextInjector.isTextInput`, so the bubble stays hidden. From the tile or shortcut, a dictation does not start while one has input focus (`TextInjector.passwordFocused`), and one that ends with a password field focused is captured as a password target and dropped at stop (`FieldWriter.isPassword`): the audio is not transcribed or sent, and nothing is copied.
 
 ## Insertion rules
 
@@ -130,7 +130,7 @@ The service uses `canRetrieveWindowContent` for two things: finding the focused 
 4. **Password check again.** A node that reports `isPassword` at insertion is refused. The text is not pasted and not copied.
 5. **Without the clipboard where nothing can be lost.** `ACTION_SET_TEXT` inserts at the caret (`setTextAtCaret`, which keeps the rest of the field) when the field is empty or showing its hint, or when it is a plain native field: no exposed spans (links, mentions), a known caret, and not inside a WebView. Setting text rewrites the whole field, so formatted and web editors are left to a paste.
 6. **Otherwise paste.** Prefer a labelled custom paste action, then `ACTION_PASTE`; both go through the clipboard. If neither exists but `ACTION_SET_TEXT` does, `setTextAtCaret` is used after all.
-7. **Clipboard hygiene.** `copy` sets `ClipDescription.EXTRA_IS_SENSITIVE` and clears the primary clip 600 ms after a successful paste unless "Keep a copy on the clipboard" is enabled. If the paste fails, the text deliberately stays on the clipboard and the user is told.
+7. **Clipboard hygiene.** `copy` sets `ClipDescription.EXTRA_IS_SENSITIVE` and clears the primary clip 600 ms after a successful paste unless "Keep a copy on the clipboard" is enabled; where the clipboard is readable, a clip that no longer holds the transcript is left alone (`clearLaterIfStill`). If the paste fails, the text deliberately stays on the clipboard and the user is told.
 8. **Deletion.** "Delete that" removes the last inserted text only in the same package, within 15 minutes, and only when the inserted text still ends at the caret. Otherwise it refuses.
 
 ## Settings import and export

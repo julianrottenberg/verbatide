@@ -151,6 +151,7 @@ class UiFlowsTest {
         compose.onNodeWithText("Next").assertIsNotEnabled()
         compose.onNodeWithText("Groq").performClick()
         compose.onNodeWithText("Next").assertIsEnabled()
+        compose.onNodeWithText("Get a Groq API key").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Transcribe with a cloud service").assertCountEquals(0)

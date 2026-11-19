@@ -226,7 +226,7 @@ class BubbleView(
         // either theme, so it carries its own contrast (white icon on a dark or
         // saturated disc, plus a light outline for dark backgrounds).
         private const val COLOR_IDLE = 0xF21B2430.toInt() // Ink
-        private const val COLOR_RECORDING = 0xFFC93A30.toInt() // Signal
+        private const val COLOR_RECORDING = 0xFFC4362C.toInt() // Signal
         private const val COLOR_WORKING = 0xFF1F6F64.toInt() // Tide
     }
 }

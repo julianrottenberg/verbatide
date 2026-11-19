@@ -65,4 +65,21 @@ class HistoryEpochTest {
         waitFor { !RecordingStore.fileFor(ctx, id).isFile }
         assertFalse(RecordingStore.fileFor(ctx, id).isFile)
     }
+
+    @Test fun `delete all says whether everything is gone`() {
+        assertTrue(HistoryManager.append(ctx, entry("kept"), HistoryManager.epoch()))
+        val dir = RecordingStore.dir(ctx)
+        val wav = java.io.File(dir, "stuck.wav").apply { writeBytes(ByteArray(64)) }
+        dir.setWritable(false)
+        try {
+            org.junit.Assume.assumeTrue("needs a user that file permissions apply to", !dir.canWrite())
+            assertFalse("a recording that could not be deleted is reported", HistoryManager.clear(ctx))
+            assertTrue(wav.exists())
+        } finally {
+            dir.setWritable(true)
+        }
+        assertTrue(HistoryManager.clear(ctx))
+        assertFalse(wav.exists())
+        assertEquals(0, HistoryManager.count(ctx))
+    }
 }

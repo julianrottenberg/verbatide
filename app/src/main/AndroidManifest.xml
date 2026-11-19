@@ -9,8 +9,9 @@
          (ModelDownloadService); runs only while a download is in progress. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- Only for that download's progress notification. Never requested:
-         the download is kept alive whether or not it may be shown. -->
+    <!-- Only for that download's progress notification. Asked for once, when
+         the first download starts (Android 13+); the download is kept alive
+         whether or not it may be shown. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Make launcher apps visible to the per-app tone picker on Android 11+ -->

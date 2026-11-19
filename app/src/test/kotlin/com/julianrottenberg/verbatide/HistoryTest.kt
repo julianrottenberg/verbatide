@@ -314,4 +314,41 @@ class HistoryTest {
         assertEquals(listOf("e2"), store.search(limit = 5) { it.text == "e2" }.entries.map { it.text })
         file.parentFile.deleteRecursively()
     }
+
+    @Test
+    fun `a history that cannot be read is not tidied down to the newest entry`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        for (i in 1..3) store.append(entry(ts(i), "e$i"), now = ts(10), maxBytes = 0, maxDays = 0)
+        file.setReadable(false)
+        org.junit.Assume.assumeTrue("needs a user that file permissions apply to", !file.canRead())
+        try {
+            assertEquals("unreadable is not empty", null, store.loadOrNull())
+            // Over the size cap, so a compaction is due; it must not rewrite
+            // the file from a read that failed.
+            val appended = store.append(entry(ts(4), "e4"), now = ts(10), maxBytes = 1, maxDays = 0)
+            assertTrue("the new line is still written", appended != null)
+            assertTrue("the skipped tidy is reported", appended!!.tidySkipped)
+        } finally {
+            file.setReadable(true)
+        }
+        assertEquals(listOf("e4", "e3", "e2", "e1"), store.load().map { it.text })
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun `a half-written last line is skipped by the readers that take no lock`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        for (i in 1..2) store.append(entry(ts(i), "e$i"), now = ts(10), maxBytes = 0, maxDays = 0)
+        // An append caught mid-write: the JSON is complete but the newline is not there yet.
+        file.appendText("{\"ts\":${ts(3)},\"text\":\"e3\",\"provider\":\"test\"}")
+        val page = store.page(skip = 0, limit = 10)
+        assertEquals(listOf("e2", "e1"), page.entries.map { it.text })
+        assertEquals(2, page.lines)
+        assertEquals("e2", store.latest()?.text)
+        file.appendText("\n")
+        assertEquals("once finished it is read", "e3", store.latest()?.text)
+        file.parentFile.deleteRecursively()
+    }
 }
