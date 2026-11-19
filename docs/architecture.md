@@ -6,7 +6,7 @@ Verbatide is a single-activity Android app (minSdk 30) with one always-on access
 
 ```
 MainActivity (ComponentActivity)
-  └─ VerbatideApp()                       Compose, NavHost, bottom tab bar
+  └─ VerbatideApp()                       Compose, NavHost; tab bar, or a rail from 600 dp
        ├─ Dictate  (HomeScreen)           setup checklist, try-it field, last dictation
        ├─ History  (HistoryScreen)        day grouping, search, detail sheet, diff
        └─ Settings (SettingsScreen)
@@ -17,7 +17,9 @@ MainActivity (ComponentActivity)
             ├─ Diagnostics               usage check, benchmark, log viewer
             └─ About                     version, source, releases, credits
 
-WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
+WhisperAccessibilityService (AccessibilityService)   lifecycle, recording, bubble, tile
+  ├─ DictationPipeline  one dictation from "recording stopped" to delivered or failed
+  │    └─ DictationSeams.kt   the Android side of its interfaces
   ├─ BubbleOverlay      the bubble and message windows, drag, snapping, position
   ├─ BubbleView         the floating button, three visual modes
   ├─ AudioCapture       16 kHz mono PCM, hard 25 MB cap enforced while recording
@@ -32,7 +34,7 @@ WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
   ├─ CleanupGuard       weighted word-change check against the level
   ├─ DictionaryManager  replacements, vocabulary hints
   ├─ VoiceCommands      whole-utterance and inline commands
-  ├─ HistoryManager     JSON history with retention
+  ├─ HistoryManager     JSON Lines history with retention
   ├─ RecordingStore     optional WAV per entry
   ├─ LogStore           bounded diagnostic log
   ├─ ProviderConfig     providers, chains, defaults, URL validation
@@ -45,16 +47,18 @@ WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
 
 ## Dictation pipeline
 
-1. **Entry point.** The bubble's `onClick`, the Quick Settings tile (`DictationTileService`), or the accessibility button callback all end in `toggleFromShortcut` → `onTap`.
-2. **Start.** `startRecording` checks `RECORD_AUDIO`, opens `AudioCapture`, bumps `attemptToken`, and enters `RECORDING`. The cap is enforced while recording; a microphone failure ends the recording, transcribes what was captured and says the recording may be incomplete. A ticker updates the elapsed time and warns 30 seconds before the size cap.
-3. **Stop.** `stopAndTranscribe` captures `pendingTarget = injector.captureTarget()`, takes the token, and enters `TRANSCRIBING`. The capture runs on a worker thread.
-4. **Transcribe.** `use_local` selects `transcribeLocal` or `transcribeApi`.
-   - Local: waits for any in-flight model load, loads from disk if a model exists, decodes under `localLock`, and fails closed if nothing is loaded. Whisper models read 30 seconds per pass, so longer audio is split at quiet points by `AudioChunker` and joined.
-   - Cloud: builds the usable chain (health-ordered, key present, Custom URL set) and tries entries in order through `attemptStt`, asking `FallbackPolicy` after every attempt.
-5. **Post-process.** `handleTranscriptionResult` applies dictionary replacements, then voice commands, then optional cleanup (`attemptCleanup` + `CleanupGuard`).
-6. **Deliver.** `deliver` calls `injector.insert(pendingTarget, text, keepClipboard)`, records history, reports the outcome, and returns to `IDLE`.
+The service owns what has to live in an `AccessibilityService`: lifecycle, `AudioCapture`, the bubble, focus tracking, haptics, the elapsed-time ticker, the Quick Settings tile and the accessibility-button entry point. Everything after the recorder stops is `DictationPipeline`, a plain Kotlin class whose Android dependencies arrive through small interfaces (`DictationThreads`, `FieldWriter`, `LocalStt`, `RecordingSink`, `DictationLookups`, `DictationUi`, `UiStrings`, `DictationClock`, `DictationLog`, plus the chain's `SttTransport`, `ChatTransport` and `HealthStore`). The service supplies the real ones from `DictationSeams.kt`; `DictationPipelineTest` supplies fakes that run everything inline.
 
-`attemptToken` is the cancellation mechanism. Every stage receives the token it started with and drops its result if a newer dictation or a cancel has bumped it. That is what stops a late provider response from being inserted into a different app.
+1. **Entry point.** The bubble's tap, the Quick Settings tile (`DictationTileService`) and the accessibility button all end in `toggleFromShortcut` → `onTap`.
+2. **Start.** `startRecording` checks `RECORD_AUDIO`, opens `AudioCapture`, calls `pipeline.invalidate()` and enters `RECORDING`. The size cap is enforced while recording; a microphone failure ends the recording, transcribes what was captured and says the recording may be incomplete.
+3. **Stop.** `stopAndTranscribe` captures the target field (`injector.captureTarget()`, on the main thread), enters `TRANSCRIBING` and calls `pipeline.start(target, notice) { capture.stop() }`. The recorder is stopped on a worker thread.
+4. **Transcribe.** `use_local` selects `transcribeLocal` or `transcribeApi`.
+   - On-device: `LocalStt.ensureLoaded()` waits for a load already running and loads an installed model otherwise. If no model can be loaded, the dictation fails closed unless the cloud fallback is on, and then the result says which provider was used. Whisper models read 30 seconds per pass, so longer audio is split at quiet points by `AudioChunker`; a cancel stops between chunks.
+   - Cloud: `ProviderChain.usable` builds the chain (health-ordered, key present, Custom URL set). `startStt` runs it; `FallbackPolicy` decides after every attempt, and `sttFailed` handles the end of the chain.
+5. **Post-process.** `handleTranscription` hands the text to `TranscriptProcessor.prepare`: dictionary replacements, then voice commands (whole-utterance commands become Silent, DeleteLast or Break), then the cleanup plan. `startCleanup` runs the chat chain; `TranscriptProcessor.accept` applies `CleanupGuard` on a worker thread.
+6. **Deliver.** `deliver` inserts into the captured field (`FieldWriter.insert`, i.e. `TextInjector.insert`), records history, reports the outcome, and `finish` returns the service to `IDLE`.
+
+`attemptToken` is the cancellation mechanism. `invalidate()` and `cancel()` bump it; every stage receives the token it started with and drops its result when the token has moved on. That is what stops a late provider response from being inserted into a different app. Kept audio carries the token that saved it, so a stale stage can only discard its own dictation's recording.
 
 ## State and concurrency
 
@@ -64,10 +68,10 @@ WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
 | `RECORDING` | `AudioCapture` is open | Red stop square, ring follows input level |
 | `TRANSCRIBING` | Waiting for STT, cleanup, or insertion | Green spinning arc |
 
-- The service runs on the main looper; network and file work happens on named worker threads (`verbatide-model`, `verbatide-stop`, `verbatide-result`, `verbatide-history`, `verbatide-capture`).
-- `localLock` protects the native recognizer from being released mid-decode; `initLock` serialises model loads.
-- `pendingTarget`, `pendingRecordingId` and the in-flight `Call` handles are `@Volatile`.
-- `onDestroy` bumps the token, cancels STT, fal and cleanup calls, discards the capture, and releases the model.
+- The service and the pipeline's entry points run on the main looper. Blocking work goes to named worker threads through `DictationThreads.background` (`verbatide-stop`, `verbatide-result`, `verbatide-guard`, `verbatide-history`); chain replies, insertion and the final message are posted back to the main thread.
+- `LocalEngine` is the one on-device recognizer in the process, shared with History's re-transcribe. `decodeLock` keeps the native recognizer from being released mid-decode; `loadLock` serialises loads. The model is released after 10 idle minutes. `LocalTranscriber.resolveModel` is the single answer to "which model": the chosen one if installed, else the first installed.
+- `PendingRecording` holds the kept audio of the dictation in flight. A file is marked in flight from the moment it is written, so a retention prune never deletes it before an entry owns it.
+- `onDestroy` cancels the pipeline (no text, no history entry, no kept audio), discards the capture and releases the model.
 
 ## Storage
 

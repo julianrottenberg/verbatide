@@ -103,6 +103,13 @@ jobs:
             cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true
           } | tee -a /tmp/verbatide-build.log
 
+      - name: Docs name only code that exists
+        # Every identifier the developer docs put in backticks must still be in
+        # the sources, so a refactor cannot leave the architecture page
+        # describing functions that are gone.
+        shell: bash
+        run: ./scripts/check-doc-symbols.sh
+
       - name: Build debug APK
         shell: bash
         # Heap, worker count and in-process Kotlin live in gradle.properties so

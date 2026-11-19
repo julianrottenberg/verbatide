@@ -115,7 +115,7 @@ Keys are stored per provider and per purpose: `stt_api_key_<provider>` and `chat
 1. Add an entry to `Provider` in `ProviderConfig.kt` with `supportsStt` / `supportsChat`.
 2. Add its `Defaults` and wire `defaultsFor`.
 3. Extend `fromString` with the spellings users might already have stored.
-4. If it needs different auth or a non-multipart API, add a client like `FalTranscriber` and branch in `WhisperAccessibilityService.attemptStt`.
+4. If it needs different auth or a non-multipart API, add a client like `FalTranscriber` and dispatch to it in `CloudSttTransport.transcribe` (`ProviderTransports.kt`; live dictation and re-transcribe) and in `BenchmarkRunner`.
 5. If it has a documented vocabulary hint, extend `DictionaryManager.promptStyleFor`.
 6. If it rejects unknown JSON fields, extend `PostProcessor.applyReasoning` carefully; a stray field kills the whole cleanup request.
 7. Update this file and the provider table in the README.
