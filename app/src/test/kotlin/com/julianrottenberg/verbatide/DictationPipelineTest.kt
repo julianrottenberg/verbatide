@@ -5,13 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** `Context.getString` stand-in: the resource name, then the arguments, e.g. `service_timeout(Mistral,45)`. */
-private val resourceNames: Map<Int, String> = R.string::class.java.fields.associate { it.getInt(null) to it.name }
-
-private val testStrings =
-    UiStrings { id, args ->
-        resourceNames.getValue(id) + if (args.isEmpty()) "" else args.joinToString(",", "(", ")")
-    }
+private val testStrings = NameStrings
 
 /** Everything runs on the calling thread; delayed tasks wait until the test fires them. */
 private class InlineThreads : DictationThreads {
@@ -204,7 +198,7 @@ private class FakeLog : DictationLog {
  */
 class DictationPipelineTest {
     private val prefs = FakePrefs()
-    private val processor = TranscriptProcessor { it }
+    private val processor = TranscriptProcessor(testStrings) { it }
     private val local = FakeLocal()
     private val stt = ManualStt()
     private val chat = ManualStt()

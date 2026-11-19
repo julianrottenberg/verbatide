@@ -231,7 +231,7 @@ class DiagnosticsViewModel(
             }
             failures.forEach { LogStore.add("bench", "Model install failed: ${SecurePrefs.redact(it)}") }
             if (failures.isNotEmpty()) {
-                _messages.trySend(str(R.string.benchmark_install_failed, failures.size, SecurePrefs.redact(failures.first())))
+                _messages.trySend(getApplication<android.app.Application>().resources.getQuantityString(R.plurals.benchmark_install_failed, failures.size, failures.size, SecurePrefs.redact(failures.first())))
             }
             if (cancelled.get()) {
                 _bench.value = BenchmarkState.Idle

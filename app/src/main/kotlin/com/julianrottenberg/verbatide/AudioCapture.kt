@@ -20,6 +20,8 @@ import kotlin.math.sqrt
  * chunk read by the thread is never lost to a race with the reader.
  */
 class AudioCapture(
+    /** Resolves the failure reasons the user is shown. */
+    private val strings: UiStrings,
     private val maxBytes: Int,
     private val onLevel: (Float) -> Unit,
     private val onLimit: () -> Unit,
@@ -49,7 +51,7 @@ class AudioCapture(
     fun start(): StartResult {
         val bufSize =
             AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (bufSize <= 0) return StartResult.Failed("Audio capture isn't available on this device")
+        if (bufSize <= 0) return StartResult.Failed(strings.get(R.string.audio_error_unavailable))
         val r =
             try {
                 AudioRecord(
@@ -60,19 +62,19 @@ class AudioCapture(
                     bufSize * 2,
                 )
             } catch (_: SecurityException) {
-                return StartResult.Failed("Microphone permission is off")
+                return StartResult.Failed(strings.get(R.string.audio_error_permission))
             } catch (_: IllegalArgumentException) {
-                return StartResult.Failed("Couldn't open the microphone")
+                return StartResult.Failed(strings.get(R.string.audio_error_open))
             }
         if (r.state != AudioRecord.STATE_INITIALIZED) {
             r.release()
-            return StartResult.Failed("Couldn't open the microphone")
+            return StartResult.Failed(strings.get(R.string.audio_error_open))
         }
         try {
             r.startRecording()
         } catch (_: IllegalStateException) {
             r.release()
-            return StartResult.Failed("Microphone is busy (call or another app)")
+            return StartResult.Failed(strings.get(R.string.audio_error_busy))
         }
         record = r
         running = true
@@ -99,7 +101,7 @@ class AudioCapture(
                 // stays in "recording" with a frozen timer.
                 if (running) {
                     running = false
-                    onError("The microphone stopped (error $n)")
+                    onError(strings.get(R.string.audio_error_stopped, n))
                 }
                 break
             }
@@ -107,7 +109,7 @@ class AudioCapture(
                 // A blocking read should never return 0; don't spin if it does.
                 if (++emptyReads > 50) {
                     running = false
-                    onError("The microphone stopped delivering audio")
+                    onError(strings.get(R.string.audio_error_stopped_audio))
                     break
                 }
                 Thread.sleep(10)

@@ -84,3 +84,11 @@ class FakeTimer : AttemptTimer {
 
     fun fireLast() = tasks.last().run()
 }
+
+/** `Context.getString` stand-in: the resource name, then the arguments, e.g. `service_timeout(Mistral,45)`. */
+private val resourceNames: Map<Int, String> by lazy { R.string::class.java.fields.associate { it.getInt(null) to it.name } }
+
+val NameStrings =
+    UiStrings { id, args ->
+        resourceNames.getValue(id) + if (args.isEmpty()) "" else args.joinToString(",", "(", ")")
+    }

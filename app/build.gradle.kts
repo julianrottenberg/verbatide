@@ -189,7 +189,7 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7")
+    robolectricRuntime(libs.robolectric.android.runtime)
     testImplementation(libs.androidx.test.ext.junit)
     // Host activity for Compose UI tests; debug only, never in a release APK.
     debugImplementation(libs.compose.ui.test.manifest)

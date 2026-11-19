@@ -35,7 +35,7 @@ object RedoTranscribe {
         // what the entry means: dictionary replacements, then inline voice
         // commands ("new paragraph" inside a sentence).
         val commandsOn = prefs.getBoolean(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
-        val processor = TranscriptProcessor { DictionaryManager.applyReplacements(ctx, it) }
+        val processor = TranscriptProcessor(ctx.uiStrings()) { DictionaryManager.applyReplacements(ctx, it) }
         val onDone: (Outcome) -> Unit = { o ->
             done(o.text?.let { o.copy(text = processor.redoText(it, commandsOn)) } ?: o)
         }

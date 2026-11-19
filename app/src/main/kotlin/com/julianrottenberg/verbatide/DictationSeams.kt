@@ -79,3 +79,9 @@ object SystemDictationClock : DictationClock {
 
     override fun nowMs(): Long = System.currentTimeMillis()
 }
+
+/**
+ * `getString` for [UiStrings]. With no arguments it must not go through
+ * `String.format`, or a message containing `%` would throw.
+ */
+fun android.content.Context.uiStrings(): UiStrings = UiStrings { id, args -> if (args.isEmpty()) getString(id) else getString(id, *args) }

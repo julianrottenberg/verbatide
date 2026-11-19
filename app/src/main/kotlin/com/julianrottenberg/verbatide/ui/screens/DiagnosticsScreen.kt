@@ -234,7 +234,7 @@ private fun BenchmarkDialogs(
         is BenchmarkState.Confirm -> {
             val p = state.plan
             ConfirmDialog(
-                title = stringResource(R.string.benchmark_confirm_title, p.sttCount + p.chatCount + p.localCount),
+                title = (p.sttCount + p.chatCount + p.localCount).let { n -> pluralStringResource(R.plurals.benchmark_confirm_title, n, n) },
                 text = benchmarkConfirmText(p),
                 confirmLabel = stringResource(R.string.benchmark_run),
                 destructive = false,
@@ -248,7 +248,7 @@ private fun BenchmarkDialogs(
             val names = p.missing.joinToString("\n") { resources.getString(R.string.benchmark_model_line, it.name, it.sizeMb) }
             AlertDialog(
                 onDismissRequest = { vm.dismissPrompt(state) },
-                title = { Text(stringResource(R.string.benchmark_offer_title, p.missing.size)) },
+                title = { Text(pluralStringResource(R.plurals.benchmark_offer_title, p.missing.size, p.missing.size)) },
                 text = {
                     Text(stringResource(R.string.benchmark_offer_body, names, mb))
                 },
@@ -288,7 +288,7 @@ private fun BenchmarkProgressCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (state is BenchmarkState.Installing && state.total > 0) {
-                    val installedCd = stringResource(R.string.benchmark_installed_cd, state.done, state.total)
+                    val installedCd = pluralStringResource(R.plurals.benchmark_installed_cd, state.total, state.done, state.total)
                     LinearProgressIndicator(
                         progress = { state.done.toFloat() / state.total },
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = installedCd },

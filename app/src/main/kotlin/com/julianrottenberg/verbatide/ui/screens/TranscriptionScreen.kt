@@ -130,7 +130,7 @@ fun TranscriptionScreen(
             options = options,
             selected = if (language in knownCodes) language else CUSTOM_LANGUAGE,
             label = { c ->
-                if (c == CUSTOM_LANGUAGE) resources.getString(R.string.transcription_other_language) else SettingsLogic.languageLabel(c)
+                if (c == CUSTOM_LANGUAGE) resources.getString(R.string.transcription_other_language) else resources.getString(SettingsLogic.languageLabelRes(c), c)
             },
             onSelect = { c ->
                 if (c == CUSTOM_LANGUAGE) {
@@ -268,7 +268,7 @@ private fun languageSummary(
     return if (code == "auto") {
         stringResource(R.string.transcription_language_auto, scope)
     } else {
-        stringResource(R.string.transcription_language_named, SettingsLogic.languageLabel(code), scope)
+        stringResource(R.string.transcription_language_named, stringResource(SettingsLogic.languageLabelRes(code), code), scope)
     }
 }
 

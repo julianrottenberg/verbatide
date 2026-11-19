@@ -557,9 +557,15 @@
     <string name="diagnostics_history_sub">See what you dictated, copy it or delete it</string>
     <string name="benchmark_no_audio_title">No audio to test with</string>
     <string name="benchmark_no_audio_body">The benchmark replays one of your own dictations. Turn on \"Keep audio\" in Settings, dictate once, then try again.</string>
-    <string name="benchmark_confirm_title">Benchmark %1$d providers?</string>
+    <plurals name="benchmark_confirm_title">
+        <item quantity="one">Benchmark %1$d provider?</item>
+        <item quantity="other">Benchmark %1$d providers?</item>
+    </plurals>
     <string name="benchmark_run">Run</string>
-    <string name="benchmark_offer_title">Install %1$d model(s) for the benchmark?</string>
+    <plurals name="benchmark_offer_title">
+        <item quantity="one">Install %1$d model for the benchmark?</item>
+        <item quantity="other">Install %1$d models for the benchmark?</item>
+    </plurals>
     <string name="benchmark_offer_body">%1$s\n\nWithout them the on-device comparison only covers what is already on the phone. Total download: %2$d MB. Use Wi-Fi if you can.</string>
     <string name="benchmark_install">Install (%1$d MB)</string>
     <string name="benchmark_skip">Skip</string>
@@ -569,7 +575,10 @@
     <string name="benchmark_progress_ready">Getting ready</string>
     <string name="benchmark_progress_reading">Reading your last recording…</string>
     <string name="benchmark_cancelling">Cancelling after the current step…</string>
-    <string name="benchmark_installed_cd">%1$d of %2$d models installed</string>
+    <plurals name="benchmark_installed_cd">
+        <item quantity="one">%1$d of %2$d model installed</item>
+        <item quantity="other">%1$d of %2$d models installed</item>
+    </plurals>
     <string name="benchmark_in_progress_cd">In progress</string>
     <string name="benchmark_results">Benchmark results</string>
     <string name="benchmark_copied">Copied</string>
@@ -587,7 +596,10 @@
     <string name="log_empty_body">Dictate once and provider attempts, timings and errors will show up here.</string>
     <string name="benchmark_already_running">A benchmark is already running</string>
     <string name="benchmark_start_failed">Could not start the benchmark: %1$s</string>
-    <string name="benchmark_install_failed">%1$d model(s) failed to install: %2$s</string>
+    <plurals name="benchmark_install_failed">
+        <item quantity="one">%1$d model failed to install: %2$s</item>
+        <item quantity="other">%1$d models failed to install: %2$s</item>
+    </plurals>
     <string name="benchmark_failed">Benchmark failed: %1$s</string>
     <string name="benchmark_cancelled">Benchmark cancelled. Showing what finished.</string>
     <string name="benchmark_starting">Starting…</string>
@@ -601,11 +613,11 @@
     <string name="benchmark_error_local">local error</string>
     <string name="benchmark_error_timeout">timeout</string>
     <string name="benchmark_error_empty_response">empty response</string>
-    <string name="benchmark_report_header">Verbatide benchmark — %1$s s audio, %2$d chars input</string>
+    <string name="benchmark_report_header" tools:ignore="PluralsCandidate">Verbatide benchmark — %1$s s audio, %2$d chars input</string>
     <string name="benchmark_stage_transcription">Transcription</string>
     <string name="benchmark_stage_cleanup">Cleanup</string>
     <string name="benchmark_report_not_in_chain">not in chain</string>
-    <string name="benchmark_report_chars">%1$d chars</string>
+    <string name="benchmark_report_chars" tools:ignore="PluralsCandidate">%1$d chars</string>
 
     <!-- Usage check -->
     <string name="quota_never_checked">Never checked — runs daily in the background</string>

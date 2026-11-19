@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscriptProcessorTest {
-    private val processor = TranscriptProcessor { it.replace("verbatide", "Verbatide") }
+    private val processor = TranscriptProcessor(NameStrings) { it.replace("verbatide", "Verbatide") }
     private val chat = listOf(Provider.MISTRAL)
 
     private fun prepare(
@@ -44,13 +44,13 @@ class TranscriptProcessorTest {
         val long = "word ".repeat(PostProcessor.MAX_INPUT_CHARS / 4)
         val plan = dictation(prepare(long, cleanup = true)).cleanup as TranscriptProcessor.CleanupPlan.Skip
         assertEquals("too long to clean up", plan.failure)
-        assertEquals("Too long to clean up. Inserted as spoken.", plan.message)
+        assertEquals("dictation_cleanup_skip_too_long", plan.message)
     }
 
     @Test fun `cleanup is skipped when no provider has a key`() {
         val plan = dictation(prepare("hello there", cleanup = true, usable = emptyList())).cleanup as TranscriptProcessor.CleanupPlan.Skip
         assertEquals("cleanup key missing", plan.failure)
-        assertEquals("Cleanup has no API key. Inserted as spoken.", plan.message)
+        assertEquals("dictation_cleanup_skip_no_key", plan.message)
     }
 
     @Test fun `inline new paragraph becomes a break inside the text`() {
@@ -93,7 +93,7 @@ class TranscriptProcessorTest {
         assertEquals(transcript, s.text)
         assertNotNull(s.failure)
         assertTrue(s.failure!!.startsWith("cleanup changed "))
-        assertEquals("Kept your words: cleanup changed too much", s.message)
+        assertEquals("dictation_cleanup_kept_words", s.message)
     }
 
     @Test fun `a tone raises the allowance`() {
@@ -117,8 +117,8 @@ class TranscriptProcessorTest {
         assertEquals("hello there", s.text)
         assertEquals("cleanup failed: ${SafeError.summary("HTTP 503")}", s.failure)
         assertFalse(s.failure!!.contains("echoed"))
-        assertTrue(s.message!!.startsWith("Cleanup failed ("))
-        assertEquals("Cleanup failed. Inserted as spoken.", processor.failed("x", null).message)
+        assertTrue(s.message!!.startsWith("dictation_cleanup_failed_reason("))
+        assertEquals("dictation_cleanup_failed", processor.failed("x", null).message)
     }
 
     // --- redo parity ----------------------------------------------------

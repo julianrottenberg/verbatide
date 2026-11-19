@@ -557,9 +557,15 @@
     <string name="diagnostics_history_sub">Sieh, was du diktiert hast, kopiere oder lösche es</string>
     <string name="benchmark_no_audio_title">Kein Audio zum Testen</string>
     <string name="benchmark_no_audio_body">Der Benchmark spielt eines deiner eigenen Diktate ab. Schalte in den Einstellungen „Audio aufbewahren“ ein, diktieren einmal und versuche es dann erneut.</string>
-    <string name="benchmark_confirm_title">%1$d Anbieter benchmarken?</string>
+    <plurals name="benchmark_confirm_title">
+        <item quantity="one">%1$d Anbieter benchmarken?</item>
+        <item quantity="other">%1$d Anbieter benchmarken?</item>
+    </plurals>
     <string name="benchmark_run">Starten</string>
-    <string name="benchmark_offer_title">%1$d Modell(e) für den Benchmark installieren?</string>
+    <plurals name="benchmark_offer_title">
+        <item quantity="one">%1$d Modell für den Benchmark installieren?</item>
+        <item quantity="other">%1$d Modelle für den Benchmark installieren?</item>
+    </plurals>
     <string name="benchmark_offer_body">%1$s\n\nOhne sie deckt der Vergleich auf dem Gerät nur ab, was schon auf dem Gerät ist. Download insgesamt: %2$d MB. Nutze wenn möglich WLAN.</string>
     <string name="benchmark_install">Installieren (%1$d MB)</string>
     <string name="benchmark_skip">Überspringen</string>
@@ -569,7 +575,10 @@
     <string name="benchmark_progress_ready">Wird vorbereitet</string>
     <string name="benchmark_progress_reading">Deine letzte Aufnahme wird gelesen…</string>
     <string name="benchmark_cancelling">Wird nach dem aktuellen Schritt abgebrochen…</string>
-    <string name="benchmark_installed_cd">%1$d von %2$d Modellen installiert</string>
+    <plurals name="benchmark_installed_cd">
+        <item quantity="one">%1$d von %2$d Modell installiert</item>
+        <item quantity="other">%1$d von %2$d Modellen installiert</item>
+    </plurals>
     <string name="benchmark_in_progress_cd">Läuft</string>
     <string name="benchmark_results">Benchmark-Ergebnisse</string>
     <string name="benchmark_copied">Kopiert</string>
@@ -587,7 +596,10 @@
     <string name="log_empty_body">Diktiere einmal, dann erscheinen hier Anbieter-Versuche, Zeiten und Fehler.</string>
     <string name="benchmark_already_running">Es läuft bereits ein Benchmark</string>
     <string name="benchmark_start_failed">Der Benchmark konnte nicht gestartet werden: %1$s</string>
-    <string name="benchmark_install_failed">%1$d Modell(e) konnten nicht installiert werden: %2$s</string>
+    <plurals name="benchmark_install_failed">
+        <item quantity="one">%1$d Modell konnte nicht installiert werden: %2$s</item>
+        <item quantity="other">%1$d Modelle konnten nicht installiert werden: %2$s</item>
+    </plurals>
     <string name="benchmark_failed">Benchmark fehlgeschlagen: %1$s</string>
     <string name="benchmark_cancelled">Benchmark abgebrochen. Es wird gezeigt, was fertig wurde.</string>
     <string name="benchmark_starting">Startet…</string>
@@ -601,11 +613,11 @@
     <string name="benchmark_error_local">lokaler Fehler</string>
     <string name="benchmark_error_timeout">Zeitüberschreitung</string>
     <string name="benchmark_error_empty_response">leere Antwort</string>
-    <string name="benchmark_report_header">Verbatide-Benchmark – %1$s s Audio, %2$d Zeichen Eingabe</string>
+    <string name="benchmark_report_header" tools:ignore="PluralsCandidate">Verbatide-Benchmark – %1$s s Audio, %2$d Zeichen Eingabe</string>
     <string name="benchmark_stage_transcription">Transkription</string>
     <string name="benchmark_stage_cleanup">Bereinigung</string>
     <string name="benchmark_report_not_in_chain">nicht in der Reihenfolge</string>
-    <string name="benchmark_report_chars">%1$d Zeichen</string>
+    <string name="benchmark_report_chars" tools:ignore="PluralsCandidate">%1$d Zeichen</string>
 
     <!-- Usage check -->
     <string name="quota_never_checked">Noch nie geprüft – läuft täglich im Hintergrund</string>

@@ -89,29 +89,6 @@ object SettingsLogic {
     @StringRes
     fun languageLabelRes(code: String): Int = languages.firstOrNull { it.code == code }?.labelRes ?: R.string.language_custom
 
-    /**
-     * English fallback name for callers without a Context. Only the
-     * transcription screen still calls this; prefer [languageLabelRes] there.
-     */
-    fun languageLabel(code: String): String =
-        when (code) {
-            "auto" -> "Auto-detect"
-            "en" -> "English"
-            "de" -> "German"
-            "es" -> "Spanish"
-            "fr" -> "French"
-            "it" -> "Italian"
-            "pt" -> "Portuguese"
-            "nl" -> "Dutch"
-            "pl" -> "Polish"
-            "ru" -> "Russian"
-            "tr" -> "Turkish"
-            "ja" -> "Japanese"
-            "ko" -> "Korean"
-            "zh" -> "Chinese"
-            else -> "Custom ($code)"
-        }
-
     fun audioSeconds(wavBytes: Int): Double = (wavBytes - 44).coerceAtLeast(0) / 32000.0
 
     /** One decimal place with a dot, for the benchmark confirmation. */

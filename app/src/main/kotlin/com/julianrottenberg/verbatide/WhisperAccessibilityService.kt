@@ -79,7 +79,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private val pipeline by lazy {
         DictationPipeline(
             prefs = prefs(),
-            processor = TranscriptProcessor { DictionaryManager.applyReplacements(this, it) },
+            processor = TranscriptProcessor(uiStrings()) { DictionaryManager.applyReplacements(this, it) },
             local = EngineLocalStt(this),
             sttTransport = CloudSttTransport(this),
             chatTransport = CloudChatTransport(this),
@@ -101,7 +101,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 },
             // getString(id, *emptyArray()) still runs String.format, which
             // would choke on a literal % in a string that takes no arguments.
-            strings = UiStrings { id, args -> if (args.isEmpty()) getString(id) else getString(id, *args) },
+            strings = uiStrings(),
             threads = HandlerDictationThreads(handler),
             clock = SystemDictationClock,
             log = LogStoreDictationLog(TAG),
@@ -274,6 +274,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
         val c =
             AudioCapture(
+                strings = uiStrings(),
                 maxBytes = MAX_PCM_BYTES,
                 onLevel = { lvl -> handler.post { if (state == State.RECORDING) overlay?.setLevel(lvl) } },
                 onLimit = {

@@ -6,10 +6,12 @@ package com.julianrottenberg.verbatide
  * guard verdict on its result. Pure (no Android, no prefs, no threads) so live
  * dictation and the redo paths share it and tests cover it.
  *
+ * [strings] resolves the messages the user sees (`Context.getString`).
  * [replacements] is `DictionaryManager.applyReplacements` bound to a context.
  * [CleanupGuard.check] is O(words²): call [accept] off the main thread.
  */
 class TranscriptProcessor(
+    private val strings: UiStrings,
     private val replacements: (String) -> String,
 ) {
     sealed interface Prepared {
@@ -96,11 +98,11 @@ class TranscriptProcessor(
             when {
                 !cleanupOn -> CleanupPlan.Off
                 text.length > PostProcessor.MAX_INPUT_CHARS ->
-                    CleanupPlan.Skip("too long to clean up", "Too long to clean up. Inserted as spoken.")
+                    CleanupPlan.Skip("too long to clean up", strings.get(R.string.dictation_cleanup_skip_too_long))
                 else ->
                     usableCleanup().let {
                         if (it.isEmpty()) {
-                            CleanupPlan.Skip("cleanup key missing", "Cleanup has no API key. Inserted as spoken.")
+                            CleanupPlan.Skip("cleanup key missing", strings.get(R.string.dictation_cleanup_skip_no_key))
                         } else {
                             CleanupPlan.Run(it)
                         }
@@ -129,7 +131,7 @@ class TranscriptProcessor(
                 text = transcript,
                 cleaned = false,
                 failure = "cleanup changed ${verdict.percent}% of words; kept your words",
-                message = "Kept your words: cleanup changed too much",
+                message = strings.get(R.string.dictation_cleanup_kept_words),
                 verdict = verdict,
             )
         }
@@ -146,7 +148,12 @@ class TranscriptProcessor(
             text = transcript,
             cleaned = false,
             failure = "cleanup failed: ${SafeError.summary(error)}",
-            message = if (reason != null) "Cleanup failed ($reason). Inserted as spoken." else "Cleanup failed. Inserted as spoken.",
+            message =
+                if (reason != null) {
+                    strings.get(R.string.dictation_cleanup_failed_reason, reason)
+                } else {
+                    strings.get(R.string.dictation_cleanup_failed)
+                },
         )
     }
 
