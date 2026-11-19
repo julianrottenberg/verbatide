@@ -46,6 +46,7 @@
     <string name="home_setup_engine_cloud">Add an API key for a cloud provider.</string>
     <string name="home_setup_engine_recommended">Recommended for your phone\'s language: %1$s, %2$d MB. It runs on the phone, so it\'s private and works offline.</string>
     <string name="home_setup_engine_other">Other options</string>
+    <string name="home_setup_engine_large">It\'s a large download, so Wi-Fi is best. Other options has smaller models.</string>
     <string name="model_quality_parakeet_small">English · fast and accurate</string>
     <string name="model_quality_parakeet_v3">25 European languages, incl. German and French · most accurate, needs a recent phone</string>
     <string name="model_quality_whisper">99 languages, detected automatically · slower</string>
@@ -434,6 +435,7 @@
 
     <!-- Dictionary -->
     <string name="dictionary_title">Dictionary</string>
+    <string name="dictionary_save_failed">Couldn\'t save the dictionary. The phone may be out of storage. Nothing was changed.</string>
     <string name="dictionary_deleted">Deleted \"%1$s\"</string>
     <string name="dictionary_use">Use dictionary</string>
     <string name="dictionary_enabled">Enabled for transcription and replacements</string>
@@ -468,7 +470,7 @@
     <string name="personalize_tones">App tones</string>
     <string name="personalize_tones_hint">Set a writing style per app</string>
     <string name="personalize_voice_title">Voice commands</string>
-    <string name="personalize_voice_footer">Say \"new line\" or \"new paragraph\" inside a dictation to insert a break. Say only \"delete that\" to remove what Verbatide inserted last. Turn this off if you need to dictate those words literally.</string>
+    <string name="personalize_voice_footer">Say \"new line\" or \"new paragraph\" inside a dictation to insert a break. Say only \"delete that\", \"scratch that\" or \"undo that\" to remove what Verbatide inserted last (it stays in History). Turn this off if you need to dictate those words literally.</string>
     <string name="personalize_bubble_title">Dictation bubble</string>
     <string name="personalize_bubble_large">Larger bubble</string>
     <string name="personalize_bubble_large_sub">Easier to see and to tap. Takes effect right away.</string>
@@ -788,6 +790,7 @@
     <string name="redo_no_stt_provider">No transcription provider has an API key. Add one in Settings › Transcription.</string>
     <string name="service_transcription_failed">Transcription failed: %1$s</string>
     <string name="service_deleted_last">Deleted the last dictation</string>
+    <string name="service_deleted_last_in_history">Deleted the last dictation. It\'s still in History.</string>
     <string name="service_nothing_to_delete">Nothing to delete here</string>
     <string name="service_cleaning">Cleaning up…</string>
     <string name="service_outcome_copied">You left the field, so it\'s on the clipboard. Paste it where you want it.</string>

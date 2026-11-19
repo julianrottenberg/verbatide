@@ -268,7 +268,9 @@ fun SettingsRow(
 ) {
     val color =
         when {
-            destructive -> MaterialTheme.colorScheme.error
+            // A disabled destructive row is grey like any disabled row: a
+            // faded red reads as pale pink and fails contrast for no benefit.
+            destructive && enabled -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.onSurface
         }
     Row(

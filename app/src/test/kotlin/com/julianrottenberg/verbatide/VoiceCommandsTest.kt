@@ -11,7 +11,10 @@ class VoiceCommandsTest {
         assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("Delete that."))
         assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("  SCRATCH THAT  "))
         assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("undo that!"))
-        assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("remove this"))
+        assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("undo this"))
+        // Ordinary replies are dictation, not commands.
+        assertEquals(null, VoiceCommands.parse("Delete it."))
+        assertEquals(null, VoiceCommands.parse("Remove that."))
         assertEquals(VoiceCommands.Command.DeleteLast, VoiceCommands.parse("Delete last sentence"))
     }
 

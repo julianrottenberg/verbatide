@@ -25,11 +25,13 @@ object RedoTranscribe {
         val elapsedMs: Long = 0,
     )
 
+    /** Starts the redo; the handle stops it (the History screen went away). */
     fun run(
         ctx: Context,
         wav: ByteArray,
         done: (Outcome) -> Unit,
-    ) {
+    ): RedoHandle {
+        val handle = RedoHandle()
         val prefs = AppPrefs.of(ctx)
         // The same post-processing as live dictation, so a redo doesn't change
         // what the entry means: dictionary replacements, then inline voice
@@ -43,29 +45,32 @@ object RedoTranscribe {
         // on-device mode a kept recording is re-transcribed on the phone, and
         // only goes to the cloud if the user allowed that fallback.
         if (prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)) {
-            Thread({ runLocal(ctx, wav, onDone) }, "verbatide-redo").start()
-            return
+            Thread({ runLocal(ctx, wav, handle, onDone) }, "verbatide-redo").start()
+            return handle
         }
-        runCloud(ctx, wav, onDone)
+        runCloud(ctx, wav, handle, onDone)
+        return handle
     }
 
     private fun runLocal(
         ctx: Context,
         wav: ByteArray,
+        handle: RedoHandle,
         onDone: (Outcome) -> Unit,
     ) {
         val prefs = AppPrefs.of(ctx)
         val started = System.currentTimeMillis()
         if (!LocalEngine.ensureLoaded(ctx)) {
             if (prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)) {
-                runCloud(ctx, wav, onDone)
+                runCloud(ctx, wav, handle, onDone)
             } else {
                 onDone(Outcome(null, ctx.getString(R.string.service_local_missing)))
             }
             return
         }
         val pcm = if (wav.size > WAV_HEADER) wav.copyOfRange(WAV_HEADER, wav.size) else ByteArray(0)
-        val text = runCatching { LocalEngine.transcribe(pcm) }.getOrNull()
+        val text = runCatching { LocalEngine.transcribe(pcm) { handle.wanted } }.getOrNull()
+        if (!handle.wanted) return
         val model = LocalEngine.loadedModel.ifBlank { LocalTranscriber.resolveModel(ctx) }
         onDone(
             Outcome(
@@ -83,8 +88,10 @@ object RedoTranscribe {
     private fun runCloud(
         ctx: Context,
         wav: ByteArray,
+        handle: RedoHandle,
         onDone: (Outcome) -> Unit,
     ) {
+        if (!handle.wanted) return
         val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.STT) { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
@@ -106,7 +113,8 @@ object RedoTranscribe {
 
                 override fun onFailed(outcome: ChainOutcome.Failed) = logFailure(outcome.provider, outcome.error)
             }
-        ProviderChain(ProviderConfig.Purpose.STT, chain, PrefsHealthStore(prefs), listener = listener)
+        handle.chain =
+            ProviderChain(ProviderConfig.Purpose.STT, chain, PrefsHealthStore(prefs), listener = listener)
             .runStt(CloudSttTransport(ctx), wav, pinned, DictionaryManager.outputTerms(ctx)) { o ->
                 val model = ProviderConfig.sttModelFor(prefs, o.provider())
                 onDone(
@@ -130,8 +138,12 @@ object RedoTranscribe {
         wav: ByteArray,
     ): Outcome =
         suspendCancellableCoroutine { continuation ->
-            run(ctx, wav) { outcome ->
-                if (continuation.isActive) continuation.resume(outcome)
-            }
+            val handle =
+                run(ctx, wav) { outcome ->
+                    if (continuation.isActive) continuation.resume(outcome)
+                }
+            // Leaving History cancels the upload, the provider chain or the
+            // on-device decode instead of letting it run with nobody waiting.
+            continuation.invokeOnCancellation { handle.cancel() }
         }
 }

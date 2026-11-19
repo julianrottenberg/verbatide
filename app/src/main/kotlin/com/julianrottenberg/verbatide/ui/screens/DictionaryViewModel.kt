@@ -36,6 +36,10 @@ internal class DictionaryViewModel(
     private val _deletions = MutableSharedFlow<DictionaryEntryDeleted>(extraBufferCapacity = 2)
     val deletions: SharedFlow<DictionaryEntryDeleted> = _deletions
 
+    /** A change could not be written; the list on screen still shows what is on disk. */
+    private val _saveFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    val saveFailures: SharedFlow<Unit> = _saveFailures
+
     private var reloadJob: Job? = null
 
     init {
@@ -64,14 +68,18 @@ internal class DictionaryViewModel(
 
     fun upsert(entry: DictEntry) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { DictionaryManager.upsert(getApplication(), entry) }
-            updateEntry(entry)
+            val saved = withContext(Dispatchers.IO) { DictionaryManager.upsert(getApplication(), entry) }
+            if (saved) updateEntry(entry) else _saveFailures.emit(Unit)
         }
     }
 
     fun delete(entry: DictEntry) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { DictionaryManager.remove(getApplication(), entry.id) }
+            val saved = withContext(Dispatchers.IO) { DictionaryManager.remove(getApplication(), entry.id) }
+            if (!saved) {
+                _saveFailures.emit(Unit)
+                return@launch
+            }
             _uiState.update { state -> state.copy(entries = state.entries.filterNot { it.id == entry.id }) }
             _deletions.emit(DictionaryEntryDeleted(entry))
         }

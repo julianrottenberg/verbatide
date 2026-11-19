@@ -471,7 +471,13 @@ class DictationPipeline<F>(
                     val ok = field.deleteLast()
                     finish(
                         token,
-                        if (ok) strings.get(R.string.service_deleted_last) else strings.get(R.string.service_nothing_to_delete),
+                        when {
+                            !ok -> strings.get(R.string.service_nothing_to_delete)
+                            // The removed text is the previous dictation, which
+                            // History still has: say so, it is the only undo.
+                            HistoryManager.enabled(prefs) -> strings.get(R.string.service_deleted_last_in_history)
+                            else -> strings.get(R.string.service_deleted_last)
+                        },
                         2500,
                     )
                 }

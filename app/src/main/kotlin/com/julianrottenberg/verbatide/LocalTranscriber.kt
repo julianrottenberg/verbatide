@@ -79,10 +79,23 @@ class LocalTranscriber private constructor(
         private const val TAG = "LocalTranscriber"
 
         /** Find available model dirs under the app's files/models/ dir */
-        fun availableModels(ctx: Context): List<String> {
-            val modelsDir = File(ctx.filesDir, "models")
-            if (!modelsDir.exists()) return emptyList()
-            return modelsDir.listFiles()?.filter { it.isDirectory }?.map { it.name } ?: emptyList()
+        fun availableModels(ctx: Context): List<String> = installedModels(File(ctx.filesDir, "models"))
+
+        /**
+         * Model directories that can actually be loaded: a catalog model only
+         * when [ModelDownloader.isInstalled] accepts it (completion marker, or
+         * every file its family needs), any other directory (one pushed by
+         * hand) only when its files are complete. A half-extracted or damaged
+         * directory is not "installed", so Home never reports a model as
+         * ready that the next dictation cannot load.
+         */
+        internal fun installedModels(modelsDir: File): List<String> {
+            val dirs = modelsDir.listFiles()?.filter { it.isDirectory } ?: return emptyList()
+            return dirs
+                .filter { dir ->
+                    val catalog = MODEL_CATALOG.firstOrNull { it.archive == dir.name }
+                    if (catalog != null) ModelDownloader.isInstalled(modelsDir, catalog) else ModelDownloader.looksComplete(dir)
+                }.map { it.name }
         }
 
         /**

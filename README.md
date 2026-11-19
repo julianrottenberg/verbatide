@@ -13,6 +13,14 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - Issues: <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>
 - GitHub is a read-only mirror: <https://github.com/julianrottenberg/verbatide>
 
+<p align="center">
+  <img src="docs/images/home.png" width="240" alt="Home screen, ready to dictate: on-device model Parakeet 110M, a field to try dictation, the last dictation">
+  <img src="docs/images/transcription.png" width="240" alt="Transcription settings: on this phone or a cloud provider, and the on-device models with their download sizes">
+  <img src="docs/images/history-dark.png" width="240" alt="History in the dark theme: dictations grouped by day, with provider, cleanup and kept-audio badges">
+</p>
+
+<sub>Screens rendered from the source by the Robolectric screenshot tests (<code>ScreenshotTest</code>).</sub>
+
 ## What it does
 
 - **A dictation button, not a keyboard.** The bubble appears only while a non-password text field has focus, and while a dictation is running. It never replaces your keyboard.
@@ -22,7 +30,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **Provider chains.** Transcription and cleanup each have their own ordered list. If a provider fails for any reason (out of credit, rejected key, outage, time-out, empty answer), the next one is tried instead of losing the dictation. A provider that returned 402 or 401/403 is parked for 24 hours and moves to the back of the list.
 - **Cleanup with limits.** Optional, off by default. Exact, Light (the default when enabled), Standard, Polished or your own prompt. "Protect my wording" rejects a cleanup that changed more words than the level allows, and always rejects one that drops a number or a negation the speaker said. Your original words go in instead.
 - **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed under **Personalize › App tones**.
-- **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph", "new line", or only "delete that" to remove the last insertion.
+- **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph" or "new line", or only "delete that", "scratch that" or "undo that" to remove the last insertion (it stays in History).
 - **History and optional recordings.** History is on by default and stays on the phone (90 days / 50 MB by default), grouped by day and searchable. Open an entry to copy, share, play its recording, re-transcribe it, re-run cleanup or see what cleanup changed. Keeping the audio is off by default; when on, a kept WAV lets you re-transcribe a dictation later.
 - **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors (status codes only, never the text), plus a benchmark that times your providers against your own audio.
 - **English and German.** The interface follows the phone's language. On-device, Parakeet 0.6B v3 covers 25 European languages and Whisper Base 99; in the cloud, pick the spoken language or let the provider detect it.

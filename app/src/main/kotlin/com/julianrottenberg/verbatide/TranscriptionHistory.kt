@@ -384,18 +384,11 @@ object HistoryManager {
             }
 
         private fun readOldestFirst(): List<HistoryEntry> {
-            if (!file.exists()) return emptyList()
-            val text =
-                try {
-                    file.readText()
-                } catch (_: Exception) {
-                    return emptyList()
-                }
-            if (text.isBlank()) return emptyList()
-            if (text.trimStart().startsWith("[")) {
+            if (!file.exists() || file.length() == 0L) return emptyList()
+            if (isLegacyArray()) {
                 // The pre-JSON-Lines format: one array. Converted on the next write.
                 return try {
-                    val arr = JSONArray(text)
+                    val arr = JSONArray(file.readText())
                     (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }.sortedBy { it.ts }
                 } catch (_: Exception) {
                     // Unparseable as a whole: move it aside rather than let the
@@ -404,10 +397,19 @@ object HistoryManager {
                     emptyList()
                 }
             }
+            // Line by line: the file can be tens of MB, and holding it as one
+            // String next to the parsed entries doubled the memory a load
+            // needed.
             val good = ArrayList<HistoryEntry>()
             val bad = ArrayList<String>()
-            text.lineSequence().filter { it.isNotBlank() }.forEach { line ->
-                runCatching { good += fromJson(JSONObject(line)) }.onFailure { bad += line }
+            try {
+                file.bufferedReader().useLines { lines ->
+                    lines.filter { it.isNotBlank() }.forEach { line ->
+                        runCatching { good += fromJson(JSONObject(line)) }.onFailure { bad += line }
+                    }
+                }
+            } catch (_: Exception) {
+                return emptyList()
             }
             if (bad.isNotEmpty()) {
                 // Keep what could not be read, then drop it from the main file.
@@ -416,7 +418,8 @@ object HistoryManager {
                 }
                 rewrite(good)
             }
-            return good.sortedBy { it.ts }
+            good.sortBy { it.ts }
+            return good
         }
 
         /** Whole-file rewrite via a temp file, oldest first. True on success. */

@@ -262,7 +262,10 @@ private fun SetupCard(
                 body =
                     when {
                         s.engineReady -> s.engineSummary(context)
-                        offerModel -> stringResource(R.string.home_setup_engine_recommended, rec.name, rec.sizeMb)
+                        offerModel ->
+                            stringResource(R.string.home_setup_engine_recommended, rec.name, rec.sizeMb) +
+                                // The European model is a large first download: say so before the tap.
+                                if (rec.sizeMb > 300) " " + stringResource(R.string.home_setup_engine_large) else ""
                         else -> stringResource(R.string.home_setup_engine_cloud)
                     },
                 action = if (offerModel) stringResource(R.string.transcription_download) else stringResource(R.string.home_setup_set_up),
@@ -282,19 +285,19 @@ private fun RestrictedSettingsHelp(context: Context) {
     Column(
         Modifier
             .padding(start = 72.dp, end = 16.dp, bottom = 16.dp)
-            .background(VerbatideThemeExt.colors.warningContainer, MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             stringResource(R.string.home_restricted_title),
             style = MaterialTheme.typography.titleSmall,
-            color = VerbatideThemeExt.colors.onWarningContainer,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             stringResource(R.string.home_restricted_body),
             style = MaterialTheme.typography.bodyMedium,
-            color = VerbatideThemeExt.colors.onWarningContainer,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         FilledTonalButton(onClick = { context.startActivity(SetupStatus.appDetailsIntent(context)) }) {
             Text(stringResource(R.string.home_setup_open_app_info))
@@ -334,12 +337,16 @@ private fun ChecklistRow(
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!done) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = onAction, modifier = Modifier.padding(top = 8.dp)) { Text(action) }
-                    if (secondary != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.padding(top = 8.dp)) { secondary() }
-                    }
+                // Wraps onto a second line at large text sizes or with long
+                // translations instead of pushing the second action off the card.
+                FlowRow(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(onClick = onAction) { Text(action) }
+                    if (secondary != null) secondary()
                 }
             }
         }

@@ -207,6 +207,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        LogStore.flush()
         instance = null
         // A destroyed service must not keep the mic open or insert a late
         // response into another app.

@@ -25,16 +25,18 @@ object RedoCleanup {
         val elapsedMs: Long = 0,
     )
 
+    /** Starts the redo; the handle stops it (the History screen went away). */
     fun run(
         ctx: Context,
         text: String,
         onDone: (Outcome) -> Unit,
-    ) {
+    ): RedoHandle {
+        val handle = RedoHandle()
         val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
             onDone(Outcome(null, ctx.getString(R.string.redo_no_cleanup_provider)))
-            return
+            return handle
         }
         val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString(AppPrefs.KEY_REASONING, "off"))
         val request =
@@ -46,7 +48,8 @@ object RedoCleanup {
                 keepTerms = DictionaryManager.outputTerms(ctx),
                 toneInstruction = "",
             )
-        ProviderChain(ProviderConfig.Purpose.CHAT, chain, PrefsHealthStore(prefs))
+        handle.chain =
+            ProviderChain(ProviderConfig.Purpose.CHAT, chain, PrefsHealthStore(prefs))
             .runCleanup(CloudChatTransport(ctx), request) { o ->
                 onDone(
                     when (o) {
@@ -66,6 +69,7 @@ object RedoCleanup {
                     },
                 )
             }
+        return handle
     }
 
     /** Coroutine adapter for non-View callers, such as the Compose history screen. */
@@ -74,8 +78,10 @@ object RedoCleanup {
         text: String,
     ): Outcome =
         suspendCancellableCoroutine { continuation ->
-            run(ctx, text) { outcome ->
-                if (continuation.isActive) continuation.resume(outcome)
-            }
+            val handle =
+                run(ctx, text) { outcome ->
+                    if (continuation.isActive) continuation.resume(outcome)
+                }
+            continuation.invokeOnCancellation { handle.cancel() }
         }
 }

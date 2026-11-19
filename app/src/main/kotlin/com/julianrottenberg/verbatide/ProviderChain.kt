@@ -8,6 +8,28 @@ fun interface Cancellable {
     fun cancel()
 }
 
+/**
+ * Cancels a redo (History's re-transcribe or re-run cleanup) wherever it is:
+ * the provider chain once it has started, or an on-device decode at its next
+ * chunk via [wanted].
+ */
+class RedoHandle : Cancellable {
+    @Volatile private var cancelled = false
+
+    @Volatile var chain: Cancellable? = null
+        set(value) {
+            field = value
+            if (cancelled) value?.cancel()
+        }
+
+    val wanted: Boolean get() = !cancelled
+
+    override fun cancel() {
+        cancelled = true
+        chain?.cancel()
+    }
+}
+
 /** What one provider answered, whatever the purpose. [error] is a raw provider string: never persist it. */
 data class Reply(
     val text: String?,

@@ -63,20 +63,39 @@ object DictionaryManager {
                     }.filter { it.pattern.isNotBlank() }
                     .sortedBy { it.pattern.lowercase() }
             } catch (_: Exception) {
+                // Unreadable: set it aside before anything saves over it, so
+                // the next edit cannot turn a damaged file into an empty one.
+                runCatching { f.copyTo(File(f.parentFile, f.name + ".corrupt"), overwrite = true) }
+                runCatching { f.delete() }
                 emptyList()
             }
         }
 
+    /**
+     * Writes the whole dictionary through a temp file and a rename, so a full
+     * disk or a crash mid-write leaves the previous file intact. False when
+     * nothing was saved; callers must not show the change as done then.
+     */
     fun save(
         ctx: Context,
         list: List<DictEntry>,
-    ) {
-        val f = file(ctx)
-        try {
-            f.writeText(toJson(list))
-        } catch (_: Exception) {
+    ): Boolean =
+        synchronized(this) {
+            val f = file(ctx)
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            try {
+                tmp.writeText(toJson(list))
+                if (!tmp.renameTo(f)) {
+                    tmp.delete()
+                    false
+                } else {
+                    true
+                }
+            } catch (_: Exception) {
+                runCatching { tmp.delete() }
+                false
+            }
         }
-    }
 
     /** The dictionary file's format, shared with backups. */
     fun toJson(list: List<DictEntry>): String {
@@ -111,23 +130,26 @@ object DictionaryManager {
         }.getOrElse { emptyList() }
     }
 
+    /** Adds or replaces [entry]; false when the file could not be written. */
     fun upsert(
         ctx: Context,
         entry: DictEntry,
-    ) {
-        val cur = load(ctx).toMutableList()
-        val ix = cur.indexOfFirst { it.id == entry.id }
-        if (ix >= 0) cur[ix] = entry else cur.add(entry)
-        save(ctx, cur)
-    }
+    ): Boolean =
+        synchronized(this) {
+            val cur = load(ctx).toMutableList()
+            val ix = cur.indexOfFirst { it.id == entry.id }
+            if (ix >= 0) cur[ix] = entry else cur.add(entry)
+            save(ctx, cur)
+        }
 
+    /** False when the file could not be written. */
     fun remove(
         ctx: Context,
         id: Long,
-    ) {
-        val cur = load(ctx).filter { it.id != id }
-        save(ctx, cur)
-    }
+    ): Boolean =
+        synchronized(this) {
+            save(ctx, load(ctx).filter { it.id != id })
+        }
 
     /**
      * The spellings the user wants to see in output: the replacement when set,

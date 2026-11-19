@@ -128,18 +128,19 @@ object ModelDownloader {
     fun isInstalled(ctx: Context, model: Model) = isInstalled(modelsDir(ctx), model)
 
     /**
-     * A model is installed when its completion marker names it, or — for users
-     * who downloaded before markers existed — when every file the recognizer
-     * needs is present. The second case writes the marker so the check is cheap
-     * next time.
+     * A model is installed when every file the recognizer needs is present.
+     * The completion marker records a verified install (written after the
+     * archive's hash check and extraction); it is not enough on its own, so a
+     * directory whose files were removed later does not count. A complete
+     * directory from before markers existed gets one.
      */
     internal fun isInstalled(modelsDir: File, model: Model): Boolean {
         val dir = File(modelsDir, model.archive)
-        if (!dir.isDirectory) return false
-        val marker = File(dir, MARKER)
-        if (marker.isFile && runCatching { marker.readText().trim() }.getOrDefault("") == model.archive) return true
         if (!looksComplete(dir)) return false
-        runCatching { marker.writeText(model.archive) }
+        val marker = File(dir, MARKER)
+        if (!(marker.isFile && runCatching { marker.readText().trim() }.getOrDefault("") == model.archive)) {
+            runCatching { marker.writeText(model.archive) }
+        }
         return true
     }
 

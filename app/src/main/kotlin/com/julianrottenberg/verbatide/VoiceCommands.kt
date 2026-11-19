@@ -29,17 +29,16 @@ object VoiceCommands {
         ) : Command
     }
 
+    // Only phrases nobody sends as a message on their own. "Delete it",
+    // "remove that" and the like are ordinary replies ("Delete it." to a
+    // colleague) and would wipe the previous dictation instead of being typed.
     private val DELETE_PHRASES =
         setOf(
             "delete that",
-            "delete this",
-            "delete it",
             "scratch that",
             "scratch this",
             "undo that",
             "undo this",
-            "remove that",
-            "remove this",
             "delete last sentence",
             "delete the last sentence",
             "delete that sentence",

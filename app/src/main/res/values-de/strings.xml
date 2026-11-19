@@ -46,6 +46,7 @@
     <string name="home_setup_engine_cloud">Füge einen API-Schlüssel für einen Cloud-Anbieter hinzu.</string>
     <string name="home_setup_engine_recommended">Empfohlen für die Sprache deines Telefons: %1$s, %2$d MB. Läuft auf dem Telefon, also privat und auch offline.</string>
     <string name="home_setup_engine_other">Andere Optionen</string>
+    <string name="home_setup_engine_large">Das ist ein großer Download, also am besten über WLAN. Unter „Andere Optionen“ gibt es kleinere Modelle.</string>
     <string name="model_quality_parakeet_small">Englisch · schnell und genau</string>
     <string name="model_quality_parakeet_v3">25 europäische Sprachen, darunter Deutsch und Französisch · am genauesten, braucht ein aktuelles Telefon</string>
     <string name="model_quality_whisper">99 Sprachen, automatisch erkannt · langsamer</string>
@@ -434,6 +435,7 @@
 
     <!-- Dictionary -->
     <string name="dictionary_title">Wörterbuch</string>
+    <string name="dictionary_save_failed">Das Wörterbuch konnte nicht gespeichert werden. Vielleicht ist der Speicher voll. Es wurde nichts geändert.</string>
     <string name="dictionary_deleted">„%1$s“ gelöscht</string>
     <string name="dictionary_use">Wörterbuch verwenden</string>
     <string name="dictionary_enabled">Aktiv für Transkription und Ersetzungen</string>
@@ -468,7 +470,7 @@
     <string name="personalize_tones">App-Schreibstile</string>
     <string name="personalize_tones_hint">Lege einen Schreibstil pro App fest</string>
     <string name="personalize_voice_title">Sprachbefehle</string>
-    <string name="personalize_voice_footer">Sage „neue Zeile“ oder „neuer Absatz“ im Diktat, um einen Umbruch einzufügen. Sage nur „lösche das“, um zu entfernen, was Verbatide zuletzt eingefügt hat. Schalte das aus, wenn du diese Wörter wörtlich diktieren musst.</string>
+    <string name="personalize_voice_footer">Sag „neue Zeile“ oder „neuer Absatz“ mitten im Diktat für einen Umbruch. Sag nur „lösch das“, „streich das“ oder „rückgängig“, um das zuletzt Eingefügte zu entfernen (es bleibt im Verlauf). Schalte das aus, wenn du diese Wörter wörtlich diktieren willst.</string>
     <string name="personalize_bubble_title">Diktier-Blase</string>
     <string name="personalize_bubble_large">Größere Blase</string>
     <string name="personalize_bubble_large_sub">Besser zu sehen und zu treffen. Gilt sofort.</string>
@@ -788,6 +790,7 @@
     <string name="redo_no_stt_provider">Kein Transkriptionsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Transkription hinzu.</string>
     <string name="service_transcription_failed">Transkription fehlgeschlagen: %1$s</string>
     <string name="service_deleted_last">Letztes Diktat gelöscht</string>
+    <string name="service_deleted_last_in_history">Letztes Diktat gelöscht. Es ist noch im Verlauf.</string>
     <string name="service_nothing_to_delete">Hier gibt es nichts zu löschen</string>
     <string name="service_cleaning">Wird aufgeräumt…</string>
     <string name="service_outcome_copied">Du hast das Feld verlassen, der Text liegt in der Zwischenablage. Füge ihn dort ein, wo du ihn haben willst.</string>

@@ -6,12 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * Backup-provider usage check.
@@ -35,13 +33,7 @@ object QuotaChecker {
     const val DAY_MS = 24L * 60 * 60 * 1000
 
     /** Short timeouts: this runs in the background and must never linger. */
-    private val client =
-        OkHttpClient
-            .Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .build()
+    private val client = Http.client(readSeconds = 20, writeSeconds = 10, connectSeconds = 10)
 
     /** Guard against two concurrent probe runs — a CAS, so races lose cleanly. */
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -138,7 +130,7 @@ object QuotaChecker {
         runInBackground(app, null)
     }
 
-    /** User setting (Diagnostics), on by default. */
+    /** User setting (Diagnostics); off by default, see [DEF_DAILY_CHECK]. */
     const val KEY_DAILY_CHECK = "usage_check_daily"
 
     /**

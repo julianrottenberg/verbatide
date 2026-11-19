@@ -398,7 +398,18 @@ object SecurePrefs {
             if (s.length >= 8 && out.contains(s)) out = out.replace(s, "[redacted]")
         }
         return out
-            .replace(Regex("""\b(sk|gsk|xai|pplx|hf)[-_][A-Za-z0-9_\-]{8,}"""), "[redacted]")
+            // Prefixed keys: OpenAI/OpenRouter/NanoGPT (sk-…), Groq, xAI,
+            // Perplexity, Hugging Face, Together (tgp_…).
+            .replace(Regex("""\b(sk|gsk|xai|pplx|hf|tgp)[-_][A-Za-z0-9_\-]{8,}"""), "[redacted]")
+            // JWTs (MiniMax).
             .replace(Regex("""eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"""), "[redacted]")
+            // fal.ai: key id (a UUID) and secret.
+            .replace(Regex("""\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:[0-9a-fA-F]{16,}\b"""), "[redacted]")
+            // Anything an echo labels as a credential, whatever its shape
+            // (Mistral and Venice keys are bare random strings).
+            .replace(
+                Regex("""(?i)\b(bearer|api[_-]?key|x-api-key|token|authorization)(["'\s:=]+)(?!\[redacted])[A-Za-z0-9._~+/\-]{16,}"""),
+                "$1$2[redacted]",
+            )
     }
 }

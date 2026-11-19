@@ -346,7 +346,7 @@ class DictationPipelineTest {
         assertTrue(field.inserts.isEmpty())
         assertTrue(recording.recorded.isEmpty())
         assertEquals(listOf("rec-1"), recording.discarded)
-        assertEquals(listOf("service_deleted_last" to 2500L), ui.finished)
+        assertEquals(listOf("service_deleted_last_in_history" to 2500L), ui.finished)
     }
 
     @Test fun `delete that with nothing to delete says so`() {

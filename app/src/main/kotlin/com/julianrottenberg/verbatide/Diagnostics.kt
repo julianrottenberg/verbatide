@@ -87,6 +87,36 @@ object LogStore {
                 pendingLines.clear()
                 queued.forEach { appendToFile(f, it) }
             }
+            installCrashFlush()
+        }
+    }
+
+    /** Writes the batched lines now (service shutdown, or a crash about to end the process). */
+    fun flush() {
+        synchronized(this) {
+            val file = pendingFile ?: return
+            if (pendingLines.isEmpty()) return
+            val batch = pendingLines.toList()
+            pendingLines.clear()
+            sinceTrim = 0
+            appendToFile(file, batch.joinToString("\n"))
+        }
+    }
+
+    @Volatile private var crashFlushInstalled = false
+
+    /**
+     * A crash would otherwise take the last unwritten batch (up to 24 lines,
+     * the ones that explain it) with it. Flush, then hand the exception to
+     * whatever handler was there before.
+     */
+    private fun installCrashFlush() {
+        if (crashFlushInstalled) return
+        crashFlushInstalled = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { flush() }
+            previous?.uncaughtException(t, e)
         }
     }
 

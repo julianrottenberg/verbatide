@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
 
 class ModelFilesTest {
@@ -90,5 +91,27 @@ class ModelFilesTest {
         assertEquals("en", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base.en", "de"))
         assertEquals("", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base", "auto"))
         assertEquals("de", LocalTranscriber.whisperLanguage("sherpa-onnx-whisper-base", "de"))
+    }
+
+    @Test fun `only loadable model directories count as installed`() {
+        val models = Files.createTempDirectory("models").toFile()
+        val catalog = MODEL_CATALOG.first().archive
+        // A marker but no model files: not installed.
+        File(models, catalog).apply { mkdirs() }.resolve(".complete").writeText(catalog)
+        // A hand-pushed whisper model with all its files: installed.
+        File(models, "my-whisper").apply {
+            mkdirs()
+            resolve("tiny-tokens.txt").writeText("x")
+            resolve("tiny-encoder.int8.onnx").writeText("x")
+            resolve("tiny-decoder.int8.onnx").writeText("x")
+        }
+        // An extraction cut off after the first graph: not installed.
+        File(models, "half-done").apply {
+            mkdirs()
+            resolve("tokens.txt").writeText("x")
+            resolve("encoder.onnx").writeText("x")
+        }
+        assertEquals(listOf("my-whisper"), LocalTranscriber.installedModels(models))
+        models.deleteRecursively()
     }
 }

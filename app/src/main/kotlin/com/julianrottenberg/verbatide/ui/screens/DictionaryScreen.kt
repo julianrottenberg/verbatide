@@ -63,6 +63,11 @@ fun DictionaryScreen(nav: AppNav) {
         onPauseOrDispose {}
     }
     LaunchedEffect(viewModel) {
+        viewModel.saveFailures.collect {
+            snackbarHostState.showSnackbar(resources.getString(R.string.dictionary_save_failed), withDismissAction = true)
+        }
+    }
+    LaunchedEffect(viewModel) {
         viewModel.deletions.collect { deleted ->
             val result =
                 snackbarHostState.showSnackbar(
