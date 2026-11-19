@@ -40,10 +40,16 @@ class AdvancedSettingsMigrationTest {
         assertTrue(AdvancedSettings.shown(prefs))
     }
 
-    @Test fun `an install with a changed cleanup level starts shown`() {
-        prefs.edit().putString(CleanupLevel.KEY, CleanupLevel.POLISHED.key).commit()
+    @Test fun `an install that turned the wording guard off starts shown`() {
+        prefs.edit().putBoolean(CleanupLevel.KEY_GUARD, !CleanupLevel.DEF_GUARD).commit()
         AdvancedSettings.migrate(ctx)
         assertTrue(AdvancedSettings.shown(prefs))
+    }
+
+    @Test fun `a changed cleanup level alone keeps it hidden, the level is a basic setting`() {
+        prefs.edit().putString(CleanupLevel.KEY, CleanupLevel.POLISHED.key).commit()
+        AdvancedSettings.migrate(ctx)
+        assertFalse(AdvancedSettings.shown(prefs))
     }
 
     @Test fun `a key behind the first provider starts shown`() {

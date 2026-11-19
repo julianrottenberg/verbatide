@@ -35,8 +35,8 @@ class AdvancedSettingsTest {
         assertTrue(AdvancedSettings.differsFromDefaults(chat))
     }
 
-    @Test fun `cleanup levels, guard and reasoning are advanced`() {
-        assertTrue(AdvancedSettings.differsFromDefaults(FakePrefs(mapOf(CleanupLevel.KEY to CleanupLevel.POLISHED.key))))
+    @Test fun `the guard and reasoning are advanced, the cleanup level is basic`() {
+        assertFalse(AdvancedSettings.differsFromDefaults(FakePrefs(mapOf(CleanupLevel.KEY to CleanupLevel.POLISHED.key))))
         assertTrue(AdvancedSettings.differsFromDefaults(FakePrefs(mapOf(CleanupLevel.KEY_GUARD to false))))
         assertTrue(AdvancedSettings.differsFromDefaults(FakePrefs(mapOf(AppPrefs.KEY_REASONING to "low"))))
     }

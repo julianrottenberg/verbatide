@@ -75,26 +75,27 @@ class UiFlowsTest {
     }
 
     @Test fun `choosing a cleanup level stores it`() {
-        prefs.edit().putBoolean("use_post_processing", true).putBoolean(AdvancedSettings.KEY_SHOW, true).commit()
+        prefs.edit().putBoolean("use_post_processing", true).commit()
         show { CleanupScreen(it) }
         compose.onNodeWithText("Exact").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(CleanupLevel.EXACT, CleanupLevel.current(prefs))
     }
 
-    @Test fun `basic cleanup hides levels, guard and reasoning until advanced is switched on`() {
+    @Test fun `basic cleanup shows the levels and hides guard and reasoning until advanced is switched on`() {
         prefs.edit().putBoolean("use_post_processing", true).commit()
         show { CleanupScreen(it) }
         idleIo()
-        compose.onAllNodesWithText("Light (recommended)").assertCountEquals(0)
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Light (recommended)"))
+        compose.onNodeWithText("Light (recommended)").assertIsDisplayed()
         compose.onAllNodesWithText("Protect my wording").assertCountEquals(0)
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
         compose.onNodeWithText("Advanced settings are hidden").assertIsDisplayed()
         compose.onNodeWithText("Advanced settings are hidden").performClick()
         idleIo()
         assertTrue(AdvancedSettings.shown(prefs))
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Light (recommended)"))
-        compose.onNodeWithText("Light (recommended)").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Protect my wording"))
+        compose.onNodeWithText("Protect my wording").assertIsDisplayed()
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are shown"))
         compose.onNodeWithText("Advanced settings are shown").assertIsDisplayed()
     }

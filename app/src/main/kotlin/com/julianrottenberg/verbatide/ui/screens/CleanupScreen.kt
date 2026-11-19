@@ -111,7 +111,7 @@ fun CleanupScreen(nav: AppNav) {
                     },
                 ),
         )
-        if (enabled && advanced) {
+        if (enabled) {
             settingsGroup(
                 title = resources.getString(R.string.cleanup_levels_title),
                 key = "levels",
@@ -140,6 +140,8 @@ fun CleanupScreen(nav: AppNav) {
                             emptyList()
                         },
             )
+        }
+        if (enabled && advanced) {
             settingsGroup(
                 title = resources.getString(R.string.cleanup_safety_title),
                 key = "guard",

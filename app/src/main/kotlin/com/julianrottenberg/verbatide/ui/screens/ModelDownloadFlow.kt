@@ -68,7 +68,7 @@ fun rememberModelDownloadFlow(vm: TranscriptionViewModel): ModelDownloadFlow {
             ModelDownloadFlow(
                 start = { model ->
                     vm.download(model)
-                    askForNotificationsOnce(context) { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    askForNotificationsOnce(context) { permission -> notificationPermission.launch(permission) }
                 },
                 metered = { isActiveNetworkMetered(context) },
             )
@@ -94,14 +94,14 @@ fun rememberModelDownloadFlow(vm: TranscriptionViewModel): ModelDownloadFlow {
 
 private fun askForNotificationsOnce(
     context: Context,
-    ask: () -> Unit,
+    ask: (permission: String) -> Unit,
 ) {
     if (Build.VERSION.SDK_INT < 33) return
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
     val prefs = AppPrefs.of(context)
     if (prefs.getBoolean(AppPrefs.KEY_ASKED_NOTIFICATIONS, false)) return
     prefs.edit().putBoolean(AppPrefs.KEY_ASKED_NOTIFICATIONS, true).apply()
-    ask()
+    ask(Manifest.permission.POST_NOTIFICATIONS)
 }
 
 /** True when the active network charges by the byte. Cheap and non-blocking. */

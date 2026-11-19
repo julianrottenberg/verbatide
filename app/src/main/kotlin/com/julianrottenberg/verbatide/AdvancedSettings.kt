@@ -7,10 +7,10 @@ import android.content.SharedPreferences
  * The "Show advanced settings" switch and the rule for its first value.
  *
  * Basic screens show what most people set once: engine, model, provider and
- * key, language, cleanup on or off, history and privacy. Advanced adds what is
- * for tuning: fallback order, keys for providers behind the first, model
- * overrides, cleanup levels, the wording guard and reasoning, the cloud
- * fallback, size limits and the WebDAV backup.
+ * key, language, cleanup on or off and how much it changes, history and
+ * privacy. Advanced adds what is for tuning: fallback order, keys for providers
+ * behind the first, model overrides, the wording guard and reasoning, the
+ * cloud fallback, size limits and the WebDAV backup.
  *
  * Hiding a control never changes what it does. So an install that already
  * differs from the defaults in any of those starts with the switch on
@@ -51,7 +51,6 @@ object AdvancedSettings {
         }
         val overrides = prefs.all.filter { (k, v) -> (k.startsWith("stt_model_override") || k.startsWith("chat_model_override")) && !(v as? String).isNullOrBlank() }
         return overrides.isNotEmpty() ||
-            CleanupLevel.current(prefs) != CleanupLevel.DEFAULT ||
             prefs.getBoolean(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD) != CleanupLevel.DEF_GUARD ||
             prefs.getString(AppPrefs.KEY_REASONING, "off") != "off" ||
             prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false) ||
