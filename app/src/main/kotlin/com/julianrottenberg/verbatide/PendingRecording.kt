@@ -16,25 +16,39 @@ class PendingRecording(
 
     @Volatile private var durMs: Int = 0
 
+    /** The dictation (attempt token) the current handle belongs to. Tokens only grow. */
+    private var owner: Long = Long.MIN_VALUE
+
     /** Takes the handle: the caller now owns the file and its in-flight mark. */
+    @Synchronized
     private fun detach(): String? {
         val old = id
         id = null
         durMs = 0
+        owner = Long.MIN_VALUE
         return old
     }
 
     /**
      * Deletes the kept file of a dictation that will get no history entry (it
-     * was cancelled, silent, a command, or superseded). The handle is taken at
-     * once, so a later dictation's file is never the one deleted; the disk
-     * work happens on a worker thread.
+     * was cancelled, silent, a command, or superseded). With [owner], only
+     * that dictation's file: a slow stage of an old dictation that notices it
+     * is stale must not delete the audio of the one now running. The handle
+     * is taken at once; the disk work happens on a worker thread.
      */
-    override fun discard() {
-        val old = detach() ?: return
+    override fun discard(owner: Long?) {
+        val old =
+            synchronized(this) {
+                if (owner != null && owner != this.owner) return
+                detach()
+            } ?: return
+        deleteLater(old)
+    }
+
+    private fun deleteLater(id: String) {
         thread(name = "verbatide-history") {
-            RecordingStore.delete(ctx, old)
-            RecordingStore.releaseInFlight(old)
+            RecordingStore.delete(ctx, id)
+            RecordingStore.releaseInFlight(id)
         }
     }
 
@@ -44,8 +58,15 @@ class PendingRecording(
         return RecordingStore.enabled(p) && HistoryManager.enabled(p)
     }
 
-    /** Writes [wav] when the user opted into keeping audio. The id is only published once the write worked. */
-    override fun save(wav: ByteArray) {
+    /**
+     * Writes [wav] for dictation [owner] when the user opted into keeping
+     * audio. The id is only published once the write worked, and never over
+     * the handle of a newer dictation: a stale save deletes its own file.
+     */
+    override fun save(
+        wav: ByteArray,
+        owner: Long,
+    ) {
         val p = AppPrefs.of(ctx)
         if (!RecordingStore.enabled(p) || !HistoryManager.enabled(p)) return
         val newId = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
@@ -56,8 +77,20 @@ class PendingRecording(
             RecordingStore.releaseInFlight(newId)
             return
         }
-        id = newId
-        durMs = (wav.size - 44).coerceAtLeast(0) / 32
+        val superseded =
+            synchronized(this) {
+                if (this.owner > owner) {
+                    true
+                } else {
+                    // An older handle still held here was never claimed by an entry.
+                    id?.takeIf { this.owner < owner }?.let { deleteLater(it) }
+                    id = newId
+                    durMs = (wav.size - 44).coerceAtLeast(0) / 32
+                    this.owner = owner
+                    false
+                }
+            }
+        if (superseded) deleteLater(newId)
     }
 
     /** A history record for one dictation; the timestamp is set on delivery. Checks the file on disk. */

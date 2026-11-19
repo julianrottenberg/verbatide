@@ -54,9 +54,14 @@ interface RecordingSink {
 
     fun wanted(): Boolean
 
-    fun save(wav: ByteArray)
+    /** Keeps [wav] for dictation [owner] (its attempt token). */
+    fun save(
+        wav: ByteArray,
+        owner: Long,
+    )
 
-    fun discard()
+    /** Deletes the kept audio; with [owner], only if it belongs to that dictation. */
+    fun discard(owner: Long? = null)
 
     fun entry(
         text: String,
@@ -257,9 +262,9 @@ class DictationPipeline<F>(
         }
         // Keep audio for local dictations too, when the user opted in (and
         // only then pay for a WAV copy of the recording).
-        if (recording.wanted()) recording.save(WavWriter.encode(pcm))
+        if (recording.wanted()) recording.save(WavWriter.encode(pcm), token)
         if (token != attemptToken) {
-            recording.discard()
+            recording.discard(token)
             return
         }
         val localModel = local.modelName()
@@ -267,7 +272,7 @@ class DictationPipeline<F>(
             val t0 = clock.elapsedMs()
             val text = local.transcribe(pcm) { token == attemptToken }
             if (token != attemptToken) {
-                recording.discard()
+                recording.discard(token)
                 return
             }
             if (text == null) {
@@ -328,7 +333,11 @@ class DictationPipeline<F>(
         if (fromLocalFallback) ui.progress(strings.get(R.string.service_local_fallback, usable.first().displayName))
         // Keep the audio once, before the first request, so a failed dictation
         // can be retried from history.
-        recording.save(wav)
+        recording.save(wav, token)
+        if (token != attemptToken) {
+            recording.discard(token)
+            return
+        }
         val language = prefs.getString("stt_language", "auto")
         val vocabulary = lookups.outputTerms()
         threads.post { startStt(wav, usable, language, vocabulary, token, fromLocalFallback) }
@@ -374,6 +383,8 @@ class DictationPipeline<F>(
         if (recording.id != null) {
             // entry() checks the file on disk: off the main thread.
             threads.background("verbatide-history") {
+                // A cancel since the last reply: the dictation gets no entry.
+                if (token != attemptToken) return@background
                 recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary))
             }
         }
@@ -444,11 +455,11 @@ class DictationPipeline<F>(
         when (prepared) {
             TranscriptProcessor.Prepared.Silent -> {
                 // Nothing was said: no entry, so no kept recording either.
-                recording.discard()
+                recording.discard(token)
                 finish(token, strings.get(R.string.service_no_speech))
             }
             TranscriptProcessor.Prepared.DeleteLast -> {
-                recording.discard()
+                recording.discard(token)
                 threads.post {
                     if (token != attemptToken) return@post
                     val ok = field.deleteLast()
@@ -462,7 +473,7 @@ class DictationPipeline<F>(
             is TranscriptProcessor.Prepared.Break -> {
                 // A bare "new paragraph" / "new line" is not dictation: insert
                 // the break, no history entry, and no kept recording either.
-                recording.discard()
+                recording.discard(token)
                 deliver(token, prepared.text, entry = null, message = null)
             }
             is TranscriptProcessor.Prepared.Dictation -> {

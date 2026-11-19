@@ -91,16 +91,29 @@ private class FakeRecording : RecordingSink {
 
     override fun wanted() = keep
 
-    override fun save(wav: ByteArray) {
+    private var owner = Long.MIN_VALUE
+
+    override fun save(
+        wav: ByteArray,
+        owner: Long,
+    ) {
         if (!keep) return
         val newId = "rec-${++count}"
         saved += newId
+        if (this.owner > owner) {
+            discarded += newId
+            return
+        }
+        id?.let { discarded += it }
         id = newId
+        this.owner = owner
     }
 
-    override fun discard() {
+    override fun discard(owner: Long?) {
+        if (owner != null && owner != this.owner) return
         val old = id ?: return
         id = null
+        this.owner = Long.MIN_VALUE
         discarded += old
     }
 
@@ -124,6 +137,7 @@ private class FakeRecording : RecordingSink {
 
     override fun record(e: HistoryEntry) {
         id = null
+        owner = Long.MIN_VALUE
         recorded += e
     }
 }
@@ -539,7 +553,9 @@ class DictationPipelineTest {
         local.onLoad = { pipeline.cancel() }
         dictate()
         assertTrue(stt.calls.isEmpty())
-        assertEquals("rec-1", recording.id)
+        // The fallback notices the cancel right after saving and drops its own audio.
+        assertEquals(listOf("rec-1"), recording.discarded)
+        assertNull(recording.id)
 
         local.ready = true
         local.onLoad = {}
@@ -547,5 +563,28 @@ class DictationPipelineTest {
         assertEquals(listOf("rec-1"), recording.discarded)
         assertEquals("rec-2", recording.recorded.single().recording)
         assertNull(recording.id)
+    }
+
+    @Test fun `a slow old decode that turns stale never deletes the newer dictation's audio`() {
+        // Dictation 1 is still decoding when the user records dictation 2,
+        // which saves its audio and waits for cleanup. When dictation 1's
+        // decode returns it is stale and discards: only its own audio.
+        useCleanup()
+        local.text = "first"
+        var nested = false
+        local.onDecode = {
+            if (!nested) {
+                nested = true
+                local.text = "second"
+                dictate(target = "com.example.chat")
+            }
+        }
+        dictate()
+        assertEquals(listOf("rec-1"), recording.discarded)
+        assertEquals("rec-2", recording.id)
+
+        answer(chat, 0, "Second.")
+        assertEquals("rec-2", recording.recorded.single().recording)
+        assertEquals(listOf("com.example.chat" to "Second."), field.inserts)
     }
 }
