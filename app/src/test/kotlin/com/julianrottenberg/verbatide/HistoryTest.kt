@@ -33,8 +33,7 @@ class HistoryTest {
         store.removeByTs(ts(2))
 
         // Cap that fits exactly two equal-sized entries.
-        val entries = JSONArray(file.readText())
-        val oneSize = entries.getJSONObject(0).toString().length + 2L
+        val oneSize = file.readLines().first { it.isNotBlank() }.length + 1L
         val cap = oneSize * 2
 
         store.append(entry(ts(5), "e5"), now = ts(10), maxBytes = cap, maxDays = 0)
@@ -52,7 +51,7 @@ class HistoryTest {
         val store = HistoryManager.HistoryStore(file, FakePrefs())
         for (i in 1..3) store.append(entry(ts(i), "e$i"), now = ts(10), maxBytes = 0, maxDays = 0)
 
-        fun order() = JSONArray(file.readText()).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).getLong("ts") } }
+        fun order() = file.readLines().filter { it.isNotBlank() }.map { org.json.JSONObject(it).getLong("ts") }
 
         assertEquals(listOf(ts(1), ts(2), ts(3)), order())
 
@@ -83,13 +82,13 @@ class HistoryTest {
         val file = tempFile()
         val store = HistoryManager.HistoryStore(file, FakePrefs())
 
-        // An unparseable file is moved aside by any read.
-        file.writeText("{not json")
+        // An unreadable line is moved aside by any read.
+        file.writeText("{not json\n")
         assertTrue(store.load().isEmpty())
 
         val (main, corrupt, temp) = HistoryManager.filesFor(file)
-        assertTrue("history file should have been renamed: $corrupt", corrupt.isFile)
-        assertFalse(main.isFile)
+        assertTrue("the damaged line should be kept aside: $corrupt", corrupt.readText().contains("{not json"))
+        assertFalse(main.readText().contains("{not json"))
         temp.writeText("partial")
 
         store.clear()
@@ -132,5 +131,39 @@ class HistoryTest {
         } finally {
             dir.setWritable(true)
         }
+    }
+
+    @Test
+    fun `an append writes one line instead of rewriting the file`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        store.append(entry(ts(1), "e1"), now = ts(10), maxBytes = 0, maxDays = 0)
+        val before = file.readText()
+        val result = store.append(entry(ts(2), "e2"), now = ts(10), maxBytes = 0, maxDays = 0)
+        assertTrue(file.readText().startsWith(before))
+        assertEquals(2, file.readLines().count { it.isNotBlank() })
+        org.junit.Assert.assertNull("no retention pass was needed", result!!.kept)
+    }
+
+    @Test
+    fun `the old single-array format is converted on the next write`() {
+        val file = tempFile()
+        file.writeText(JSONArray().put(entryJson(entry(ts(2), "old2"))).put(entryJson(entry(ts(1), "old1"))).toString())
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        assertEquals(listOf("old2", "old1"), store.load().map { it.text })
+        store.append(entry(ts(3), "new"), now = ts(10), maxBytes = 0, maxDays = 0)
+        assertFalse(file.readText().trimStart().startsWith("["))
+        assertEquals(listOf("new", "old2", "old1"), store.load().map { it.text })
+    }
+
+    @Test
+    fun `a damaged line costs only that line`() {
+        val file = tempFile()
+        val store = HistoryManager.HistoryStore(file, FakePrefs())
+        store.append(entry(ts(1), "keep1"), now = ts(10), maxBytes = 0, maxDays = 0)
+        // Cut off mid-line, without a trailing newline, as a crash would leave it.
+        file.appendText("{\"ts\": 2, \"text\": \"cut off by a cra")
+        store.append(entry(ts(3), "keep3"), now = ts(10), maxBytes = 0, maxDays = 0)
+        assertEquals(setOf("keep1", "keep3"), store.load().map { it.text }.toSet())
     }
 }

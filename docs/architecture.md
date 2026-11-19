@@ -77,7 +77,7 @@ WhisperAccessibilityService (AccessibilityService)   state machine + pipeline
 | `EncryptedSharedPreferences("phonewhisper_secure")` | API keys, owner stamps | Until cleared |
 | `SharedPreferences("app_tones")` | Tone definitions, custom tones, per-app mappings | Until cleared |
 | `files/dictionary.json` | Dictionary entries | Until deleted |
-| `files/transcription_history.json` | Transcripts and metadata | 90 days / 50 MB |
+| `files/transcription_history.json` (JSON Lines, one dictation per line) | Transcripts and metadata | 90 days / 50 MB |
 | `files/recordings/<id>.wav` | Optional kept audio | Off by default; 50 files when on |
 | `files/verbatide.log` | Diagnostic log | 400 lines / 256 KB |
 | `files/models/<archive>/` | sherpa-onnx models, with a `.complete` marker | Until deleted |
