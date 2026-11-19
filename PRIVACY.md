@@ -147,6 +147,6 @@ This policy describes the app as built from this repository. If the data flows c
 
 ## Contact
 
-Questions and corrections: open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>.
+Questions and corrections: open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues>. Privacy or security problems you would rather not post publicly: **privacy@julianrottenberg.com**.
 
 Built on Phone Whisper by kafkasl.

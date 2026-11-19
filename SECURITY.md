@@ -12,8 +12,7 @@ Only the current `0.11.x` series is supported. The version is the `versionName` 
 
 Please do not post exploit details in a public issue.
 
-1. Open an issue at <https://git.julianrottenberg.com/julianrottenberg/verbatide/issues> that says you have a security report and asks for a private channel. Include nothing sensitive in that issue: no payload, no key, no affected third-party app details.
-2. You will get a channel for the details and for coordinating a fix and disclosure.
+Email the report to **privacy@julianrottenberg.com**. Include the version (**Settings › About**), what an attacker can do, and the steps to reproduce it. Leave out any real API key or anyone's personal data; a placeholder is enough. You will get a reply on that address for the details and for coordinating a fix and its disclosure.
 
 There is no formal response-time guarantee; reports are handled on a best-effort basis. If the issue also affects Phone Whisper, report it to that project as well.
 
