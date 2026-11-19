@@ -125,7 +125,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ./gradlew assembleRelease       # release build; unsigned without the CI key
 ```
 
-The `Makefile` still assumes macOS Homebrew paths for `JAVA_HOME` and the SDK, so use `./gradlew` directly on Linux unless you adjust those variables. Release APKs are arm64-only; for an emulator build add `-Pverbatide.extraAbis=x86_64`.
+The `Makefile` takes `JAVA_HOME` and `ANDROID_HOME` from the environment (defaulting to the usual SDK location on macOS or Linux). Release APKs are arm64-only; for an emulator build add `-Pverbatide.extraAbis=x86_64`.
 
 Toolchain: AGP 9.5.1, Kotlin 2.4.21, Gradle 9.9.1, compileSdk 37, targetSdk 36, minSdk 30 (Android 11).
 

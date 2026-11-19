@@ -87,12 +87,12 @@
         <tr><td>Mistral</td><td><code>api.mistral.ai</code></td></tr>
         <tr><td>NanoGPT</td><td><code>api.nano-gpt.com</code></td></tr>
         <tr><td>MiniMax</td><td><code>api.minimax.io</code></td></tr>
-        <tr><td>fal.ai</td><td><code>rest.fal.ai</code> (upload) and <code>queue.fal.run</code> (transcription)</td></tr>
+        <tr><td>fal.ai</td><td><code>rest.fal.ai</code> (to start an upload), then the storage URL fal returns, over https (the audio itself), then <code>queue.fal.run</code> (transcription)</td></tr>
         <tr><td>Custom</td><td>the base URL you entered</td></tr>
       </tbody>
     </table>
 
-    <p>fal.ai is different from the others: the app uploads the WAV to fal's storage first, then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.</p>
+    <p>fal.ai is different from the others: the app asks <code>rest.fal.ai</code> for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.</p>
     <p>If you turn on <strong>Keep recordings</strong>, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are not encrypted. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.</p>
     <p><strong>On-device fallback:</strong> if the on-device model is missing or still loading, nothing is sent anywhere unless you enabled "Use the cloud if the model isn't ready". That setting is off by default. When it triggers, the app says so on screen and records the fact in the diagnostic log.</p>
 
@@ -135,7 +135,7 @@
         <tr><td>You dictate with cleanup on</td><td>Transcript inside <code>&lt;transcript&gt;</code> tags, prompt, language note, tone, dictionary spellings</td><td>Your cleanup provider</td></tr>
         <tr><td>You re-transcribe or re-run cleanup (on-device re-transcription sends nothing)</td><td>The kept WAV, or the selected transcript</td><td>The relevant provider chain</td></tr>
         <tr><td>You run a benchmark</td><td>Kept audio and/or text</td><td>Every provider being tested</td></tr>
-        <tr><td>Once per 24 hours if the cloud is in use (can be switched off), plus on demand</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
+        <tr><td>Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now)</td><td>A chat request whose user message is <code>ok</code>, at most 8 tokens</td><td>The providers in the chains you use</td></tr>
         <tr><td>You download a model</td><td>Nothing about you; a plain GET</td><td><code>github.com/k2-fsa/sherpa-onnx/releases</code></td></tr>
       </tbody>
     </table>

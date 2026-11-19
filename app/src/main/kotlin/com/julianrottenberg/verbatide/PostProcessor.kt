@@ -465,9 +465,9 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
         // MiniMax: thinking cannot be disabled (400 "requires adaptive thinking")
         // and effort defaults to `max`, which is nonsense for a 200-word cleanup.
         // Collapse OFF onto low, the fastest documented setting.
-        if (chatUrl.contains("minimax")) {
+        if (Hosts.isMiniMax(chatUrl)) {
             bodyJson.put(
-                AppPrefs.KEY_REASONING,
+                "reasoning_effort",
                 when (reasoning) {
                     Reasoning.DEFAULT, Reasoning.AUTO, Reasoning.OFF -> "low"
                     else -> reasoning.key
@@ -475,19 +475,19 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
             )
             return
         }
-        val isOpenRouter = chatUrl.contains("openrouter.ai")
-        val isTogether = chatUrl.contains("together.ai")
-        val isOpenAiFamily = chatUrl.contains("api.openai.com") || chatUrl.contains("api.groq.com")
+        val isOpenRouter = Hosts.isOpenRouter(chatUrl)
+        val isTogether = Hosts.isTogether(chatUrl)
+        val isOpenAiFamily = Hosts.isOpenAi(chatUrl) || Hosts.isGroq(chatUrl)
         // AUTO picks the lowest level each endpoint documents. Sending "none"
         // to a strict provider is a 400/422, so the "off" spike is only used
         // where the docs describe a toggle.
         if (reasoning == Reasoning.AUTO) {
             when {
                 isOpenRouter || isTogether -> bodyJson.put("reasoning", JSONObject().apply { put("enabled", false) })
-                chatUrl.contains("api.openai.com") -> bodyJson.put(AppPrefs.KEY_REASONING, "minimal")
-                isOpenAiFamily -> bodyJson.put(AppPrefs.KEY_REASONING, "low")
+                Hosts.isOpenAi(chatUrl) -> bodyJson.put("reasoning_effort", "minimal")
+                isOpenAiFamily -> bodyJson.put("reasoning_effort", "low")
                 // Mistral documents `none` as "minimal thinking".
-                chatUrl.contains("mistral") -> bodyJson.put(AppPrefs.KEY_REASONING, "none")
+                Hosts.isMistral(chatUrl) -> bodyJson.put("reasoning_effort", "none")
                 else -> Unit
             }
             return
@@ -500,7 +500,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
         }
         when {
             isOpenRouter -> bodyJson.put("reasoning", JSONObject().apply { put("effort", reasoning.key) })
-            isTogether || isOpenAiFamily -> bodyJson.put(AppPrefs.KEY_REASONING, reasoning.key)
+            isTogether || isOpenAiFamily -> bodyJson.put("reasoning_effort", reasoning.key)
             else -> Unit
         }
     }

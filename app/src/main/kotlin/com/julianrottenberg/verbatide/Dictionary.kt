@@ -161,8 +161,8 @@ object DictionaryManager {
 
     fun promptStyleFor(sttUrl: String): PromptStyle =
         when {
-            sttUrl.contains("api.openai.com") || sttUrl.contains("api.groq.com") -> PromptStyle.PROMPT_FIELD
-            sttUrl.contains("api.mistral.ai") -> PromptStyle.CONTEXT_BIAS
+            Hosts.isOpenAi(sttUrl) || Hosts.isGroq(sttUrl) -> PromptStyle.PROMPT_FIELD
+            Hosts.matches(sttUrl, "api.mistral.ai") -> PromptStyle.CONTEXT_BIAS
             else -> PromptStyle.NONE
         }
 

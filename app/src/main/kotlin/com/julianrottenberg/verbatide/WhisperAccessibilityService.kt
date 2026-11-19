@@ -177,7 +177,9 @@ class WhisperAccessibilityService : AccessibilityService() {
                 tracker.scheduleLater(300, 1000)
             }
 
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> tracker.schedule(150)
+            // Content changes stream in while anything scrolls or animates:
+            // re-check focus, but never walk the tree for them.
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> tracker.schedule(150, walk = false)
 
             // Other types aren't requested (accessibility_service_config.xml).
             else -> Unit

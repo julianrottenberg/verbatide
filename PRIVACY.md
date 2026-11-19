@@ -44,10 +44,10 @@ Audio is recorded only between your tap to start and your tap to stop. It is hel
 | Mistral | `api.mistral.ai` |
 | NanoGPT | `api.nano-gpt.com` |
 | MiniMax | `api.minimax.io` |
-| fal.ai | `rest.fal.ai` (upload) and `queue.fal.run` (transcription) |
+| fal.ai | `rest.fal.ai` (to start an upload), then the storage URL fal returns, over https (the audio itself), then `queue.fal.run` (transcription) |
 | Custom | the base URL you entered |
 
-fal.ai is different from the others: the app uploads the WAV to fal's storage first, then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.
+fal.ai is different from the others: the app asks `rest.fal.ai` for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.
 
 If you turn on **Keep recordings**, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are not encrypted. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.
 
@@ -103,7 +103,7 @@ Verbatide makes a network request only in these situations:
 | You dictate with cleanup on | Transcript inside `<transcript>` tags, prompt, language note, tone, dictionary spellings | Your cleanup provider |
 | You re-transcribe or re-run cleanup | The kept WAV (re-transcribed on the phone in on-device mode), or the selected transcript | The relevant provider chain; nothing for an on-device re-transcription |
 | You run a benchmark | Kept audio and/or text | Every provider being tested |
-| Once per 24 hours if the cloud is in use (can be switched off), plus on demand | A chat request whose user message is `ok`, at most 8 tokens | The providers in the chains you use |
+| Off by default. When you turn it on: once per 24 hours while the cloud is in use. Also on demand (Diagnostics › Check usage now) | A chat request whose user message is `ok`, at most 8 tokens | The providers in the chains you use |
 | You download a model | Nothing about you; a plain GET | `github.com/k2-fsa/sherpa-onnx/releases` |
 
 The daily usage check (off by default) exists because none of these providers offers a quota endpoint a phone can query. A 402 or 401 is the only honest signal that an account is dry, so the app asks each configured chat endpoint for a minimal completion. It reveals your IP address and that you use Verbatide to that provider; it carries no audio or transcript. Transcription-only providers (fal.ai) are not probed.

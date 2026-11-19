@@ -24,3 +24,36 @@ object Http {
             .writeTimeout(writeSeconds, TimeUnit.SECONDS)
             .build()
 }
+
+/**
+ * Which provider an endpoint URL belongs to, by host, for request quirks
+ * (form fields, reasoning parameters, vocabulary hints). Matching the host
+ * rather than any part of the URL keeps a Custom endpoint whose path merely
+ * mentions a provider ("/proxy/minimax/…") from getting that provider's
+ * request shape.
+ */
+object Hosts {
+    private fun host(url: String): String =
+        runCatching { java.net.URI(url.trim()).host?.lowercase(java.util.Locale.ROOT) }.getOrNull().orEmpty()
+
+    /** True when [url]'s host is [domain] or one of its subdomains. */
+    fun matches(
+        url: String,
+        domain: String,
+    ): Boolean {
+        val h = host(url)
+        return h == domain || h.endsWith(".$domain")
+    }
+
+    fun isTogether(url: String) = matches(url, "together.ai") || matches(url, "together.xyz")
+
+    fun isMiniMax(url: String) = matches(url, "minimax.io") || matches(url, "minimaxi.com") || matches(url, "minimax.chat")
+
+    fun isOpenAi(url: String) = matches(url, "api.openai.com")
+
+    fun isGroq(url: String) = matches(url, "api.groq.com")
+
+    fun isOpenRouter(url: String) = matches(url, "openrouter.ai")
+
+    fun isMistral(url: String) = matches(url, "mistral.ai")
+}

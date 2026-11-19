@@ -12,19 +12,22 @@ import android.view.accessibility.AccessibilityNodeInfo
 /**
  * Finds the field the user is dictating into and puts text there.
  *
- * Rules, each one fixing an audit finding:
+ * Rules:
  *  - The target is captured when recording STOPS ([captureTarget]) and text
  *    only ever goes into that node, and only while its app is still in front.
- *    The old code searched every window when the result arrived, seconds
- *    later, and walked through every EditText calling ACTION_FOCUS + paste
- *    until one accepted, so text could land in another app or another field.
+ *    Searching the windows again when the result arrives, seconds later,
+ *    could put the text into another app or another field.
  *  - Password fields are never a target and never show the bubble.
  *  - The clipboard is not touched when the field can take the text directly
- *    (empty field via ACTION_SET_TEXT). When a paste is needed, the clip is
+ *    (ACTION_SET_TEXT into an empty or plain field, see
+ *    [InsertionRules.canFillDirectly]). When a paste is needed, the clip is
  *    flagged sensitive (hidden from clipboard previews and keyboard history
  *    that honor the flag) and cleared again right after the paste, unless the
- *    user asked to keep a copy. If nothing could be inserted, the text stays
- *    on the clipboard and the caller tells the user to paste it.
+ *    user asked to keep a copy. That paste replaces whatever the user had
+ *    copied before: Android does not let a background service read the
+ *    clipboard, so the previous clip cannot be restored. If nothing could be
+ *    inserted, the text stays on the clipboard and the caller tells the user
+ *    to paste it.
  */
 class TextInjector(
     private val service: AccessibilityService,
@@ -79,9 +82,7 @@ class TextInjector(
         for (root in roots) {
             val node =
                 try {
-                    root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { isTextInput(it) }
-                        ?: root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)?.takeIf { it.isFocused && isTextInput(it) }
-                        ?: findFocusedInput(root)
+                    focusedInput(root, walk = true)
                 } catch (_: Exception) {
                     null
                 } ?: continue
@@ -290,17 +291,45 @@ class TextInjector(
                     action.label?.toString()?.contains("paste", ignoreCase = true) == true
             }
 
-        /** DFS for a focused text-capable node. */
-        fun findFocusedInput(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if ((root.isFocused || root.isAccessibilityFocused) && isTextInput(root)) return root
-            for (i in 0 until root.childCount) {
-                val child =
-                    try {
-                        root.getChild(i)
-                    } catch (_: Exception) {
-                        null
-                    } ?: continue
-                findFocusedInput(child)?.let { return it }
+        /** Nodes a fallback walk may visit; every visit is an IPC into the foreground app. */
+        const val MAX_WALK_NODES = 500
+
+        /**
+         * The text field focused under [root], or null. Input focus is the
+         * answer when the app reports one: a focused node that takes no text
+         * means no field is focused, without looking further. Then
+         * accessibility focus (TalkBack users move it onto a field without
+         * input focus). Only when neither says anything, and [walk] allows
+         * it, a walk of at most [MAX_WALK_NODES] nodes for editors that
+         * report focus only on the node itself.
+         */
+        fun focusedInput(
+            root: AccessibilityNodeInfo,
+            walk: Boolean,
+        ): AccessibilityNodeInfo? {
+            val input = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (input != null && isTextInput(input)) return input
+            val a11y = root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+            if (a11y != null && isTextInput(a11y)) return a11y
+            if (input != null || !walk) return null
+            return findFocusedInput(root)
+        }
+
+        /** Bounded pre-order walk for a focused text-capable node. */
+        fun findFocusedInput(
+            root: AccessibilityNodeInfo,
+            maxNodes: Int = MAX_WALK_NODES,
+        ): AccessibilityNodeInfo? {
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.addLast(root)
+            var visited = 0
+            while (stack.isNotEmpty() && visited < maxNodes) {
+                val node = stack.removeLast()
+                visited++
+                if ((node.isFocused || node.isAccessibilityFocused) && isTextInput(node)) return node
+                for (i in node.childCount - 1 downTo 0) {
+                    runCatching { node.getChild(i) }.getOrNull()?.let { stack.addLast(it) }
+                }
             }
             return null
         }

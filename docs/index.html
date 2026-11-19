@@ -224,7 +224,7 @@
             <ul class="chips" aria-label="Supported providers">
               <li>OpenAI</li><li>Groq</li><li>OpenRouter</li><li>Together AI</li><li>Venice AI</li><li>Mistral</li><li>NanoGPT</li><li>MiniMax</li><li>fal.ai</li><li>Custom</li>
             </ul>
-            <p class="note">One scheduled request exists: a daily usage check sends the word <code>ok</code>, at most 8 tokens, to each provider that has a cleanup key. It carries no audio and no transcript. It is what lets the app skip an account that ran out.</p>
+            <p class="note">Nothing runs in the background by default. If you turn on the optional daily usage check in Diagnostics, it sends the word <code>ok</code>, at most 8 tokens, once a day to each provider in the chains you use, so an account that ran out is skipped before a dictation fails. It carries no audio and no transcript.</p>
           </article>
         </div>
       </div>

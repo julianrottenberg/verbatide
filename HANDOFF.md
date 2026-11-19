@@ -21,13 +21,13 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew testDebugUnitTest
 ```
 
-JDK 17+, SDK platform 37, build-tools 36. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The `Makefile` still hardcodes macOS Homebrew paths; use Gradle directly unless you fix them.
+JDK 17+, SDK platform 37, build-tools 36. The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. The `Makefile` uses `JAVA_HOME`/`ANDROID_HOME` from the environment and falls back to the default SDK location for macOS or Linux.
 
 Release builds need the CI key and R8; `assembleRelease` without the key produces an unsigned APK. Do not ship it.
 
 ## What the app is now
 
-A single `ComponentActivity` (`MainActivity`) hosting `VerbatideApp()`, plus one `AccessibilityService` (`WhisperAccessibilityService`) that does the actual work while another app is in front. The service owns the bubble, recording, transcription, cleanup, insertion and history, and is split into `BubbleOverlay` (overlay windows, drag, position, messages), `BubbleView`, `AudioCapture`, `TextInjector` and `FallbackPolicy`. Every screen is Compose; no View-based activities remain.
+A single `ComponentActivity` (`MainActivity`) hosting `VerbatideApp()`, plus one `AccessibilityService` (`WhisperAccessibilityService`) that does the actual work while another app is in front. The service owns lifecycle, recording, the bubble (`BubbleOverlay`, `BubbleView`), focus tracking (`FocusTracker`) and the Quick Settings tile. Everything after the recorder stops (transcription, cleanup, insertion, history) is `DictationPipeline`, a plain Kotlin class whose Android dependencies come in through small interfaces implemented in `DictationSeams.kt`; `DictationPipelineTest` drives it on the JVM. See [docs/architecture.md](docs/architecture.md). Every screen is Compose; no View-based activities remain.
 
 Detailed map: [docs/architecture.md](docs/architecture.md).
 
@@ -56,7 +56,7 @@ All screens are Compose, and settings import is reviewed before it is applied.
 
 ## Invariants: do not break these casually
 
-1. **Target captured at stop.** `pendingTarget = injector.captureTarget()` in `stopAndTranscribe`, and `TextInjector.stillThere` before insertion. No window-wide search at delivery time.
+1. **Target captured at stop.** `stopAndTranscribe` captures the field and hands it to `DictationPipeline.start`; `TextInjector.stillThere` checks it again before insertion. No window-wide search at delivery time.
 2. **Password fields are never targets.** `TextInjector.isTextInput` rejects them; the bubble uses the same predicate.
 3. **On-device fails closed.** No audio leaves the phone when the model is missing unless `KEY_LOCAL_CLOUD_FALLBACK` is on, and the user is told when it is used.
 4. **Cleanup is off by default; Light is the default level.** The transcript is framed in `<transcript>` tags. `CleanupGuard` rejects over-editing and the original words are inserted. Numbers the speaker said must all still appear, the count of hard negations must be unchanged, and a filler-only transcript may only come back empty. Re-running cleanup from History uses the same check.

@@ -111,7 +111,7 @@ class BubbleOverlay(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT,
                 ).apply {
-                    gravity = Gravity.TOP or Gravity.START
+                    gravity = Gravity.TOP or Gravity.LEFT
                     fitInsetsTypes = FIT
                 }
         view.setOnTouchListener(DragHandler(params))
@@ -139,7 +139,7 @@ class BubbleOverlay(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSLUCENT,
                 ).apply {
-                    gravity = Gravity.TOP or Gravity.START
+                    gravity = Gravity.TOP or Gravity.LEFT
                     fitInsetsTypes = FIT
                 }
 
@@ -180,9 +180,10 @@ class BubbleOverlay(
         text: String,
         durationMs: Long = 2500,
         announce: Boolean = true,
+        rememberForTalkBack: Boolean = announce,
     ) {
         val view = message ?: return
-        if (announce) bubble?.lastMessage = text
+        if (rememberForTalkBack) bubble?.lastMessage = text
         view.accessibilityLiveRegion =
             if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
         val wasVisible = view.visibility == View.VISIBLE && view.alpha > 0.9f
@@ -217,7 +218,11 @@ class BubbleOverlay(
         }
         edit.apply()
         placeFromPrefs()
-        bubble?.announceForAccessibility(
+        // Said through the pill's polite live region (announceForAccessibility
+        // is deprecated). Not kept as the bubble's "last message": that is for
+        // dictation results. Left and right are physical: the windows use
+        // absolute LEFT gravity, so this holds in right-to-left layouts too.
+        showMessage(
             when (direction) {
                 BubbleView.Move.OTHER_SIDE ->
                     if (endSide) {
@@ -228,6 +233,8 @@ class BubbleOverlay(
                 BubbleView.Move.UP -> service.getString(R.string.bubble_moved_up)
                 BubbleView.Move.DOWN -> service.getString(R.string.bubble_moved_down)
             },
+            durationMs = 1500,
+            rememberForTalkBack = false,
         )
     }
 

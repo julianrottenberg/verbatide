@@ -75,7 +75,7 @@ object TranscriberClient {
             // told which language to keep. Not all providers support it —
             // Together rejects it, so omit for Together.
             .let { b ->
-                if (!sttUrl.contains("together.ai") && !isMiniMaxUrl(sttUrl)) b.addFormDataPart("response_format", "verbose_json") else b
+                if (!Hosts.isTogether(sttUrl) && !isMiniMaxUrl(sttUrl)) b.addFormDataPart("response_format", "verbose_json") else b
             }
 
         // Pinning the language prevents drift-to-English for non-English speech.
@@ -86,7 +86,7 @@ object TranscriberClient {
         //   Fal wizper:    send language=null JSON for auto (handled in FalTranscriber).
         if (!language.isNullOrBlank()) {
             if (language == "auto") {
-                if (sttUrl.contains("together.ai")) bodyBuilder.addFormDataPart("language", "auto")
+                if (Hosts.isTogether(sttUrl)) bodyBuilder.addFormDataPart("language", "auto")
                 // else: omit -> true auto for OpenAI/Groq/OpenRouter
             } else {
                 bodyBuilder.addFormDataPart("language", language)
@@ -167,5 +167,5 @@ object TranscriberClient {
     }
 
     /** MiniMax's ASR endpoint is OpenAI-shaped but takes `language` as a header. */
-    internal fun isMiniMaxUrl(url: String): Boolean = url.contains("minimax")
+    internal fun isMiniMaxUrl(url: String): Boolean = Hosts.isMiniMax(url)
 }

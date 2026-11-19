@@ -5,6 +5,9 @@ import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
@@ -103,13 +106,16 @@ private fun ReadyCard(
 ) {
     val context = LocalContext.current
     val ext = VerbatideThemeExt.colors
-    val onPanel = MaterialTheme.colorScheme.onPrimary
-    // The app's one saturated surface: the brand Tide, with the bubble's
-    // level ring echoed as quiet concentric arcs in the corner. Decoration
-    // only; it is drawn behind the content and has no semantics.
+    // The app's one saturated surface: the brand Tide in light; in dark the
+    // deep Tide container, so it stays the strongest card without glaring.
+    // The bubble's level ring is echoed as quiet concentric arcs in the
+    // corner: decoration only, drawn behind the content, no semantics.
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val panel = if (dark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+    val onPanel = if (dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = panel,
         contentColor = onPanel,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
@@ -132,7 +138,7 @@ private fun ReadyCard(
                 Modifier.size(56.dp).background(onPanel, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AppIcons.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                Icon(AppIcons.Mic, contentDescription = null, tint = panel, modifier = Modifier.size(28.dp))
             }
             Text(
                 stringResource(R.string.home_ready_title),
@@ -163,10 +169,15 @@ private fun ReadyCard(
                     icon = if (s.cleanupOn && !s.cleanupReady) AppIcons.Warning else AppIcons.AutoFixHigh,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val onPanelButton = ButtonDefaults.textButtonColors(contentColor = onPanel)
-                TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }, colors = onPanelButton) { Text(stringResource(R.string.transcription_title)) }
-                TextButton(onClick = { nav.open(Routes.CLEANUP) }, colors = onPanelButton) { Text(stringResource(R.string.cleanup_title)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val colors = ButtonDefaults.outlinedButtonColors(contentColor = onPanel)
+                val border = BorderStroke(1.dp, onPanel.copy(alpha = 0.6f))
+                OutlinedButton(onClick = { nav.open(Routes.TRANSCRIPTION) }, colors = colors, border = border) {
+                    Text(stringResource(R.string.transcription_title))
+                }
+                OutlinedButton(onClick = { nav.open(Routes.CLEANUP) }, colors = colors, border = border) {
+                    Text(stringResource(R.string.cleanup_title))
+                }
             }
         }
     }
@@ -235,7 +246,9 @@ private fun SetupCard(
                         null
                     },
             ) { context.startActivity(SetupStatus.accessibilitySettingsIntent(context)) }
-            AnimatedVisibility(visible = (showRestrictedHelp || s.sideloaded) && !s.serviceOn && SetupStatus.restrictedSettingsApply) {
+            // Collapsed until asked for, so step 3 stays on screen; the
+            // "Switch greyed out?" button next to step 2 opens it.
+            AnimatedVisibility(visible = showRestrictedHelp && !s.serviceOn && SetupStatus.restrictedSettingsApply) {
                 RestrictedSettingsHelp(context)
             }
             // On-device and nothing installed yet: one tap downloads the model

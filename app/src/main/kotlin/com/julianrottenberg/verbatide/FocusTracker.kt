@@ -12,12 +12,14 @@ import android.view.accessibility.AccessibilityNodeInfo
  * main thread.
  *
  * Every lookup is an IPC to the foreground app, whose UI thread has to
- * answer it, so the old approach (a full tree walk of every active window on
- * the service's main thread, on every focus, click and content event) could
- * make the app being typed into stutter. Here checks are debounced on a
- * background thread, and the last focused field is re-checked first: in the
- * common case (still typing in the same field) that is one refresh() instead
- * of a tree walk. [onResult] is delivered on the main thread.
+ * answer it, so a full tree walk on every event would make the app being
+ * typed into stutter. Checks are debounced on a background thread, and the
+ * last focused field is re-checked first: in the common case (still typing
+ * in the same field) that is one refresh() instead
+ * of a tree walk. A walk happens only after focus, click and window events,
+ * never for content changes (a scrolling feed sends those continuously), and
+ * stops after [TextInjector.MAX_WALK_NODES] nodes. [onResult] is delivered on
+ * the main thread.
  */
 class FocusTracker(
     private val service: AccessibilityService,
@@ -36,10 +38,15 @@ class FocusTracker(
     // When the first still-pending request was made; 0 when none is pending.
     @Volatile private var pendingSince = 0L
 
+    // Whether any pending request may walk the tree.
+    @Volatile private var pendingWalk = false
+
     private val check =
         Runnable {
             pendingSince = 0L
-            val now = compute()
+            val walk = pendingWalk
+            pendingWalk = false
+            val now = compute(walk)
             focused = now
             main.post { onResult(now) }
         }
@@ -50,7 +57,11 @@ class FocusTracker(
      * redraws every 100 ms) cannot postpone the check for more than
      * [MAX_WAIT_MS]: after that the pending one is left to run.
      */
-    fun schedule(delayMs: Long = 0) {
+    fun schedule(
+        delayMs: Long = 0,
+        walk: Boolean = true,
+    ) {
+        if (walk) pendingWalk = true
         val now = SystemClock.uptimeMillis()
         val since = pendingSince
         if (since != 0L && now - since >= MAX_WAIT_MS) return
@@ -61,7 +72,12 @@ class FocusTracker(
 
     /** Extra checks for windows whose hierarchy fills in after the event. */
     fun scheduleLater(vararg delaysMs: Long) {
-        for (d in delaysMs) background.postDelayed({ check.run() }, d)
+        for (d in delaysMs) {
+            background.postDelayed({
+                pendingWalk = true
+                check.run()
+            }, d)
+        }
     }
 
     fun quit() {
@@ -70,7 +86,7 @@ class FocusTracker(
         last = null
     }
 
-    private fun compute(): Boolean {
+    private fun compute(walk: Boolean): Boolean {
         last?.let { node ->
             val stillThere =
                 runCatching { node.refresh() && node.isFocused && TextInjector.isTextInput(node) }.getOrDefault(false)
@@ -86,9 +102,7 @@ class FocusTracker(
             }
         for (root in roots) {
             try {
-                val node =
-                    root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { TextInjector.isTextInput(it) }
-                        ?: TextInjector.findFocusedInput(root)
+                val node = TextInjector.focusedInput(root, walk)
                 if (node != null) {
                     last = node
                     return true

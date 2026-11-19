@@ -294,7 +294,7 @@ object QuotaChecker {
                 .put("temperature", 0.0)
                 .apply {
                     // MiniMax defaults to effort=max; a probe should not think.
-                    if (url.contains("minimax")) put(AppPrefs.KEY_REASONING, "low")
+                    if (Hosts.isMiniMax(url)) put("reasoning_effort", "low")
                 }.toString()
                 .toRequestBody("application/json".toMediaType())
 

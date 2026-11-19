@@ -5,9 +5,17 @@ PHONE_HOST ?= pixel-5
 SSH_PORT   ?= 8022
 APK        := $(firstword $(wildcard app/build/outputs/apk/debug/verbatide-*.apk) app/build/outputs/apk/debug/app-debug.apk)
 
-export JAVA_HOME := /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
-export ANDROID_HOME := $(HOME)/Library/Android/sdk
+# Use the environment's JDK and SDK when set; otherwise the usual default SDK
+# location for this OS (macOS: ~/Library/Android/sdk, Linux: ~/Android/Sdk).
+ifeq ($(shell uname -s),Darwin)
+DEFAULT_SDK := $(HOME)/Library/Android/sdk
+else
+DEFAULT_SDK := $(HOME)/Android/Sdk
+endif
+export ANDROID_HOME ?= $(DEFAULT_SDK)
+ifdef JAVA_HOME
 export PATH := $(JAVA_HOME)/bin:$(PATH)
+endif
 
 .PHONY: build test install adb-install push-model clean
 
