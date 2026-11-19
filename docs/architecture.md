@@ -34,8 +34,9 @@ WhisperAccessibilityService (AccessibilityService)   lifecycle, recording, bubbl
   ├─ CleanupGuard       weighted word-change check against the level
   ├─ DictionaryManager  replacements, vocabulary hints
   ├─ VoiceCommands      whole-utterance and inline commands
-  ├─ HistoryManager     JSON Lines history with retention
-  ├─ RecordingStore     optional WAV per entry
+  ├─ HistoryManager     JSON Lines history with retention, sealed per line
+  ├─ RecordingStore     optional sealed WAV per entry
+  ├─ LocalDataCrypto    AES-GCM under one data key; LocalData finds, creates and replaces that key
   ├─ LogStore           bounded diagnostic log
   ├─ ProviderConfig     providers, chains, defaults, URL validation
   ├─ ProviderHealth     24 h blocks on quota/auth failures
@@ -78,17 +79,18 @@ The service owns what has to live in an `AccessibilityService`: lifecycle, `Audi
 | Path / file | Content | Default retention |
 |---|---|---|
 | `SharedPreferences("phonewhisper")` | Settings, chains, prompts, limits, block state | Until app data is cleared |
-| `KeystoreStore` (`verbatide_keys`, AES-256-GCM, Keystore key `verbatide_api_keys_v1`) | API keys, owner stamps | Until cleared |
+| `KeystoreStore` (`verbatide_keys`, AES-256-GCM, Keystore key `verbatide_api_keys_v1`) | API keys, owner stamps, the local data key (`local_data_key_v1`) | Until cleared |
 | `SharedPreferences("app_tones")` | Tone definitions, custom tones, per-app mappings | Until cleared |
 | `files/dictionary.json` | Dictionary entries | Until deleted |
-| `files/transcription_history.json` (JSON Lines, one dictation per line) | Transcripts and metadata | 90 days / 50 MB |
-| `files/recordings/<id>.wav` | Optional kept audio | Off by default; 50 files when on |
+| `files/transcription_history.json` (JSON Lines, one sealed `v1:` line per dictation) | Transcripts and metadata | 90 days / 50 MB |
+| `files/transcription_history.json.locked` | An unreadable history set aside when its key was lost | Until Delete all |
+| `files/recordings/<id>.wav.enc` (older: `<id>.wav`) | Optional kept audio, sealed | Off by default; 50 files when on |
 | `files/verbatide.log` | Diagnostic log | 400 lines / 256 KB |
 | `files/models/<archive>/` | sherpa-onnx models, with a `.complete` marker | Until deleted |
 | `cacheDir/*.tar.bz2` | Model archive being downloaded | Deleted after extraction |
 | `files/.model-staging-*` | Extraction in progress | Renamed into place or deleted |
 
-The history file is JSON Lines: each dictation appends one line, so saving costs the same however long the history is. The whole file is rewritten (through a temp file, then renamed) only for retention, a delete, an edit, or the one-time conversion of the old single-array format. A damaged line, such as a write cut off by a crash, costs that line only; it is moved to a `.corrupt` sidecar. Home reads just the newest entry and the Privacy screen just the line count, both from the end of the file. Kept recordings that no entry references are deleted when retention drops entries and on every service start.
+The history file is JSON Lines: each dictation appends one line, so saving costs the same however long the history is. The whole file is rewritten (through a temp file, then renamed) only for retention, a delete, an edit, or the one-time conversion of the old single-array format. Each line is sealed with AES-GCM under a data key that is held in `KeystoreStore` and cached in memory (`LocalDataCrypto`, `LocalData`); plain lines of older versions still parse and are converted by one rewrite at the first use with a working key. A damaged line, such as a write cut off by a crash, costs that line only; it is moved to a `.corrupt` sidecar. If the key itself is lost, the file is moved to `.locked` untouched and a new history starts (see [security.md](security.md)). Home reads just the newest entry and the Privacy screen just the line count, both from the end of the file. Kept recordings that no entry references are deleted when retention drops entries and on every service start. A recording is written as header plus PCM straight into the sealing stream (`RecordingStore.savePcm`); a cloud upload streams the same header and PCM (`WavAudio`), so no joined copy of a long recording is ever built.
 
 ## Screens
 

@@ -245,7 +245,7 @@
           <li><strong>Cloud requests go direct.</strong> From your phone to the provider, authenticated with your key. There is no relay in between.</li>
           <li><strong>Password fields are never targeted.</strong> The bubble does not appear, and nothing is pasted into the field. Start from the tile with a password field focused and Verbatide does not record; nothing is transcribed, sent or copied.</li>
           <li><strong>The clipboard is used only when it has to be.</strong> Plain fields are filled without it. In formatted and web editors the transcript is pasted, flagged sensitive and cleared after about 0.6 seconds, unless you ask to keep it; the paste replaces what you had copied before.</li>
-          <li><strong>Records stay in app storage.</strong> Android backup is off app-wide, and the rules also exclude keys, history, recordings and the diagnostic log.</li>
+          <li><strong>Records stay in app storage.</strong> Android backup is off app-wide, and the rules also exclude keys, history, recordings and the diagnostic log. History and kept recordings are encrypted on the phone.</li>
         </ul>
         <p class="note">Read the full detail in the <a href="privacy.html">privacy policy</a>, including every provider host and every scheduled request.</p>
       </div>
@@ -307,7 +307,7 @@
           </details>
           <details id="faq-history">
             <summary>What is stored on the phone?</summary>
-            <p class="answer">Transcript history (on by default, 90 days or 50 MB), settings, dictionary, the diagnostic log and, only if you enable it, the WAV of each dictation. Everything is app-private; Android backup is off, and the rules also exclude history, recordings, keys and the log. Deleting all history deletes the recordings with it.</p>
+            <p class="answer">Transcript history (on by default, 90 days or 50 MB), settings, dictionary, the diagnostic log and, only if you enable it, the WAV of each dictation. Everything is app-private, and history and kept recordings are encrypted at rest; Android backup is off, and the rules also exclude history, recordings, keys and the log. Deleting all history deletes the recordings with it.</p>
           </details>
           <details id="faq-price">
             <summary>What does it cost?</summary>

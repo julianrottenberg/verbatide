@@ -10,16 +10,17 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 
 - **On-device mode:** your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.
 - **Cloud mode:** the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.
-- **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone.
+- **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone. History and kept recordings are encrypted there (AES-256-GCM, under a key the Android Keystore protects); on a phone with no working Keystore they stay unencrypted.
 - **Three kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, one check of an API key right after you save it, and an optional daily usage check that sends the word `ok` to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).
 
 ## What exists, and where it lives
 
 | Data | Where it lives | Default |
 |---|---|---|
-| Recording of your voice | Memory during a dictation; a WAV file only if "Keep recordings" is on (`files/recordings/`) | Not kept |
-| Transcripts | `files/transcription_history.json` | Kept, 90 days / 50 MB |
+| Recording of your voice | Memory during a dictation; an encrypted WAV file only if "Keep recordings" is on (`files/recordings/`) | Not kept |
+| Transcripts | `files/transcription_history.json`, one encrypted line per dictation | Kept, 90 days / 50 MB |
 | Damaged history lines | `files/transcription_history.json.corrupt`, written only when a crash cut a history write short, so the text in that line is not lost | Same period as history, at most 1 MB |
+| Unreadable old history | `files/transcription_history.json.locked`, only if the key that protects history was lost: the old file is set aside untouched | Until you delete all history |
 | Settings | App-private preferences: providers, chains, prompts, language, tones, retention | Kept |
 | API keys | Android Keystore-backed encrypted preferences | Kept until you clear them |
 | Diagnostic log | `files/verbatide.log`, plus a 400-line in-memory buffer | Kept, capped |
@@ -50,7 +51,7 @@ Audio is recorded only between your tap to start and your tap to stop. It is hel
 
 fal.ai is different from the others: the app asks `rest.fal.ai` for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.
 
-If you turn on **Keep recordings**, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are not encrypted. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.
+If you turn on **Keep recordings**, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are encrypted on the phone (new ones; older ones from before this version stay as they were until they leave history) and are decrypted in memory only for playback or a re-run. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.
 
 **On-device fallback:** if the on-device model is missing or still loading, nothing is sent anywhere unless you enabled "Use the cloud if the model isn't ready". That setting is off by default. When it triggers, the app says so on screen and records the fact in the diagnostic log.
 
@@ -136,7 +137,7 @@ Cleartext HTTP is blocked by the app's network security policy, except for `loca
 | Keys | Until you clear them | Provider settings |
 | Settings | Until you clear app data | Android app info › Storage › Clear data |
 
-Deleting all history deletes the history file, the damaged-lines file, any half-written temporary copy, and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.
+Deleting all history deletes the history file, the damaged-lines file, any set-aside unreadable history, any half-written temporary copy, and every kept recording. Uninstalling the app removes all app-private data. Data already sent to a provider is governed by that provider's retention policy; Verbatide cannot delete it for you.
 
 ## Children
 
