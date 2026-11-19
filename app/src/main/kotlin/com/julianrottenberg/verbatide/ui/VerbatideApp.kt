@@ -39,6 +39,10 @@ object Routes {
     const val HISTORY = "history"
     const val SETTINGS = "settings"
     const val TRANSCRIPTION = "settings/transcription"
+    const val TRANSCRIPTION_PATTERN = "settings/transcription?download={download}"
+
+    /** Transcription, offering to download [archive] right away (with the usual confirmation). */
+    fun transcriptionDownload(archive: String) = "settings/transcription?download=" + android.net.Uri.encode(archive)
     const val CLEANUP = "settings/cleanup"
     const val PERSONALIZE = "settings/personalize"
     const val DICTIONARY = "settings/dictionary"
@@ -121,7 +125,10 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
             composable(Routes.SETTINGS) { SettingsScreen(nav) }
-            composable(Routes.TRANSCRIPTION) { TranscriptionScreen(nav) }
+            composable(
+                Routes.TRANSCRIPTION_PATTERN,
+                arguments = listOf(androidx.navigation.navArgument("download") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entry -> TranscriptionScreen(nav, downloadOnOpen = entry.arguments?.getString("download")) }
             composable(Routes.CLEANUP) { CleanupScreen(nav) }
             composable(Routes.PERSONALIZE) { PersonalizeScreen(nav) }
             composable(Routes.DICTIONARY) { DictionaryScreen(nav) }

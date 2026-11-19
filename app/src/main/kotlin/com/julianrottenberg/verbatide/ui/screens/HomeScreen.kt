@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.R
+import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.SetupStatus
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
@@ -213,6 +214,10 @@ private fun SetupCard(
             AnimatedVisibility(visible = (showRestrictedHelp || s.sideloaded) && !s.serviceOn && SetupStatus.restrictedSettingsApply) {
                 RestrictedSettingsHelp(context)
             }
+            // On-device and nothing installed yet: one tap downloads the model
+            // that fits the phone's language; the full list stays one tap away.
+            val offerModel = s.useLocal && !s.engineReady
+            val rec = remember { recommendedModel(java.util.Locale.getDefault().language) }
             ChecklistRow(
                 number = 3,
                 done = s.engineReady,
@@ -220,11 +225,17 @@ private fun SetupCard(
                 body =
                     when {
                         s.engineReady -> s.engineSummary(context)
-                        s.useLocal -> stringResource(R.string.home_setup_engine_local)
+                        offerModel -> stringResource(R.string.home_setup_engine_recommended, rec.name, rec.sizeMb)
                         else -> stringResource(R.string.home_setup_engine_cloud)
                     },
-                action = stringResource(R.string.home_setup_set_up),
-            ) { nav.open(Routes.TRANSCRIPTION) }
+                action = if (offerModel) stringResource(R.string.transcription_download) else stringResource(R.string.home_setup_set_up),
+                secondary =
+                    if (offerModel) {
+                        { TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text(stringResource(R.string.home_setup_engine_other)) } }
+                    } else {
+                        null
+                    },
+            ) { nav.open(if (offerModel) Routes.transcriptionDownload(rec.archive) else Routes.TRANSCRIPTION) }
         }
     }
 }

@@ -87,15 +87,30 @@ internal class HistoryViewModel(
         vararg args: Any,
     ): String = getApplication<Application>().getString(id, *args)
 
+    // Lower-cased search text per entry, built once per loaded list on the
+    // first search instead of rebuilding every summary on every keystroke.
+    // Only touched from the single uiState collector.
+    private var indexedEntries: List<HistoryEntry>? = null
+    private var searchIndex: List<String> = emptyList()
+
+    private fun searchIndexFor(entries: List<HistoryEntry>): List<String> {
+        if (indexedEntries !== entries) {
+            searchIndex = entries.map { e -> (e.text + "\n" + e.rawText + "\n" + e.summarize()).lowercase(Locale.ROOT) }
+            indexedEntries = entries
+        }
+        return searchIndex
+    }
+
     @OptIn(FlowPreview::class)
     val uiState: StateFlow<HistoryUiState> =
         combine(snapshot, searchQuery.debounce(200).distinctUntilChanged()) { current, query ->
             val filtered =
-                current.entries.filter { entry ->
-                    query.isBlank() ||
-                        entry.text.contains(query, ignoreCase = true) ||
-                        entry.rawText.contains(query, ignoreCase = true) ||
-                        entry.summarize().contains(query, ignoreCase = true)
+                if (query.isBlank()) {
+                    current.entries
+                } else {
+                    val q = query.trim().lowercase(Locale.ROOT)
+                    val index = searchIndexFor(current.entries)
+                    current.entries.filterIndexed { i, _ -> index[i].contains(q) }
                 }
             HistoryUiState(
                 entries = current.entries,

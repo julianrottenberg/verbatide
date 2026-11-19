@@ -43,8 +43,14 @@
     <string name="home_setup_restricted_hide">Hilfe ausblenden</string>
     <string name="home_setup_restricted_show">Schalter ausgegraut?</string>
     <string name="home_setup_engine_title">Transkription wählen</string>
-    <string name="home_setup_engine_local">Lade ein Modell für dieses Gerät herunter (etwa 100 MB). Privat und funktioniert offline.</string>
     <string name="home_setup_engine_cloud">Füge einen API-Schlüssel für einen Cloud-Anbieter hinzu.</string>
+    <string name="home_setup_engine_recommended">Empfohlen für die Sprache deines Telefons: %1$s, %2$d MB. Läuft auf dem Telefon, also privat und auch offline.</string>
+    <string name="home_setup_engine_other">Andere Optionen</string>
+    <string name="model_quality_parakeet_small">Englisch · schnell und genau</string>
+    <string name="model_quality_parakeet_v3">25 europäische Sprachen, darunter Deutsch und Französisch · am genauesten, braucht ein aktuelles Telefon</string>
+    <string name="model_quality_whisper">99 Sprachen, automatisch erkannt · langsamer</string>
+    <string name="model_quality_whisper_en">Englisch · langsamer</string>
+    <string name="model_quality_moonshine">Englisch · am schnellsten, weniger genau</string>
     <string name="home_setup_set_up">Einrichten</string>
     <string name="home_restricted_title">Nicht aus einem Store installiert?</string>
     <string name="home_restricted_body">Android blockiert Bedienungshilfen für Apps, die aus einem Browser oder Dateimanager installiert wurden, bis du es erlaubst:\n1. Versuche einmal, Verbatide einzuschalten (du siehst „Eingeschränkte Einstellung“).\n2. Öffne die App-Infos, tippe oben auf ⋮, wähle „Eingeschränkte Einstellungen zulassen“ und bestätige.\n3. Komm zurück und schalte Verbatide ein.</string>
@@ -245,10 +251,10 @@
     <string name="transcription_status_installed">Installiert</string>
     <string name="transcription_status_not_downloaded">Nicht heruntergeladen</string>
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
+    <string name="transcription_model_subtitle_download">%1$s · %2$d MB herunterladen</string>
     <string name="transcription_retry">Erneut versuchen</string>
     <string name="transcription_cancel_download">Abbrechen</string>
     <string name="transcription_cancel_download_cd">Download von %1$s abbrechen</string>
-    <string name="transcription_download_cd">%1$s herunterladen</string>
     <string name="transcription_delete_cd">%1$s löschen</string>
     <string name="transcription_downloading_cd">%1$s wird heruntergeladen, %2$d Prozent</string>
     <string name="transcription_extracting_cd">%1$s wird entpackt</string>

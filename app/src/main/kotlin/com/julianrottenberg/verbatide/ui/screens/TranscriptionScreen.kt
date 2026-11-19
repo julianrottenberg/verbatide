@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.MODEL_CATALOG
+import com.julianrottenberg.verbatide.ModelDownloader
 import com.julianrottenberg.verbatide.Model
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
 import com.julianrottenberg.verbatide.R
@@ -55,6 +57,7 @@ private const val CUSTOM_LANGUAGE = "custom"
 @Composable
 fun TranscriptionScreen(
     nav: AppNav,
+    downloadOnOpen: String? = null,
     vm: TranscriptionViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -74,6 +77,17 @@ fun TranscriptionScreen(
     val busy = progress.values.any { it !is ModelProgress.Failed }
 
     var confirmDownload by remember { mutableStateOf<Model?>(null) }
+    // Opened from Home's "Download …" step: offer that model once (the same
+    // confirmation, with the metered-network warning), never again on rotation.
+    var offeredOnOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(downloadOnOpen) {
+        if (offeredOnOpen || downloadOnOpen == null) return@LaunchedEffect
+        val m = MODEL_CATALOG.firstOrNull { it.archive == downloadOnOpen } ?: return@LaunchedEffect
+        offeredOnOpen = true
+        // Read the disk, not the list: the list may not have loaded yet.
+        val onDisk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ModelDownloader.isInstalled(context, m) }
+        if (!onDisk && vm.progress.value[m.archive] == null) confirmDownload = m
+    }
     var confirmDelete by remember { mutableStateOf<Model?>(null) }
     var languageDialog by remember { mutableStateOf(false) }
     var customLanguageDialog by remember { mutableStateOf(false) }
@@ -291,11 +305,23 @@ private fun ModelRow(
             else -> stringResource(R.string.transcription_status_not_downloaded)
         }
     Column {
+        if (!isInstalled && state == null) {
+            // Not on the phone yet: one tap target that says what it does,
+            // instead of an empty radio next to a separate download icon.
+            SettingsRow(
+                title = model.name,
+                subtitle = stringResource(R.string.transcription_model_subtitle_download, modelQuality(model), model.sizeMb),
+                icon = AppIcons.Download,
+                enabled = !anyBusy,
+                onClick = onDownload,
+            )
+            return@Column
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 RadioRow(
                     title = model.name,
-                    subtitle = stringResource(R.string.transcription_model_subtitle, model.quality, model.sizeMb, status),
+                    subtitle = stringResource(R.string.transcription_model_subtitle, modelQuality(model), model.sizeMb, status),
                     selected = selected && isInstalled,
                     enabled = !working && (isInstalled || !anyBusy),
                     onSelect = { if (isInstalled) onUse() else onDownload() },
@@ -310,10 +336,6 @@ private fun ModelRow(
                 working -> Unit
                 state is ModelProgress.Failed ->
                     TextButton(onClick = onDownload, enabled = !anyBusy) { Text(stringResource(R.string.transcription_retry)) }
-                !isInstalled ->
-                    IconButton(onClick = onDownload, enabled = !anyBusy) {
-                        Icon(AppIcons.Download, contentDescription = stringResource(R.string.transcription_download_cd, model.name))
-                    }
                 !selected ->
                     IconButton(onClick = onDelete) {
                         Icon(AppIcons.Delete, contentDescription = stringResource(R.string.transcription_delete_cd, model.name))
@@ -349,3 +371,15 @@ private fun ModelRow(
         }
     }
 }
+
+/** The catalog's description of [model] in the UI language. */
+@Composable
+private fun modelQuality(model: Model): String =
+    when (model.archive) {
+        "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8" -> stringResource(R.string.model_quality_parakeet_small)
+        "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" -> stringResource(R.string.model_quality_parakeet_v3)
+        "sherpa-onnx-whisper-base" -> stringResource(R.string.model_quality_whisper)
+        "sherpa-onnx-whisper-base.en" -> stringResource(R.string.model_quality_whisper_en)
+        "sherpa-onnx-moonshine-tiny-en-int8" -> stringResource(R.string.model_quality_moonshine)
+        else -> model.quality
+    }

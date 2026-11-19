@@ -222,4 +222,11 @@ class ModelDownloaderTest {
             assertFalse("a bad archive must not stay around", archive.exists())
         }
     }
+
+    @org.junit.Test fun `the recommended model follows the phone's language`() {
+        org.junit.Assert.assertEquals("sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8", recommendedModel("en").archive)
+        org.junit.Assert.assertEquals("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", recommendedModel("de").archive)
+        org.junit.Assert.assertEquals("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", recommendedModel("pt-BR").archive)
+        org.junit.Assert.assertEquals("sherpa-onnx-whisper-base", recommendedModel("ja").archive)
+    }
 }

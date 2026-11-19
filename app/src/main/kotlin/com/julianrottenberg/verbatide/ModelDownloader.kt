@@ -78,6 +78,29 @@ val MODEL_CATALOG = listOf(
     ),
 )
 
+/** The 25 languages Parakeet 0.6B v3 transcribes (ISO 639-1). */
+private val PARAKEET_V3_LANGUAGES =
+    setOf(
+        "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it",
+        "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
+    )
+
+/**
+ * The model to offer first for a phone in [language]: the small English
+ * model for English, the European model where it covers the language, and
+ * multilingual Whisper otherwise. Home's one-tap setup uses this.
+ */
+fun recommendedModel(language: String): Model {
+    val lang = language.lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')
+    val archive =
+        when (lang) {
+            "en" -> "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8"
+            in PARAKEET_V3_LANGUAGES -> "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+            else -> "sherpa-onnx-whisper-base"
+        }
+    return MODEL_CATALOG.first { it.archive == archive }
+}
+
 sealed class DownloadState {
     data class Downloading(val progress: Float) : DownloadState()
     object Extracting : DownloadState()

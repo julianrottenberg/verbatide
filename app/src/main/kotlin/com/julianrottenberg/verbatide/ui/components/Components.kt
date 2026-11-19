@@ -344,9 +344,11 @@ fun RadioRow(
                 .heightIn(min = 56.dp)
                 .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        // With a subtitle (which wraps at large text sizes) the radio stays
+        // beside the title it belongs to instead of drifting to the middle.
+        verticalAlignment = if (subtitle == null) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Box(Modifier.width(40.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(40.dp).heightIn(min = 24.dp), contentAlignment = Alignment.CenterStart) {
             RadioButton(selected = selected, onClick = null, enabled = enabled)
         }
         RowTexts(title, subtitle, modifier = Modifier.weight(1f), enabled = enabled)

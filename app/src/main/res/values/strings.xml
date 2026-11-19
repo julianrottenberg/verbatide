@@ -43,8 +43,14 @@
     <string name="home_setup_restricted_hide">Hide help</string>
     <string name="home_setup_restricted_show">Switch greyed out?</string>
     <string name="home_setup_engine_title">Choose how to transcribe</string>
-    <string name="home_setup_engine_local">Download an on-device model (about 100 MB). Private and works offline.</string>
     <string name="home_setup_engine_cloud">Add an API key for a cloud provider.</string>
+    <string name="home_setup_engine_recommended">Recommended for your phone\'s language: %1$s, %2$d MB. It runs on the phone, so it\'s private and works offline.</string>
+    <string name="home_setup_engine_other">Other options</string>
+    <string name="model_quality_parakeet_small">English · fast and accurate</string>
+    <string name="model_quality_parakeet_v3">25 European languages, incl. German and French · most accurate, needs a recent phone</string>
+    <string name="model_quality_whisper">99 languages, detected automatically · slower</string>
+    <string name="model_quality_whisper_en">English · slower</string>
+    <string name="model_quality_moonshine">English · fastest, less accurate</string>
     <string name="home_setup_set_up">Set up</string>
     <string name="home_restricted_title">Installed from outside a store?</string>
     <string name="home_restricted_body">Android blocks accessibility for apps installed from a browser or file manager until you allow it:\n1. Try to switch Verbatide on once (you\'ll see \"Restricted setting\").\n2. Open app info, tap ⋮ in the top corner, choose \"Allow restricted settings\" and confirm.\n3. Come back and switch Verbatide on.</string>
@@ -245,10 +251,10 @@
     <string name="transcription_status_installed">Installed</string>
     <string name="transcription_status_not_downloaded">Not downloaded</string>
     <string name="transcription_model_subtitle">%1$s · %2$d MB · %3$s</string>
+    <string name="transcription_model_subtitle_download">%1$s · %2$d MB download</string>
     <string name="transcription_retry">Retry</string>
     <string name="transcription_cancel_download">Cancel</string>
     <string name="transcription_cancel_download_cd">Cancel downloading %1$s</string>
-    <string name="transcription_download_cd">Download %1$s</string>
     <string name="transcription_delete_cd">Delete %1$s</string>
     <string name="transcription_downloading_cd">Downloading %1$s, %2$d percent</string>
     <string name="transcription_extracting_cd">Extracting %1$s</string>
