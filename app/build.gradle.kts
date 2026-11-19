@@ -120,17 +120,36 @@ android {
 // the daemon had already been squeezed down.
 //
 // Robolectric tests (screenshots under test/.../screenshots, UI interaction
-// tests under test/.../robolectric) need far more memory than the 2 GiB CI
-// container has, so they only run when asked for:
+// tests under test/.../robolectric) only run when asked for:
 //   ./gradlew testDebugUnitTest -Pverbatide.robolectric
 // (-Pverbatide.screenshots is the same switch.) Screenshots land in
-// app/build/screenshots for review.
+// app/build/screenshots for review. CI runs the interaction tests in a
+// separate step with -Pverbatide.testHeap=768m, which fits the 2 GiB
+// container; the screenshot suite needs more and stays local.
 val robolectric =
     providers.gradleProperty("verbatide.robolectric").isPresent ||
         providers.gradleProperty("verbatide.screenshots").isPresent
+
+// Robolectric would download its Android runtime jar itself, outside
+// Gradle's dependency verification. Resolve it through Gradle instead (so its
+// SHA-256 is checked against gradle/verification-metadata.xml) and run
+// Robolectric offline against that copy. The version is the one Robolectric
+// 4.18 maps to SDK 35, the SDK the tests pin.
+val robolectricRuntime: Configuration by configurations.creating {
+    isTransitive = false
+}
+val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
+val syncRobolectricRuntime =
+    tasks.register<Sync>("syncRobolectricRuntime") {
+        from(robolectricRuntime)
+        into(robolectricRuntimeDir)
+    }
 tasks.withType<Test>().configureEach {
     if (robolectric) {
-        maxHeapSize = "2g"
+        maxHeapSize = providers.gradleProperty("verbatide.testHeap").orNull ?: "2g"
+        dependsOn(syncRobolectricRuntime)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", robolectricRuntimeDir.get().asFile.absolutePath)
         systemProperty("verbatide.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
     } else {
         maxHeapSize = "512m"
@@ -170,6 +189,7 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7")
     testImplementation(libs.androidx.test.ext.junit)
     // Host activity for Compose UI tests; debug only, never in a release APK.
     debugImplementation(libs.compose.ui.test.manifest)

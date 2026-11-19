@@ -120,6 +120,18 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
+      - name: UI interaction tests (Robolectric)
+        # The Compose flows where a mistake costs data or privacy (cleanup
+        # level, the recordings confirmation, an import that moves the Custom
+        # endpoint, the setup checklist). A 768 MB test heap fits the 2 GiB
+        # container. Robolectric runs offline against an Android runtime jar
+        # that Gradle resolved and checked against verification-metadata.xml.
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew testDebugUnitTest -Pverbatide.robolectric -Pverbatide.testHeap=768m --tests '*.robolectric.*' --stacktrace --no-daemon
+
       - name: Lint
         shell: bash
         # Android Lint errors fail the build (app/build.gradle.kts, lint {}).
