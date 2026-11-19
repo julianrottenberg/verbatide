@@ -72,7 +72,9 @@ class BubbleOverlay(
             val vis = if (value) View.VISIBLE else View.GONE
             if (view.visibility == vis) return
             view.visibility = vis
-            if (!value) message?.visibility = View.GONE
+            // The message pill is its own window and stays until its timer
+            // ends: hiding it with the bubble meant "it's on the clipboard"
+            // vanished in exactly the case it is shown for (no field focused).
         }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -76,6 +76,8 @@ class WhisperAccessibilityService : AccessibilityService() {
                         State.TRANSCRIBING -> BubbleView.Mode.WORKING
                     }
                 updateBubbleVisibility()
+                // Back to idle: focus may have moved while we were busy.
+                if (value == State.IDLE) focusTracker?.schedule()
             }
         }
 
@@ -83,6 +85,7 @@ class WhisperAccessibilityService : AccessibilityService() {
     private lateinit var injector: TextInjector
 
     private var overlay: BubbleOverlay? = null
+    private var focusTracker: FocusTracker? = null
 
     @Volatile private var capture: AudioCapture? = null
     private var recordingStartedAt = 0L
@@ -150,7 +153,7 @@ class WhisperAccessibilityService : AccessibilityService() {
                 onDiscard = ::discardRecording,
                 canDiscard = { state == State.RECORDING },
             ).also { it.attach() }
-        updateBubbleVisibility()
+        focusTracker = FocusTracker(this) { focused -> updateBubbleVisibility(focused) }.also { it.schedule() }
         // The accessibility button / shortcut toggles dictation without the
         // bubble: an entry point for TalkBack, Switch Access and one-handed use.
         runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
@@ -162,61 +165,35 @@ class WhisperAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val tracker = focusTracker ?: return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED,
-            -> {
-                updateBubbleVisibility()
-                // The hierarchy is often not populated yet when
-                // WINDOW_STATE_CHANGED fires: re-check shortly after so the
-                // bubble appears once the input node exists.
-                if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                    handler.postDelayed(visibilityCheck, 300)
-                    handler.postDelayed(visibilityCheck, 1000)
-                }
+            -> tracker.schedule(30)
+
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                tracker.schedule(30)
+                // The hierarchy is often not populated yet when the window
+                // changes: re-check shortly after so the bubble appears once
+                // the input node exists.
+                tracker.scheduleLater(300, 1000)
             }
 
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> scheduleVisibilityCheck(150)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> tracker.schedule(150)
         }
-    }
-
-    private val visibilityCheck = Runnable { updateBubbleVisibility() }
-
-    private fun scheduleVisibilityCheck(delayMs: Long) {
-        handler.removeCallbacks(visibilityCheck)
-        handler.postDelayed(visibilityCheck, delayMs)
     }
 
     /**
      * The bubble shows only while a non-password text field has focus, or
      * while recording/transcribing (when it must stay reachable wherever focus
      * moved). Otherwise it is hidden so it never floats over unrelated apps.
+     * Focus is tracked off the main thread by [FocusTracker].
      */
-    private fun updateBubbleVisibility() {
+    private fun updateBubbleVisibility(fieldFocused: Boolean = focusTracker?.focused ?: false) {
         val o = overlay ?: return
-        o.visible = state != State.IDLE || hasFocusedTextField()
-    }
-
-    private fun hasFocusedTextField(): Boolean {
-        val roots =
-            buildList {
-                runCatching { rootInActiveWindow }.getOrNull()?.let { add(it) }
-                runCatching { windows.filter { it.isActive || it.isFocused }.mapNotNull { it.root } }
-                    .getOrNull()
-                    ?.let { addAll(it) }
-            }
-        for (root in roots) {
-            try {
-                root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (TextInjector.isTextInput(it)) return true }
-                if (TextInjector.findFocusedInput(root) != null) return true
-            } catch (_: Exception) {
-                // A window that vanished mid-walk; try the next.
-            }
-        }
-        return false
+        o.visible = state != State.IDLE || fieldFocused
     }
 
     override fun onInterrupt() {}
@@ -244,6 +221,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         falJob = null
         cleanupCall?.cancel()
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
+        focusTracker?.quit()
+        focusTracker = null
         overlay?.detach()
         overlay = null
         // Off the main thread: release() waits for a running decode, and
