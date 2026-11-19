@@ -30,7 +30,7 @@ object RedoCleanup {
         text: String,
         onDone: (Outcome) -> Unit,
     ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
             onDone(Outcome(null, "No cleanup provider with a key"))

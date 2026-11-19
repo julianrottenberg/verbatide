@@ -317,15 +317,6 @@ object ProviderConfig {
         saveChain(prefs, purpose, current)
     }
 
-    /** "1. Mistral → 2. MiniMax" for the settings row. */
-    fun chainSummary(
-        prefs: SharedPreferences,
-        purpose: Purpose,
-    ): String =
-        chain(prefs, purpose)
-            .mapIndexed { i, p -> "${i + 1}. ${p.displayName}" }
-            .joinToString("  →  ")
-
     private fun legacySelected(
         prefs: SharedPreferences,
         purpose: Purpose,
@@ -404,10 +395,6 @@ object ProviderConfig {
 
     fun chatModel(prefs: SharedPreferences): String = chatModelFor(prefs, selectedChat(prefs))
 
-    fun saveProvider(prefs: SharedPreferences, provider: Provider) {
-        prefs.edit().putString(KEY_PROVIDER, provider.name.lowercase()).apply()
-    }
-
     fun saveSttProvider(prefs: SharedPreferences, provider: Provider) {
         prefs.edit().putString(KEY_STT_PROVIDER, provider.name.lowercase()).apply()
     }
@@ -434,29 +421,6 @@ object ProviderConfig {
         val raw = prefs.getString(KEY_BACKUP_PROVIDER, null)?.trim().orEmpty()
         if (raw.isBlank()) return null
         return Provider.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
-    }
-
-    /** Passing null clears the fallback. */
-    fun saveBackupProvider(
-        prefs: SharedPreferences,
-        provider: Provider?,
-    ) {
-        val editor = prefs.edit()
-        if (provider == null) {
-            editor.remove(KEY_BACKUP_PROVIDER)
-        } else {
-            editor.putString(KEY_BACKUP_PROVIDER, provider.name.lowercase())
-        }
-        editor.apply()
-    }
-
-    fun backupSummary(prefs: SharedPreferences): String {
-        val p = backupProvider(prefs) ?: return "None — a failed request just shows an error"
-        if (p == selectedStt(prefs) || p == selectedChat(prefs)) {
-            return "${p.displayName} is already in use — pick a different provider"
-        }
-        val d = defaultsFor(p)
-        return "${p.displayName} · ${d.sttModel} · ${d.chatModel}"
     }
 
     fun customSttUrl(prefs: SharedPreferences): String =
@@ -598,25 +562,6 @@ object ProviderConfig {
         val sttD = defaultsFor(stt)
         val chatD = defaultsFor(chat)
         return "STT: ${stt.displayName} (${label(stt, sttD)}) · Cleanup: ${chat.displayName} (${label(chat, chatD)})"
-    }
-
-    fun sttSummary(prefs: SharedPreferences): String {
-        val p = selectedStt(prefs)
-        val d = defaultsFor(p)
-        return when (p) {
-            Provider.CUSTOM -> customSttUrl(prefs).ifBlank { d.sttUrl }.let { shortHost(it) + " · " + customSttModel(prefs).ifBlank { d.sttModel } }
-            Provider.FAL -> "fal.ai · wizper"
-            else -> "${p.displayName} · ${d.sttModel}"
-        }
-    }
-
-    fun chatSummary(prefs: SharedPreferences): String {
-        val p = selectedChat(prefs)
-        val d = defaultsFor(p)
-        return when (p) {
-            Provider.CUSTOM -> customChatUrl(prefs).ifBlank { d.chatUrl }.let { shortHost(it) + " · " + customChatModel(prefs).ifBlank { d.chatModel } }
-            else -> "${p.displayName} · ${d.chatModel}"
-        }
     }
 
     private fun shortHost(url: String): String =

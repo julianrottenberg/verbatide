@@ -60,7 +60,7 @@ object LocalEngine {
         touch()
         synchronized(loadLock) {
             val app = ctx.applicationContext
-            val prefs = app.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+            val prefs = AppPrefs.of(app)
             val chosen = prefs.getString("model_name", "").orEmpty()
             val name = chosen.ifBlank { LocalTranscriber.availableModels(app).firstOrNull().orEmpty() }
             val created = if (name.isBlank()) null else LocalTranscriber.create(app, name)

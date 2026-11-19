@@ -30,7 +30,7 @@ class PendingRecording(
 
     /** Writes [wav] when the user opted into keeping audio. The id is only published once the write worked. */
     fun save(wav: ByteArray) {
-        val p = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val p = AppPrefs.of(ctx)
         if (!RecordingStore.enabled(p) || !HistoryManager.enabled(p)) return
         val newId = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
         if (RecordingStore.save(ctx, newId, wav) == null) return

@@ -12,7 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 /** The app's main settings file (historic name kept so upgrades keep their settings). */
-const val MAIN_PREFS = "phonewhisper"
+const val MAIN_PREFS = com.julianrottenberg.verbatide.AppPrefs.NAME
 
 fun Context.mainPrefs(): SharedPreferences = getSharedPreferences(MAIN_PREFS, Context.MODE_PRIVATE)
 

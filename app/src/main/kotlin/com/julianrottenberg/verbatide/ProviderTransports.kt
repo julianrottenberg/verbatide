@@ -15,7 +15,7 @@ class CloudSttTransport(
         vocabulary: List<String>,
         onResult: (Reply) -> Unit,
     ): Cancellable {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         val apiKey = SecurePrefs.getSttApiKey(ctx, provider)
         if (provider == Provider.FAL) {
             val job = FalTranscriber.transcribe(wav, apiKey, language) { r -> onResult(Reply(r.text, r.error, r.language)) }
@@ -43,7 +43,7 @@ class CloudChatTransport(
         request: CleanupRequest,
         onResult: (Reply) -> Unit,
     ): Cancellable {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         val call =
             PostProcessor.process(
                 text = request.text,

@@ -145,7 +145,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
 
     /** Moves stored prompts to a named cleanup level. Safe to call on every start. */
     fun migrateLegacyDefaultPrompt(context: Context) {
-        val prefs = context.applicationContext.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(context.applicationContext)
         CleanupLevel.migrate(prefs)
     }
 

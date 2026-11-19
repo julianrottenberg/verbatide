@@ -42,7 +42,7 @@ data class SetupStatus(
 
     companion object {
         fun read(context: Context): SetupStatus {
-            val prefs = context.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+            val prefs = AppPrefs.of(context)
             val useLocal = prefs.getBoolean("use_local", true)
             val selected = prefs.getString("model_name", "").orEmpty()
             val installed = MODEL_CATALOG.filter { ModelDownloader.isInstalled(context, it) }

@@ -63,7 +63,7 @@ class LocalTranscriber private constructor(
                 return null
             }
 
-            val pinned = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+            val pinned = AppPrefs.of(ctx)
                 .getString("stt_language", "auto").orEmpty()
             val config = detectModelConfig(modelDir, whisperLanguage(modelName, pinned)) ?: run {
                 Log.e(TAG, "Could not detect model type in $modelDir")

@@ -29,7 +29,7 @@ import androidx.security.crypto.MasterKey
  * undone by the legacy fallback.
  */
 object SecurePrefs {
-    private const val PLAIN_NAME = "phonewhisper"
+    private const val PLAIN_NAME = AppPrefs.NAME
     const val KEY_API_KEY = "api_key"
     const val KEY_STT_API_KEY = "stt_api_key"
     const val KEY_CHAT_API_KEY = "chat_api_key"

@@ -99,7 +99,7 @@ object BenchmarkRunner {
         onProgress: (String) -> Unit,
         isCancelled: () -> Boolean,
     ): Report {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         val language = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }
         val vocabulary = DictionaryManager.outputTerms(ctx)
         val audioMs = ((wav.size - 44).coerceAtLeast(0) / 32)
@@ -271,7 +271,7 @@ object BenchmarkRunner {
                 }
             }
         }
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         when (provider) {
             Provider.FAL -> {
                 falJobs +=
@@ -321,7 +321,7 @@ object BenchmarkRunner {
         model: String,
         offChain: Boolean = false,
     ): Sample {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         var sample: Sample? = null
         val lock = Object()
         val started = System.currentTimeMillis()

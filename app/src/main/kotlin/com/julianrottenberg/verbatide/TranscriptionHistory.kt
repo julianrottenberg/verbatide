@@ -119,7 +119,7 @@ object HistoryManager {
         ctx: Context,
         entry: HistoryEntry,
     ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         if (!enabled(prefs)) return
         synchronized(this) {
             val store = HistoryStore(historyFile(ctx), prefs)

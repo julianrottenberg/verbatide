@@ -30,7 +30,7 @@ object RedoTranscribe {
         wav: ByteArray,
         done: (Outcome) -> Unit,
     ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         // The same post-processing as live dictation, so a redo doesn't change
         // what the entry means: dictionary replacements, then inline voice
         // commands ("new paragraph" inside a sentence).
@@ -54,7 +54,7 @@ object RedoTranscribe {
         wav: ByteArray,
         onDone: (Outcome) -> Unit,
     ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         val started = System.currentTimeMillis()
         if (!LocalEngine.ensureLoaded(ctx)) {
             if (prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)) {
@@ -85,7 +85,7 @@ object RedoTranscribe {
         wav: ByteArray,
         onDone: (Outcome) -> Unit,
     ) {
-        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.STT) { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
             onDone(Outcome(null, "No transcription provider with a key"))

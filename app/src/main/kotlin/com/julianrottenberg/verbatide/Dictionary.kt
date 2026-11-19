@@ -25,7 +25,7 @@ data class DictEntry(
 object DictionaryManager {
     private const val FILENAME = "dictionary.json"
     const val KEY_DICT_ENABLED = "dictionary_enabled"
-    private const val PREFS = "phonewhisper"
+    private const val PREFS = AppPrefs.NAME
     private val WHITESPACE = Regex("\\s+")
 
     fun file(ctx: Context) = File(ctx.filesDir, FILENAME)

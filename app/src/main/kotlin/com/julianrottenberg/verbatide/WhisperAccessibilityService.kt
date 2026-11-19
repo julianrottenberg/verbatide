@@ -665,5 +665,5 @@ class WhisperAccessibilityService : AccessibilityService() {
         return "%d:%02d".format(s / 60, s % 60)
     }
 
-    private fun prefs(): SharedPreferences = getSharedPreferences("phonewhisper", MODE_PRIVATE)
+    private fun prefs(): SharedPreferences = AppPrefs.of(this)
 }
