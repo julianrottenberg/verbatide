@@ -308,6 +308,18 @@ class DictationPipelineTest {
         assertEquals(listOf("service_local_fallback_note(Mistral)" to 5000L), ui.finished)
     }
 
+    @Test fun `the cloud fallback note survives cleanup`() {
+        local.ready = false
+        setPref(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, true)
+        ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL))
+        useCleanup()
+        dictate()
+        answer(stt, 0, "so the meeting is at three")
+        answer(chat, 0, "So the meeting is at three.")
+        assertEquals(listOf(notes to "So the meeting is at three."), field.inserts)
+        assertEquals(listOf("service_local_fallback_note(Mistral)" to 5000L), ui.finished)
+    }
+
     // --- voice commands and silence ------------------------------------------
 
     @Test fun `silent transcript gets no history entry and drops its audio`() {

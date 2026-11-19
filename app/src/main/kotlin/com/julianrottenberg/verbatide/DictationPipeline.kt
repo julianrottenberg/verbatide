@@ -470,7 +470,7 @@ class DictationPipeline<F>(
                 val stt = recording.entry(text, provider, model, languageHint, fallbackDepth, sttMs)
                 when (val plan = prepared.cleanup) {
                     TranscriptProcessor.CleanupPlan.Off -> deliver(token, text, stt, note)
-                    is TranscriptProcessor.CleanupPlan.Skip -> deliver(token, text, stt.copy(failure = plan.failure), plan.message)
+                    is TranscriptProcessor.CleanupPlan.Skip -> deliver(token, text, stt.copy(failure = plan.failure), withNote(note, plan.message))
                     is TranscriptProcessor.CleanupPlan.Run -> {
                         val request =
                             CleanupRequest(
@@ -484,7 +484,7 @@ class DictationPipeline<F>(
                         threads.post {
                             if (token != attemptToken) return@post
                             ui.progress(strings.get(R.string.service_cleaning))
-                            startCleanup(request, plan.providers, stt, token)
+                            startCleanup(request, plan.providers, stt, token, note)
                         }
                     }
                 }
@@ -498,6 +498,7 @@ class DictationPipeline<F>(
         usable: List<Provider>,
         stt: HistoryEntry,
         token: Long,
+        note: String?,
     ) {
         val level = CleanupLevel.current(prefs)
         val reasoning = request.reasoning
@@ -520,15 +521,25 @@ class DictationPipeline<F>(
                                     log.diag("Cleanup $name OK in ${o.ms}ms, ${o.text.length} chars, ${((v?.changeRatio ?: 0.0) * 100).toInt()}% changed")
                                 }
                                 val entry = s.toEntry(stt, o.provider.name.lowercase(), ProviderConfig.chatModelFor(prefs, o.provider), reasoning, o.ms)
-                                deliver(token, s.text, entry, s.message)
+                                deliver(token, s.text, entry, withNote(note, s.message))
                             }
                         is ChainOutcome.Failed -> {
                             val s = processor.failed(request.text, o.error)
-                            deliver(token, s.text, stt.copy(failure = s.failure.orEmpty()), s.message)
+                            deliver(token, s.text, stt.copy(failure = s.failure.orEmpty()), withNote(note, s.message))
                         }
                     }
                 }
     }
+
+    /**
+     * [note] says the audio went to a cloud provider because the on-device
+     * model was not ready. The user turned that fallback on but must still be
+     * told each time, whatever cleanup did afterwards.
+     */
+    private fun withNote(
+        note: String?,
+        message: String?,
+    ): String? = listOfNotNull(note, message).joinToString("\n").ifEmpty { null }
 
     /**
      * Final step: insert [text] into the captured field, record [entry], tell
