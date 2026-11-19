@@ -146,9 +146,11 @@ class TextInjector(
 
     /**
      * Direct insertion without the clipboard, used only when it cannot damage
-     * existing content: a field that is empty (or only shows its hint). Into a
-     * non-empty field ACTION_SET_TEXT would rewrite the whole text and drop
-     * the app's formatting (mentions, links), so those get a paste.
+     * existing content: an empty field (or one showing its hint), or a plain
+     * native field (no exposed spans, a known caret, not inside a WebView);
+     * see [InsertionRules.canFillDirectly]. ACTION_SET_TEXT rewrites the whole
+     * text, so a field with formatting (mentions, links) or a web editor gets
+     * a paste instead.
      */
     private fun tryDirect(
         node: AccessibilityNodeInfo,
