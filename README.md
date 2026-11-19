@@ -36,6 +36,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors (status codes only, never the text), plus a benchmark that times your providers against your own audio.
 - **English and German.** The interface follows the phone's language. On-device, Parakeet 0.6B v3 covers 25 European languages and Whisper Base 99; in the cloud, pick the spoken language or let the provider detect it.
 - **Accessible.** The bubble is a real button for TalkBack and Switch Access, with actions to discard a recording and to move it without dragging; text scales to 200% without clipping, and a test holds every text color in both themes to WCAG's 4.5:1 contrast.
+- **Phones, foldables and tablets.** From 600 dp wide the tabs move to a side rail; from 840 dp Settings shows its list and the chosen section side by side.
 
 ## Install
 

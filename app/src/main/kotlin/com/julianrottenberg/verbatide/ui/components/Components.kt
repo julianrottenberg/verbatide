@@ -61,6 +61,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -73,6 +74,20 @@ import com.julianrottenberg.verbatide.ui.theme.SectionLabelStyle
 
 /** Reading width cap so rows stay legible on tablets and foldables. */
 val MaxContentWidth = 640.dp
+
+/**
+ * The two-pane Settings layout on wide windows: the list's rows select the
+ * section shown beside it instead of navigating to it. Null in one pane.
+ */
+class SettingsPane(
+    val selected: String,
+    val select: (String) -> Unit,
+)
+
+val LocalSettingsPane = androidx.compose.runtime.compositionLocalOf<SettingsPane?> { null }
+
+/** True for a screen shown as the detail pane next to the Settings list. */
+val LocalInDetailPane = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /**
  * Standard screen: collapsing medium title, back arrow when [onBack] is set,
@@ -110,7 +125,8 @@ fun ScreenScaffold(
                     )
                 },
                 navigationIcon = {
-                    if (onBack != null) {
+                    // In the detail pane the list is right beside it: no back.
+                    if (onBack != null && !LocalInDetailPane.current) {
                         IconButton(onClick = onBack) {
                             Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
@@ -264,6 +280,8 @@ fun SettingsRow(
     showChevron: Boolean = false,
     onLongClickLabel: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** The section shown beside the list in the two-pane Settings layout. */
+    selected: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val color =
@@ -278,7 +296,9 @@ fun SettingsRow(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
+                .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier)
+                .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

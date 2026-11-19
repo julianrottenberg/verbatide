@@ -22,6 +22,7 @@ import com.julianrottenberg.verbatide.SetupStatus
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
+import com.julianrottenberg.verbatide.ui.components.LocalSettingsPane
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
 import com.julianrottenberg.verbatide.ui.components.StatusPill
@@ -34,6 +35,9 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(nav: AppNav) {
+    // Two panes (wide windows): rows pick the section shown beside the list.
+    val pane = LocalSettingsPane.current
+    val open: (String) -> Unit = { route -> if (pane != null) pane.select(route) else nav.open(route) }
     val context = LocalContext.current
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
@@ -57,43 +61,48 @@ fun SettingsScreen(nav: AppNav) {
                             stringResource(R.string.transcription_title),
                             stringResource(R.string.settings_transcription_sub),
                             AppIcons.GraphicEq,
-                            showChevron = true,
-                        ) { nav.open(Routes.TRANSCRIPTION) }
+                            showChevron = pane == null,
+                            selected = pane?.selected == Routes.TRANSCRIPTION,
+                        ) { open(Routes.TRANSCRIPTION) }
                     },
                     {
                         SettingsRow(
                             stringResource(R.string.cleanup_title),
                             stringResource(R.string.settings_cleanup_sub),
                             AppIcons.AutoFixHigh,
-                            showChevron = true,
-                        ) { nav.open(Routes.CLEANUP) }
+                            showChevron = pane == null,
+                            selected = pane?.selected == Routes.CLEANUP,
+                        ) { open(Routes.CLEANUP) }
                     },
                     {
                         SettingsRow(
                             stringResource(R.string.personalize_title),
                             stringResource(R.string.settings_personalize_sub),
                             AppIcons.Tune,
-                            showChevron = true,
-                        ) { nav.open(Routes.PERSONALIZE) }
+                            showChevron = pane == null,
+                            selected = pane?.selected == Routes.PERSONALIZE,
+                        ) { open(Routes.PERSONALIZE) }
                     },
                     {
                         SettingsRow(
                             stringResource(R.string.settings_privacy),
                             stringResource(R.string.settings_privacy_sub),
                             AppIcons.Shield,
-                            showChevron = true,
-                        ) { nav.open(Routes.PRIVACY) }
+                            showChevron = pane == null,
+                            selected = pane?.selected == Routes.PRIVACY,
+                        ) { open(Routes.PRIVACY) }
                     },
                     {
                         SettingsRow(
                             stringResource(R.string.settings_diagnostics),
                             stringResource(R.string.settings_diagnostics_sub),
                             AppIcons.BugReport,
-                            showChevron = true,
-                        ) { nav.open(Routes.DIAGNOSTICS) }
+                            showChevron = pane == null,
+                            selected = pane?.selected == Routes.DIAGNOSTICS,
+                        ) { open(Routes.DIAGNOSTICS) }
                     },
                     {
-                        SettingsRow(stringResource(R.string.settings_about), null, AppIcons.Info, showChevron = true) { nav.open(Routes.ABOUT) }
+                        SettingsRow(stringResource(R.string.settings_about), null, AppIcons.Info, showChevron = pane == null, selected = pane?.selected == Routes.ABOUT) { open(Routes.ABOUT) }
                     },
                 ),
         )

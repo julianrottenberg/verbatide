@@ -10,6 +10,7 @@ import com.julianrottenberg.verbatide.Provider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import com.julianrottenberg.verbatide.ui.screens.ProviderSettingsState
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
@@ -199,5 +200,21 @@ class UiFlowsTest {
         compose.waitForIdle()
         assertFalse(com.julianrottenberg.verbatide.ProviderHealth.isBlocked(prefs, Provider.GROQ, ProviderConfig.Purpose.STT))
         compose.onAllNodesWithText("Try it again now").assertCountEquals(0)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w840dp-h1200dp-320dpi")
+    fun `on a tablet Settings shows the chosen section beside the list`() {
+        show { VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
+        idleIo()
+        // Transcription is open beside the list, without a back arrow.
+        compose.onNodeWithText("Engine").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Back").assertCountEquals(0)
+        // A row picks the section instead of leaving the screen.
+        compose.onNodeWithText("Cleanup", substring = false).performClick()
+        idleIo()
+        compose.onNodeWithText("Clean up transcripts").assertIsDisplayed()
+        compose.onAllNodesWithText("Engine").assertCountEquals(0)
+        compose.onNode(androidx.compose.ui.test.hasText("Cleanup") and androidx.compose.ui.test.isSelected()).assertExists()
     }
 }

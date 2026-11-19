@@ -1,27 +1,32 @@
 package com.julianrottenberg.verbatide.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -126,6 +131,9 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
     // is not a narrow strip above a bar stretched across the whole screen.
     BoxWithConstraints {
     val wide = maxWidth >= 600.dp
+    // From 840 dp (tablets, unfolded large phones) Settings shows its list and
+    // the chosen section side by side instead of one column in a wide window.
+    val twoPane = maxWidth >= 840.dp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -165,7 +173,7 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
         ) {
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.HISTORY) { HistoryScreen(nav) }
-            composable(Routes.SETTINGS) { SettingsScreen(nav) }
+            composable(Routes.SETTINGS) { if (twoPane) SettingsTwoPane(nav) else SettingsScreen(nav) }
             composable(
                 Routes.TRANSCRIPTION_PATTERN,
                 arguments = listOf(androidx.navigation.navArgument("download") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }),
@@ -180,5 +188,40 @@ fun VerbatideApp(startRoute: String = Routes.HOME) {
         }
         }
     }
+    }
+}
+
+/**
+ * Settings on a wide window: the list on the left, the chosen section on the
+ * right (Transcription first). Sections that lead further (the dictionary,
+ * app tones, a model download) still open as their own screen, and Back
+ * returns here with the same section chosen.
+ */
+@Composable
+private fun SettingsTwoPane(nav: AppNav) {
+    var selected by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(Routes.TRANSCRIPTION) }
+    Row(Modifier.fillMaxSize()) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.julianrottenberg.verbatide.ui.components.LocalSettingsPane provides
+                com.julianrottenberg.verbatide.ui.components.SettingsPane(selected) { selected = it },
+        ) {
+            Box(Modifier.width(360.dp).fillMaxHeight()) { SettingsScreen(nav) }
+        }
+        androidx.compose.material3.VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        androidx.compose.runtime.CompositionLocalProvider(com.julianrottenberg.verbatide.ui.components.LocalInDetailPane provides true) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                // Keyed, so each section gets its own state and scroll position.
+                androidx.compose.runtime.key(selected) {
+                    when (selected) {
+                        Routes.CLEANUP -> CleanupScreen(nav)
+                        Routes.PERSONALIZE -> PersonalizeScreen(nav)
+                        Routes.PRIVACY -> PrivacyScreen(nav)
+                        Routes.DIAGNOSTICS -> DiagnosticsScreen(nav)
+                        Routes.ABOUT -> AboutScreen(nav)
+                        else -> TranscriptionScreen(nav)
+                    }
+                }
+            }
+        }
     }
 }

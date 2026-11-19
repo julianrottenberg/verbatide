@@ -279,10 +279,10 @@ class ScreenshotTest {
         shoot("12-cleanup-font200", false) { CleanupScreen(it) }
     }
 
-    /** Tablet width: content keeps a readable width instead of stretching. */
+    /** Tablet width: the rail, and Settings as a list with the chosen section beside it. */
     @Test
     @Config(sdk = [35], qualifiers = "w840dp-h1200dp-320dpi")
-    fun settingsTablet() = shoot("13-settings-tablet", false) { SettingsScreen(it) }
+    fun settingsTablet() = shoot("13-settings-tablet", false) { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
 
     /** Everything set up: mic granted, service on, a model installed, one dictation done. */
     private fun readyState() {
