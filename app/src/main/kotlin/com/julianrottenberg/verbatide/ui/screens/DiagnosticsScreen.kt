@@ -377,7 +377,10 @@ private fun DiagnosticLogDialog(onClose: () -> Unit) {
         )
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // Edge to edge: a dialog window that fits the system windows leaves the
+    // dim behind it showing as dark bars over the status and navigation bars.
+    // The Scaffold and top bar below pad for the bars themselves.
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,

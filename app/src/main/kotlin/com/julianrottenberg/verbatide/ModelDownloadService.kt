@@ -25,6 +25,9 @@ import androidx.core.app.ServiceCompat
 class ModelDownloadService : Service() {
     private val active = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    // Last progress shown per download (percent, when), to throttle the notification.
+    private val lastShown = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(
@@ -44,9 +47,21 @@ class ModelDownloadService : Service() {
         val attached =
             ModelDownloader.attach(model) { state ->
                 when (state) {
-                    is DownloadState.Downloading -> notify(notification(model, (state.progress * 100).toInt()))
+                    is DownloadState.Downloading -> {
+                        // Only when the percentage moves, and at most twice a
+                        // second: progress arrives several times a second, and
+                        // Android drops ("sheds") updates that come faster.
+                        val percent = (state.progress * 100).toInt()
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val last = lastShown[model.archive]
+                        if (last == null || (percent != last.first && now - last.second >= 500L)) {
+                            lastShown[model.archive] = percent to now
+                            notify(notification(model, percent))
+                        }
+                    }
                     DownloadState.Extracting -> notify(notification(model, null))
                     DownloadState.Done, is DownloadState.Error -> {
+                        lastShown.remove(model.archive)
                         active -= model.archive
                         stopIfIdle()
                     }
