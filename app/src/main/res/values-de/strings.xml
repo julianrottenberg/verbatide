@@ -428,6 +428,9 @@
     <string name="personalize_tones_hint">Lege einen Schreibstil pro App fest</string>
     <string name="personalize_voice_title">Sprachbefehle</string>
     <string name="personalize_voice_footer">Sage „neue Zeile“ oder „neuer Absatz“ im Diktat, um einen Umbruch einzufügen. Sage nur „lösche das“, um zu entfernen, was Verbatide zuletzt eingefügt hat. Schalte das aus, wenn du diese Wörter wörtlich diktieren musst.</string>
+    <string name="personalize_bubble_title">Diktier-Blase</string>
+    <string name="personalize_bubble_large">Größere Blase</string>
+    <string name="personalize_bubble_large_sub">Besser zu sehen und zu treffen. Gilt sofort.</string>
     <string name="personalize_voice_row">Sprachbefehle</string>
     <plurals name="personalize_entries">
         <item quantity="one">%1$d Eintrag</item>
@@ -675,6 +678,8 @@
     <string name="service_local_fallback_note">Gerät nicht bereit: %1$s verwendet</string>
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
     <string name="service_no_speech">Keine Sprache erkannt</string>
+    <string name="redo_no_cleanup_provider">Kein Bereinigungsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Bereinigung hinzu.</string>
+    <string name="redo_no_stt_provider">Kein Transkriptionsanbieter hat einen API-Schlüssel. Füge einen unter Einstellungen › Transkription hinzu.</string>
     <string name="service_transcription_failed">Transkription fehlgeschlagen: %1$s</string>
     <string name="service_deleted_last">Letztes Diktat gelöscht</string>
     <string name="service_nothing_to_delete">Hier gibt es nichts zu löschen</string>

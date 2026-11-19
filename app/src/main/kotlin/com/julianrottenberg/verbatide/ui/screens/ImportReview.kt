@@ -286,6 +286,7 @@ private val LABELS =
         "local_cloud_fallback" to R.string.import_setting_local_cloud_fallback,
         "keep_clipboard_copy" to R.string.import_setting_keep_clipboard_copy,
         "bubble_haptics" to R.string.import_setting_bubble_haptics,
+        "bubble_large" to R.string.personalize_bubble_large,
         "usage_check_daily" to R.string.import_setting_usage_check_daily,
         "dictionary" to R.string.import_setting_dictionary,
         "dictionary_enabled" to R.string.import_setting_dictionary_enabled,

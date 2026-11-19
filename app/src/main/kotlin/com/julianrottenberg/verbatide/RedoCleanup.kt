@@ -33,7 +33,7 @@ object RedoCleanup {
         val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.CHAT) { SecurePrefs.getChatApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
-            onDone(Outcome(null, "No cleanup provider with a key"))
+            onDone(Outcome(null, ctx.getString(R.string.redo_no_cleanup_provider)))
             return
         }
         val reasoning = PostProcessor.Reasoning.fromKey(prefs.getString("reasoning_effort", "off"))

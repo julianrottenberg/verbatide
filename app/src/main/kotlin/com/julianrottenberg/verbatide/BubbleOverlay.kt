@@ -151,9 +151,11 @@ class BubbleOverlay(
         wm.addView(view, params)
         wm.addView(pill, pillParams)
         positionMessage()
+        prefs.registerOnSharedPreferenceChangeListener(sizeListener)
     }
 
     fun detach() {
+        prefs.unregisterOnSharedPreferenceChangeListener(sizeListener)
         handler.removeCallbacksAndMessages(null)
         bubble?.let { runCatching { wm.removeView(it) } }
         message?.let { runCatching { wm.removeView(it) } }
@@ -229,7 +231,22 @@ class BubbleOverlay(
         )
     }
 
-    private fun bubbleSize() = (BubbleView.VIEW_DP * dp).toInt()
+    private fun bubbleSize(): Int {
+        val scale = if (prefs.getBoolean(BubbleView.KEY_LARGE, false)) BubbleView.LARGE_SCALE else 1f
+        return (BubbleView.VIEW_DP * dp * scale).toInt()
+    }
+
+    // Held in a field: SharedPreferences keeps listeners only weakly.
+    private val sizeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != BubbleView.KEY_LARGE) return@OnSharedPreferenceChangeListener
+            handler.post {
+                val params = bubbleParams ?: return@post
+                params.width = bubbleSize()
+                params.height = bubbleSize()
+                placeFromPrefs()
+            }
+        }
 
     private fun clampY(y: Int): Int {
         val margin = (MARGIN_DP * dp).toInt()

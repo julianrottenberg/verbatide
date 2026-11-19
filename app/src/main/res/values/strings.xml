@@ -428,6 +428,9 @@
     <string name="personalize_tones_hint">Set a writing style per app</string>
     <string name="personalize_voice_title">Voice commands</string>
     <string name="personalize_voice_footer">Say \"new line\" or \"new paragraph\" inside a dictation to insert a break. Say only \"delete that\" to remove what Verbatide inserted last. Turn this off if you need to dictate those words literally.</string>
+    <string name="personalize_bubble_title">Dictation bubble</string>
+    <string name="personalize_bubble_large">Larger bubble</string>
+    <string name="personalize_bubble_large_sub">Easier to see and to tap. Takes effect right away.</string>
     <string name="personalize_voice_row">Voice commands</string>
     <plurals name="personalize_entries">
         <item quantity="one">%1$d entry</item>
@@ -675,6 +678,8 @@
     <string name="service_local_fallback_note">On-device not ready: used %1$s</string>
     <string name="service_timeout">%1$s didn\'t answer in %2$d s. Try again.</string>
     <string name="service_no_speech">No speech detected</string>
+    <string name="redo_no_cleanup_provider">No cleanup provider has an API key. Add one in Settings › Cleanup.</string>
+    <string name="redo_no_stt_provider">No transcription provider has an API key. Add one in Settings › Transcription.</string>
     <string name="service_transcription_failed">Transcription failed: %1$s</string>
     <string name="service_deleted_last">Deleted the last dictation</string>
     <string name="service_nothing_to_delete">Nothing to delete here</string>

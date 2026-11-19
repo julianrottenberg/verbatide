@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import com.julianrottenberg.verbatide.BubbleView
 import com.julianrottenberg.verbatide.DictionaryManager
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ToneManager
@@ -29,6 +30,7 @@ fun PersonalizeScreen(nav: AppNav) {
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
     var voiceCommands by rememberBooleanPref(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
+    var largeBubble by rememberBooleanPref(BubbleView.KEY_LARGE, false)
     // Counts are recomputed on every settings change, so they never go stale.
     val dictionarySummary =
         remember(tick, context) {
@@ -86,6 +88,20 @@ fun PersonalizeScreen(nav: AppNav) {
                             AppIcons.RecordVoiceOver,
                             checked = voiceCommands,
                         ) { voiceCommands = it }
+                    },
+                ),
+        )
+        settingsGroup(
+            title = resources.getString(R.string.personalize_bubble_title),
+            rows =
+                listOf<@Composable () -> Unit>(
+                    {
+                        SwitchRow(
+                            stringResource(R.string.personalize_bubble_large),
+                            stringResource(R.string.personalize_bubble_large_sub),
+                            AppIcons.Mic,
+                            checked = largeBubble,
+                        ) { largeBubble = it }
                     },
                 ),
         )

@@ -60,7 +60,7 @@ object RedoTranscribe {
             if (prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)) {
                 runCloud(ctx, wav, onDone)
             } else {
-                onDone(Outcome(null, "The on-device model isn't ready, and nothing was sent"))
+                onDone(Outcome(null, ctx.getString(R.string.service_local_missing)))
             }
             return
         }
@@ -70,7 +70,7 @@ object RedoTranscribe {
         onDone(
             Outcome(
                 text = text?.takeIf { it.isNotBlank() },
-                error = if (text.isNullOrBlank()) "No speech detected on this phone" else null,
+                error = if (text.isNullOrBlank()) ctx.getString(R.string.service_no_speech) else null,
                 provider = "on-device",
                 model = model,
                 elapsedMs = System.currentTimeMillis() - started,
@@ -88,7 +88,7 @@ object RedoTranscribe {
         val prefs = AppPrefs.of(ctx)
         val chain = ProviderChain.usable(prefs, ProviderConfig.Purpose.STT) { SecurePrefs.getSttApiKey(ctx, it).isNotBlank() }
         if (chain.isEmpty()) {
-            onDone(Outcome(null, "No transcription provider with a key"))
+            onDone(Outcome(null, ctx.getString(R.string.redo_no_stt_provider)))
             return
         }
         val pinned = prefs.getString("stt_language", "auto")?.takeIf { it != "auto" }

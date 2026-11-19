@@ -6,8 +6,8 @@ import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
 /**
- * Local on-device transcription via sherpa-onnx.
- * Models are loaded from the app's external files dir.
+ * Local on-device transcription via sherpa-onnx. Models live in the app's
+ * private `files/models/<archive>/` directory (see [ModelDownloader]).
  */
 class LocalTranscriber private constructor(
     private val recognizer: OfflineRecognizer,

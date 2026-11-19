@@ -171,14 +171,18 @@ class BubbleView(
         val cx = width / 2f
         val cy = height / 2f
         val maxR = min(width, height) / 2f
-        val discR = DISC_DP * density / 2f
+        // Proportional to the view, so the larger bubble setting scales it all.
+        val discR = maxR * DISC_DP / VIEW_DP
+        // With animations off (Settings › Accessibility › Remove animations)
+        // the ring holds still instead of pulsing with the input level.
+        val lvl = if (ValueAnimator.areAnimatorsEnabled()) displayedLevel else 0.5f
 
         when (mode) {
             Mode.RECORDING -> {
                 // Level ring: up to the edge of the view at full level.
-                val ringW = (maxR - discR) * (0.25f + 0.75f * displayedLevel)
+                val ringW = (maxR - discR) * (0.25f + 0.75f * lvl)
                 ringPaint.color = COLOR_RECORDING
-                ringPaint.alpha = (90 + 100 * displayedLevel).toInt()
+                ringPaint.alpha = (90 + 100 * lvl).toInt()
                 ringPaint.strokeWidth = ringW
                 canvas.drawCircle(cx, cy, discR + ringW / 2f, ringPaint)
                 discPaint.color = COLOR_RECORDING
@@ -209,9 +213,14 @@ class BubbleView(
     }
 
     companion object {
-        /** Visible disc. The view itself is larger to hold the level ring; both exceed 48dp. */
+        /**
+         * Visible disc at standard size. The view itself is larger to hold the
+         * level ring; both exceed 48dp. [LARGE_SCALE] applies to both.
+         */
         const val DISC_DP = 52
         const val VIEW_DP = 76
+        const val LARGE_SCALE = 1.35f
+        const val KEY_LARGE = "bubble_large"
 
         // Overlay colors are fixed: the bubble floats over arbitrary apps in
         // either theme, so it carries its own contrast (white icon on a dark or

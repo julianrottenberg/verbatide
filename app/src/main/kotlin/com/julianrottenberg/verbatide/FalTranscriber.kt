@@ -148,11 +148,11 @@ object FalTranscriber {
         // Upload to fal Storage first — wizper rejects data: URIs
         // (https://fal.ai/models/fal-ai/wizper reports "Unsupported data URL" — Input {}).
         //
-        // TODO(privacy): this PUTs the raw dictation audio to fal's storage
-        // (fal-cdn-v3, file_url returned by rest.fal.ai) where it lives beyond
-        // this request. fal has no documented delete API we can trust, so we do
-        // not pretend to remove it. Say this plainly in the transcription
-        // provider UI: choosing fal means the audio leaves the phone.
+        // This PUTs the raw dictation audio to fal's storage (fal-cdn-v3,
+        // file_url returned by rest.fal.ai), where it lives beyond this
+        // request. fal has no documented delete API we can trust, so we do not
+        // pretend to remove it; the fal.ai key dialog says so
+        // (providers_fal_storage_note).
         val fileUrl = api.upload(apiKey, wavData, job)
         if (fileUrl == null) {
             return if (job.isCancelled) {

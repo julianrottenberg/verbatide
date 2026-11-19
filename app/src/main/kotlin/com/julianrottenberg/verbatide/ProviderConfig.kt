@@ -177,7 +177,6 @@ object ProviderConfig {
         CHAT("Cleanup"),
         ;
 
-        /** Providers that can serve this half of the pipeline. */
         /**
          * Providers that can serve this half of the pipeline. Custom is included
          * so the picker can offer it, but it is only usable once a URL is set —
@@ -357,7 +356,6 @@ object ProviderConfig {
         return defaultsFor(provider).sttUrl
     }
 
-    fun sttUrl(prefs: SharedPreferences): String = sttUrlFor(prefs, selectedStt(prefs))
 
     fun sttModelFor(prefs: SharedPreferences, provider: Provider): String {
         if (provider == Provider.FAL) return FAL_DEFAULTS.sttModel
@@ -407,14 +405,6 @@ object ProviderConfig {
     // Backup (fallback) provider
     // -----------------------------------------------------------------------
     private const val KEY_BACKUP_PROVIDER = "backup_provider"
-
-    /**
-     * Providers eligible as a fallback. One backup covers both halves — STT
-     * *and* cleanup — so it has to support both. fal.ai is STT-only and Custom
-     * points at a single self-hosted endpoint, so neither qualifies.
-     */
-    val backupProviders: List<Provider>
-        get() = Provider.entries.filter { it.supportsStt && it.supportsChat && it != Provider.CUSTOM }
 
     /** Null means "no fallback configured" — unlike [fromString], which defaults to OpenAI. */
     fun backupProvider(prefs: SharedPreferences): Provider? {
@@ -536,34 +526,4 @@ object ProviderConfig {
     } catch (_: Exception) { false }
 
     private fun normalizeUrl(raw: String): String = raw.trim().trimEnd('/')
-
-    /** Human-readable summary. Shows split selection when STT != chat. */
-    fun summary(prefs: SharedPreferences): String {
-        val stt = selectedStt(prefs)
-        val chat = selectedChat(prefs)
-        if (stt == chat) {
-            val p = stt
-            val d = defaultsFor(p)
-            return when (p) {
-                Provider.CUSTOM -> {
-                    val su = sttUrl(prefs)
-                    val cu = chatUrl(prefs)
-                    if (su == cu) "Custom · $su" else "Custom · STT: ${shortHost(su)} · Chat: ${shortHost(cu)}"
-                }
-                Provider.FAL -> "fal.ai · wizper"
-                else -> "${p.displayName} · STT: ${d.sttModel} · Chat: ${d.chatModel}"
-            }
-        }
-        fun label(p: Provider, d: Defaults): String = when (p) {
-            Provider.CUSTOM -> shortHost(if (p == selectedStt(prefs)) sttUrl(prefs) else chatUrl(prefs))
-            Provider.FAL -> "wizper"
-            else -> d.sttModel.takeIf { p == stt } ?: d.chatModel
-        }
-        val sttD = defaultsFor(stt)
-        val chatD = defaultsFor(chat)
-        return "STT: ${stt.displayName} (${label(stt, sttD)}) · Cleanup: ${chat.displayName} (${label(chat, chatD)})"
-    }
-
-    private fun shortHost(url: String): String =
-        try { java.net.URL(url).host } catch (_: Exception) { url }
 }

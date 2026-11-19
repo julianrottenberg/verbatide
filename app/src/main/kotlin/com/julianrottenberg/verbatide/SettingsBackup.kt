@@ -8,10 +8,10 @@ import java.net.URL
 /**
  * Export/import of user settings as JSON.
  *
- * The API key is deliberately excluded: it lives in EncryptedSharedPreferences
- * API keys are excluded unless the caller passes them explicitly. They come from
- * EncryptedSharedPreferences and must not land in a plaintext file by accident,
- * so the default export stays shareable and the key path is opt-in.
+ * API keys are excluded unless the caller passes them explicitly. They come
+ * from EncryptedSharedPreferences and must not land in a plaintext file by
+ * accident, so the default export stays shareable and the key path is opt-in
+ * (and then encrypted with a password, see [BackupCrypto]).
  *
  * Settings are not all in one file: per-app tones live in `app_tones`, model
  * overrides are dynamic keys in `phonewhisper`, and the dictionary is a JSON
@@ -74,6 +74,7 @@ object SettingsBackup {
             WhisperAccessibilityService.KEY_KEEP_CLIPBOARD,
             WhisperAccessibilityService.KEY_HAPTICS,
             QuotaChecker.KEY_DAILY_CHECK,
+            BubbleView.KEY_LARGE,
         )
 
     private val INT_KEYS =
