@@ -101,6 +101,12 @@ object ProviderHealth {
         // page that talks about "credit" or "billing" must not park a working
         // account for a day.
         if (Regex("""\bhttp\s*5\d\d\b""").containsMatchIn(e)) return Failure.OTHER
+        // A rate limit is temporary, even when its message links to billing or
+        // talks about a per-minute quota (Groq's does). Only OpenAI-style
+        // "insufficient_quota" means the account is empty.
+        val rateLimited =
+            Regex("""\b429\b""").containsMatchIn(e) || e.contains("rate limit") || e.contains("rate_limit") || e.contains("too many requests")
+        if (rateLimited && !e.contains("insufficient_quota")) return Failure.OTHER
         // Match real status codes, not digits inside ids ("14032", "4031 ms").
         val http402 = Regex("""\b402\b""").containsMatchIn(e)
         val http401or403 = Regex("""\b40[13]\b""").containsMatchIn(e)

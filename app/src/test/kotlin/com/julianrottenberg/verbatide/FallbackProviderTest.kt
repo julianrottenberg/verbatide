@@ -177,6 +177,17 @@ class FallbackProviderTest {
         assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("401 Unauthorized"))
         assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("invalid api key"))
         assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("429 too many requests"))
+        // A rate limit that links to billing or speaks of a per-minute quota is
+        // still temporary; only "insufficient_quota" means the account is empty.
+        assertEquals(
+            ProviderHealth.Failure.OTHER,
+            ProviderHealth.classify("HTTP 429: Rate limit reached for model on tokens per minute (TPM): Limit 6000. Upgrade at https://console.groq.com/settings/billing"),
+        )
+        assertEquals(ProviderHealth.Failure.OTHER, ProviderHealth.classify("{\"error\":{\"type\":\"rate_limit_exceeded\",\"message\":\"quota per minute exceeded\"}}"))
+        assertEquals(
+            ProviderHealth.Failure.QUOTA,
+            ProviderHealth.classify("HTTP 429: {\"error\":{\"code\":\"insufficient_quota\",\"message\":\"You exceeded your current quota, please check your plan and billing details.\"}}"),
+        )
         // MiniMax codes count only as whole numbers, not inside a request id.
         assertEquals(ProviderHealth.Failure.QUOTA, ProviderHealth.classify("{\"base_resp\":{\"status_code\":1008}}"))
         assertEquals(ProviderHealth.Failure.AUTH, ProviderHealth.classify("status_code 1004"))

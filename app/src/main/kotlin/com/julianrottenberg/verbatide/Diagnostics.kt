@@ -17,8 +17,9 @@ import java.util.Locale
  * plus a 256 kB on-disk mirror is enough to answer "why did that fail", and it
  * costs a few hundred kB at most.
  *
- * Everything is synchronized on the object: the accessibility service appends
- * from its worker threads while an activity reads.
+ * The buffer is synchronized on the object (the accessibility service appends
+ * from its worker threads while an activity reads); the file is written on one
+ * background thread, in order.
  */
 object LogStore {
     private const val TAG = "LogStore"
@@ -28,6 +29,16 @@ object LogStore {
 
     private val buffer = ArrayList<String>(MAX_LINES + 1)
     private var sinceTrim = 0
+
+    // File I/O (an append, and past 256 kB a rewrite of the newest half) runs
+    // on this one thread, in order, never on the caller's: the main thread
+    // logs too, and must not wait on flash.
+    private val writer =
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "verbatide-log").apply { isDaemon = true } }
+
+    private fun writeLater(task: () -> Unit) {
+        runCatching { writer.execute(task) }
+    }
 
     // DateTimeFormatter is immutable; the SimpleDateFormat this replaced throws
     // or emits garbage when the service's worker threads format at the same time
@@ -63,9 +74,9 @@ object LogStore {
                 // line left the file with 4% of the trace and grew pendingLines
                 // forever in a service that never restarts.
                 sinceTrim = 0
-                val batch = pendingLines.toList() + line
+                val batch = (pendingLines.toList() + line).joinToString("\n")
                 pendingLines.clear()
-                appendToFile(file, batch.joinToString("\n"))
+                writeLater { appendToFile(file, batch) }
             } else {
                 pendingLines.add(line)
             }
@@ -83,23 +94,33 @@ object LogStore {
         synchronized(this) {
             pendingFile = f
             if (pendingLines.isNotEmpty()) {
-                val queued = pendingLines.toList()
+                val queued = pendingLines.joinToString("\n")
                 pendingLines.clear()
-                queued.forEach { appendToFile(f, it) }
+                writeLater { appendToFile(f, queued) }
             }
             installCrashFlush()
         }
     }
 
-    /** Writes the batched lines now (service shutdown, or a crash about to end the process). */
-    fun flush() {
-        synchronized(this) {
-            val file = pendingFile ?: return
-            if (pendingLines.isEmpty()) return
-            val batch = pendingLines.toList()
-            pendingLines.clear()
-            sinceTrim = 0
-            appendToFile(file, batch.joinToString("\n"))
+    /**
+     * Writes the batched lines (service shutdown, or a crash about to end the
+     * process). [wait] blocks until they are on disk, at most a second: a
+     * crashing process gets no second chance.
+     */
+    fun flush(wait: Boolean = false) {
+        val task =
+            synchronized(this) {
+                val file = pendingFile ?: return
+                if (pendingLines.isEmpty()) return
+                val batch = pendingLines.joinToString("\n")
+                pendingLines.clear()
+                sinceTrim = 0
+                Runnable { appendToFile(file, batch) }
+            }
+        if (wait) {
+            runCatching { writer.submit(task).get(1, java.util.concurrent.TimeUnit.SECONDS) }
+        } else {
+            writeLater { task.run() }
         }
     }
 
@@ -115,7 +136,7 @@ object LogStore {
         crashFlushInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            runCatching { flush() }
+            runCatching { flush(wait = true) }
             previous?.uncaughtException(t, e)
         }
     }
@@ -153,7 +174,9 @@ object LogStore {
             buffer.clear()
             pendingLines.clear()
         }
-        runCatching { file(ctx).delete() }
+        // After any append still queued, or the file would come back.
+        val f = file(ctx)
+        runCatching { writer.submit { f.delete() }.get(2, java.util.concurrent.TimeUnit.SECONDS) }
     }
 }
 
