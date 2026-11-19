@@ -59,7 +59,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         fun langName(code: String): String = LANG_NAMES[code.lowercase()] ?: code
 
         /** True while an on-device model is loaded and ready. */
-        val localModelReady: Boolean get() = instance?.localTranscriber != null
+        val localModelReady: Boolean get() = LocalEngine.ready
     }
 
     private enum class State { IDLE, RECORDING, TRANSCRIBING }
@@ -112,13 +112,6 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** The field captured when recording stopped; the only place text may go. */
     @Volatile private var pendingTarget: TextInjector.Target? = null
 
-    // Local transcription engine (loaded lazily). Decoding and swapping hold
-    // [localLock], so a model switch never frees native memory mid-decode.
-    @Volatile private var localTranscriber: LocalTranscriber? = null
-    private val localLock = Any()
-
-    /** Serializes model loads so a dictation waits for a load already running. */
-    private val initLock = Any()
 
     private val recordingTicker =
         object : Runnable {
@@ -161,7 +154,7 @@ class WhisperAccessibilityService : AccessibilityService() {
         // The accessibility button / shortcut toggles dictation without the
         // bubble: an entry point for TalkBack, Switch Access and one-handed use.
         runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
-        thread(name = "verbatide-model") { initLocalModel() }
+        thread(name = "verbatide-model") { LocalEngine.ensureLoaded(this) }
         // The overlay service, not the settings screen, is what runs day to
         // day, so the daily usage probe hangs off it.
         QuotaChecker.maybeCheckDaily(this)
@@ -253,37 +246,13 @@ class WhisperAccessibilityService : AccessibilityService() {
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         overlay?.detach()
         overlay = null
-        synchronized(localLock) {
-            localTranscriber?.release()
-            localTranscriber = null
-        }
+        LocalEngine.release()
         super.onDestroy()
-    }
-
-    private fun initLocalModel() = synchronized(initLock) { loadLocalModel() }
-
-    private fun loadLocalModel() {
-        val modelName = prefs().getString("model_name", "") ?: ""
-        val created =
-            if (modelName.isBlank()) {
-                LocalTranscriber.availableModels(this).firstOrNull()?.let {
-                    Log.i(TAG, "Auto-detected model: $it")
-                    LocalTranscriber.create(this, it)
-                }
-            } else {
-                LocalTranscriber.create(this, modelName)
-            }
-        synchronized(localLock) {
-            val old = localTranscriber
-            localTranscriber = created
-            old?.release()
-        }
-        Log.i(TAG, if (created != null) "Local transcription ready" else "No local model loaded")
     }
 
     /** Reload the local model (called from settings when the model changes). */
     fun reloadModel() {
-        thread(name = "verbatide-model") { initLocalModel() }
+        thread(name = "verbatide-model") { LocalEngine.reload(this) }
     }
 
     /** Posts to the main thread: callers include worker threads. */
@@ -451,19 +420,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         pcm: ByteArray,
         token: Long,
     ) {
-        // Wait for a load that is still running at service start.
-        val local =
-            localTranscriber ?: synchronized(initLock) {
-                // Blocks while the startup load runs; loads only if that
-                // produced nothing but a model is on disk now.
-                localTranscriber ?: if (LocalTranscriber.availableModels(this).isNotEmpty()) {
-                    loadLocalModel()
-                    localTranscriber
-                } else {
-                    null
-                }
-            }
-        if (local == null) {
+        // Waits for a load that is still running at service start.
+        val local = LocalEngine.ensureLoaded(this)
+        if (!local) {
             if (prefs().getBoolean(KEY_LOCAL_CLOUD_FALLBACK, false)) {
                 LogStore.add(TAG, "On-device model not ready; cloud fallback is on")
                 transcribeApi(pcm, token, fromLocalFallback = true)
@@ -476,30 +435,15 @@ class WhisperAccessibilityService : AccessibilityService() {
         // Keep audio for local dictations too, when the user opted in.
         saveAudio(WavWriter.encode(pcm))
         try {
-            val samples = FloatArray(pcm.size / 2)
-            for (i in samples.indices) {
-                val lo = pcm[i * 2].toInt() and 0xFF
-                val hi = pcm[i * 2 + 1].toInt()
-                samples[i] = ((hi shl 8) or lo).toShort().toFloat() / 32768f
-            }
             val t0 = SystemClock.elapsedRealtime()
-            val text =
-                synchronized(localLock) {
-                    // Resolve the recognizer only now, under the lock that
-                    // release() also takes: the instance captured earlier may
-                    // have been freed by a model switch or by onDestroy while
-                    // we waited, and decoding with it would touch freed native
-                    // memory.
-                    if (token != attemptToken) return
-                    val current = localTranscriber
-                    if (current == null) {
-                        finish(token, "The on-device model was unloaded. Try again.")
-                        return
-                    }
-                    current.transcribe(samples, SAMPLE_RATE)
-                }
+            val text = LocalEngine.transcribe(pcm, SAMPLE_RATE) { token == attemptToken }
+            if (token != attemptToken) return
+            if (text == null) {
+                finish(token, "The on-device model was unloaded. Try again.")
+                return
+            }
             val ms = SystemClock.elapsedRealtime() - t0
-            Log.i(TAG, "Local transcription: ${ms}ms, ${samples.size / SAMPLE_RATE}s audio")
+            Log.i(TAG, "Local transcription: ${ms}ms, ${pcm.size / AudioCapture.BYTES_PER_SECOND}s audio")
             if (token != attemptToken) return
             handleTranscriptionResult(
                 rawText = text,

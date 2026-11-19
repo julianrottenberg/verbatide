@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.MODEL_CATALOG
 import com.julianrottenberg.verbatide.Model
 import com.julianrottenberg.verbatide.ProviderConfig.Purpose
@@ -173,7 +174,7 @@ fun TranscriptionScreen(
                                 anyBusy = busy,
                                 onUse = {
                                     modelName = m.archive
-                                    WhisperAccessibilityService.instance?.reloadModel()
+                                    LocalEngine.reloadAsync(context)
                                 },
                                 onDownload = { confirmDownload = m },
                                 onDelete = { confirmDelete = m },

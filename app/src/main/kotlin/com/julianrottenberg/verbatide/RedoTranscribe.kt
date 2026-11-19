@@ -31,6 +31,53 @@ object RedoTranscribe {
         onDone: (Outcome) -> Unit,
     ) {
         val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        // Same engine and the same fail-closed rule as live dictation: in
+        // on-device mode a kept recording is re-transcribed on the phone, and
+        // only goes to the cloud if the user allowed that fallback.
+        if (prefs.getBoolean("use_local", true)) {
+            Thread({ runLocal(ctx, wav, onDone) }, "verbatide-redo").start()
+            return
+        }
+        runCloud(ctx, wav, onDone)
+    }
+
+    private fun runLocal(
+        ctx: Context,
+        wav: ByteArray,
+        onDone: (Outcome) -> Unit,
+    ) {
+        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
+        val started = System.currentTimeMillis()
+        if (!LocalEngine.ensureLoaded(ctx)) {
+            if (prefs.getBoolean(WhisperAccessibilityService.KEY_LOCAL_CLOUD_FALLBACK, false)) {
+                runCloud(ctx, wav, onDone)
+            } else {
+                onDone(Outcome(null, "The on-device model isn't ready, and nothing was sent"))
+            }
+            return
+        }
+        val pcm = if (wav.size > WAV_HEADER) wav.copyOfRange(WAV_HEADER, wav.size) else ByteArray(0)
+        val text = runCatching { LocalEngine.transcribe(pcm) }.getOrNull()
+        val model = prefs.getString("model_name", "").orEmpty()
+        onDone(
+            Outcome(
+                text = text?.takeIf { it.isNotBlank() },
+                error = if (text.isNullOrBlank()) "No speech detected on this phone" else null,
+                provider = "on-device",
+                model = model,
+                elapsedMs = System.currentTimeMillis() - started,
+            ),
+        )
+    }
+
+    private const val WAV_HEADER = 44
+
+    private fun runCloud(
+        ctx: Context,
+        wav: ByteArray,
+        onDone: (Outcome) -> Unit,
+    ) {
+        val prefs = ctx.getSharedPreferences("phonewhisper", Context.MODE_PRIVATE)
         val chain =
             ProviderHealth
                 .sttChain(prefs)

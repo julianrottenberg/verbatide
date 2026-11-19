@@ -3,6 +3,7 @@ package com.julianrottenberg.verbatide.ui.screens
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.DownloadState
 import com.julianrottenberg.verbatide.LogStore
 import com.julianrottenberg.verbatide.MODEL_CATALOG
@@ -76,7 +77,7 @@ class TranscriptionViewModel(
 
     fun select(model: Model) {
         prefs.edit().putString("model_name", model.archive).apply()
-        WhisperAccessibilityService.instance?.reloadModel()
+        LocalEngine.reloadAsync(getApplication())
     }
 
     fun download(model: Model) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.DictionaryManager
 import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.SecurePrefs
@@ -128,7 +129,7 @@ private fun apply(
             clearKey = { k -> SecurePrefs.putKey(app, k, "") },
             onDictionary = { DictionaryManager.save(app, DictionaryManager.fromJson(it)) },
         )
-    if (prefs.getString("model_name", null) != modelBefore) WhisperAccessibilityService.instance?.reloadModel()
+    if (prefs.getString("model_name", null) != modelBefore) LocalEngine.reloadAsync(app)
     return result
 }
 
