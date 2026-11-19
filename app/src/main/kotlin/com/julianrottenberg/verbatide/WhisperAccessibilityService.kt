@@ -157,6 +157,9 @@ class WhisperAccessibilityService : AccessibilityService() {
             }
 
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> tracker.schedule(150)
+
+            // Other types aren't requested (accessibility_service_config.xml).
+            else -> Unit
         }
     }
 
@@ -234,7 +237,13 @@ class WhisperAccessibilityService : AccessibilityService() {
     /** Accessibility button, shortcut and Quick Settings tile. */
     fun toggleFromShortcut(fromQuickSettings: Boolean = false) {
         handler.post {
-            if (fromQuickSettings) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            if (fromQuickSettings) {
+                // DISMISS_NOTIFICATION_SHADE exists from Android 12; on 11,
+                // Back closes the shade.
+                performGlobalAction(
+                    if (android.os.Build.VERSION.SDK_INT >= 31) GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE else GLOBAL_ACTION_BACK,
+                )
+            }
             // Give the shade time to close so focus is back in the app before
             // the target field is captured.
             handler.postDelayed({ onTap() }, if (fromQuickSettings) 350L else 0L)

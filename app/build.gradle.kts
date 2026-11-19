@@ -92,6 +92,27 @@ android {
     }
 
     testOptions { unitTests { isIncludeAndroidResources = true } }
+
+    lint {
+        // Errors fail the build (CI runs lintDebug); warnings are reported.
+        abortOnError = true
+        checkReleaseBuilds = false
+        disable +=
+            setOf(
+                // arm64-only on purpose: every supported phone is arm64 and
+                // each extra ABI adds ~35 MB of onnxruntime.
+                "ChromeOsAbiSupport",
+                // Version checks need network and belong to dependency updates.
+                "NewerVersionAvailable",
+                "GradleDependency",
+                "OldTargetApi",
+                "AndroidGradlePluginVersion",
+                // Style only (prefer KTX extension functions); not a defect.
+                "UseKtx",
+                // The adaptive icon must stay in mipmap-anydpi-v26 for AAPT.
+                "ObsoleteSdkInt",
+            )
+    }
 }
 
 // The test worker is its own JVM and does not inherit the Gradle daemon's heap.

@@ -515,9 +515,17 @@ private fun readText(
     // A settings file is a few KB; refuse anything huge before parsing it.
     val stream = context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Couldn't open the file")
     return stream.use { s ->
-        val bytes = s.readNBytes(MAX_BACKUP_BYTES + 1)
-        if (bytes.size > MAX_BACKUP_BYTES) throw java.io.IOException("File too large to be a Verbatide backup")
-        String(bytes, Charsets.UTF_8)
+        // Bounded read by hand: InputStream.readNBytes needs API 33 and the app
+        // runs from API 30, where it would crash.
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = s.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MAX_BACKUP_BYTES) throw java.io.IOException("File too large to be a Verbatide backup")
+        }
+        String(out.toByteArray(), Charsets.UTF_8)
     }
 }
 

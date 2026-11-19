@@ -298,7 +298,6 @@ internal class HistoryViewModel(
     override fun onCleared() {
         playGeneration++
         releasePlayer()
-        super.onCleared()
     }
 
     private fun releasePlayer() {

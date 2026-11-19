@@ -2,10 +2,6 @@
 <resources>
     <!-- Mirrors ui/theme/Theme.kt (dark). Keep the two in sync. -->
     <color name="primary">#86D5C5</color>
-    <color name="on_primary">#00382F</color>
-    <color name="primary_container">#1C4F46</color>
-    <color name="on_primary_container">#B4F1E3</color>
     <color name="background">#0D181C</color>
-    <color name="on_background">#E2EBEB</color>
     <bool name="light_bars">false</bool>
 </resources>

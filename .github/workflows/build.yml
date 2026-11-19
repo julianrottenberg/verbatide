@@ -120,6 +120,16 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
+      - name: Lint
+        shell: bash
+        # Android Lint errors fail the build (app/build.gradle.kts, lint {}).
+        # It caught an API-33-only call that would have crashed imports on
+        # Android 11 and 12, and a missing permission.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew lintDebug --stacktrace --no-daemon
+
       - name: Build release APK (R8 check)
         shell: bash
         # Unsigned here (no keystore secrets in this job). Catches R8 and
