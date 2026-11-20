@@ -37,7 +37,18 @@ class BubbleView(
             displayedLevel = 0f
             updateSpinner()
             updateAccessibility()
+            updateAlpha()
             invalidate()
+        }
+
+    /**
+     * Opacity while idle, from [BubbleLook]. Recording and transcribing are
+     * always opaque, so the state stays visible over any app.
+     */
+    var idleAlpha: Float = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            updateAlpha()
         }
 
     /** Input level 0..1 while recording; smoothed for drawing. */
@@ -100,6 +111,10 @@ class BubbleView(
         isFocusable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         updateAccessibility()
+    }
+
+    private fun updateAlpha() {
+        alpha = if (mode == Mode.IDLE) idleAlpha else 1f
     }
 
     private fun updateSpinner() {
@@ -173,7 +188,7 @@ class BubbleView(
         val cx = width / 2f
         val cy = height / 2f
         val maxR = min(width, height) / 2f
-        // Proportional to the view, so the larger bubble setting scales it all.
+        // Proportional to the view, so the size setting scales all of it.
         val discR = maxR * DISC_DP / VIEW_DP
         // With animations off (Settings › Accessibility › Remove animations)
         // the ring holds still instead of pulsing with the input level.
@@ -216,13 +231,12 @@ class BubbleView(
 
     companion object {
         /**
-         * Visible disc at standard size. The view itself is larger to hold the
-         * level ring; both exceed 48dp. [LARGE_SCALE] applies to both.
+         * Visible disc at 100 %. The view itself is larger to hold the level
+         * ring, and the whole view takes touches. [BubbleLook] scales both;
+         * its smallest size still leaves a 48dp touch target.
          */
         const val DISC_DP = 52
         const val VIEW_DP = 76
-        const val LARGE_SCALE = 1.35f
-        const val KEY_LARGE = "bubble_large"
 
         // Overlay colors are fixed: the bubble floats over arbitrary apps in
         // either theme, so it carries its own contrast (white icon on a dark or

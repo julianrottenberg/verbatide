@@ -282,4 +282,34 @@ class BackupPlanTest {
         assertTrue(tones.all.isEmpty())
         assertTrue(keysWritten.isEmpty())
     }
+
+    @Test
+    fun `bubble size and transparency round-trip`() {
+        val main = FakePrefs(mapOf(BubbleLook.KEY_SIZE to 80, BubbleLook.KEY_TRANSPARENCY to 40))
+        val json = SettingsBackup.export(main)
+        val target = FakePrefs()
+        assertTrue(SettingsBackup.import(target, json).isSuccess)
+        assertEquals(80, BubbleLook.sizePct(target))
+        assertEquals(40, BubbleLook.transparencyPct(target))
+    }
+
+    @Test
+    fun `an old larger bubble entry is imported as a size`() {
+        val json = """{"app":"phone-whisper","backup_version":4,"values":{"bubble_large":true}}"""
+        val target = FakePrefs()
+        val plan = SettingsBackup.plan(target, null, json)
+        val change = plan.changes.single { it.key == BubbleLook.KEY_SIZE }
+        assertEquals("100", change.oldValue)
+        assertEquals("135", change.newValue)
+        assertTrue(SettingsBackup.apply(plan, target).isSuccess)
+        assertEquals(BubbleLook.LEGACY_LARGE_SIZE, BubbleLook.sizePct(target))
+    }
+
+    @Test
+    fun `a size in the same file wins over the old switch`() {
+        val json = """{"app":"phone-whisper","backup_version":4,"values":{"bubble_large":true,"bubble_size_pct":70}}"""
+        val target = FakePrefs()
+        assertTrue(SettingsBackup.import(target, json).isSuccess)
+        assertEquals(70, BubbleLook.sizePct(target))
+    }
 }

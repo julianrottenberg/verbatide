@@ -3,7 +3,7 @@
     <!-- App -->
     <string name="app_name">Verbatide</string>
     <string name="accessibility_summary">Diktiere in jedes Textfeld</string>
-    <string name="accessibility_description">Verbatide zeigt eine kleine Diktat-Taste, wenn ein Textfeld den Fokus hat. Tippe sie an, sprich, tippe wieder – und deine Worte werden in das Feld geschrieben.\n\nDafür muss die App sehen, welches Feld den Fokus hat, und beim Einfügen den Text um den Cursor herum. Sie verfolgt nicht, was du tippst, arbeitet nie in Passwortfeldern und sendet Audio nur, wenn du diktierst (an den Anbieter deiner Wahl, im On-Device-Modus an niemanden).\n\nDu kannst ein Diktat auch über die Bedienungshilfen-Taste oder eine Tastenkombination starten.</string>
+    <string name="accessibility_description">Verbatide zeigt eine kleine Diktat-Taste, wenn ein Textfeld den Fokus hat. Tippe sie an, sprich, tippe wieder – und deine Worte werden in das Feld geschrieben.\n\nDafür muss die App sehen, welches Feld den Fokus hat, und beim Einfügen den Text um den Cursor herum. Sie verfolgt nicht, was du tippst, arbeitet nie in Passwortfeldern und sendet Audio nur, wenn du diktierst (an den Anbieter deiner Wahl, im On-Device-Modus an niemanden).\n\nDu kannst ein Diktat auch über die Schnelleinstellungen-Kachel starten.</string>
     <string name="qs_tile_label">Diktieren</string>
 
     <!-- Common actions and states -->
@@ -55,6 +55,10 @@
     <string name="home_keys_reentry_body">Diese Version speichert API-Schlüssel in einem neuen, robusteren Schlüsselspeicher. Mit der alten Version gespeicherte Schlüssel ließen sich nicht übernehmen, daher brauchen Cloud-Transkription und Bereinigung sie erneut.</string>
     <string name="home_keys_reentry_open">Schlüssel hinzufügen</string>
     <string name="home_keys_reentry_dismiss">Ausblenden</string>
+    <string name="home_shortcut_changed_title">Die Bedienungshilfen-Taste diktiert nicht mehr</string>
+    <string name="home_shortcut_changed_body">Verbatide hat jetzt einen normalen Ein/Aus-Schalter in den Bedienungshilfen, die Bedienungshilfen-Taste ist optional. Ist die Taste noch Verbatide zugewiesen, schaltet ein Tippen darauf Verbatide aus. Diktiere mit der Blase oder der Schnelleinstellungen-Kachel und schalte in den Bedienungshilfen den Kurzbefehl für Verbatide aus, um die Taste zu entfernen.</string>
+    <string name="home_shortcut_changed_open">Bedienungshilfen öffnen</string>
+    <string name="home_shortcut_changed_dismiss">Verstanden</string>
     <string name="home_history_locked_title">Älterer Verlauf nicht lesbar</string>
     <string name="home_history_locked_body">Der Schlüssel, der deinen gespeicherten Verlauf schützt, ist auf diesem Telefon nicht mehr vorhanden, zum Beispiel nach dem Zurücksetzen des Schlüsselspeichers oder einer Wiederherstellung auf einem anderen Telefon. Die alte Datei blieb unverändert und wurde beiseitegelegt; sie wird mit „Gesamten Verlauf löschen“ unter „Privatsphäre &amp; Daten“ entfernt. Neue Diktate werden ganz normal gespeichert.</string>
     <string name="home_history_locked_dismiss">Ausblenden</string>
@@ -77,8 +81,6 @@
     <string name="home_tips_title">Andere Wege zu starten</string>
     <string name="home_tip_tile_title">Schnelleinstellungen-Kachel</string>
     <string name="home_tip_tile_body">Füge „Diktieren“ zu deinen Schnelleinstellungen hinzu, um ohne die Blase zu starten und zu stoppen.</string>
-    <string name="home_tip_shortcut_title">Bedienungshilfen-Tastenkombination</string>
-    <string name="home_tip_shortcut_body">Weise Verbatide in den Bedienungshilfen-Einstellungen der Bedienungshilfen-Taste oder einer Lautstärketasten-Kombination zu.</string>
     <string name="home_tip_voice_title">Sprachbefehle</string>
     <string name="home_tip_voice_body">Sage beim Diktieren „neuer Absatz“ oder nur „lösche das“, um das letzte Diktat rückgängig zu machen.</string>
 
@@ -612,8 +614,11 @@
     <string name="personalize_voice_title">Sprachbefehle</string>
     <string name="personalize_voice_footer">Sag „neue Zeile“ oder „neuer Absatz“ mitten im Diktat für einen Umbruch. Sag nur „lösch das“, „streich das“ oder „rückgängig“, um das zuletzt Eingefügte zu entfernen (es bleibt im Verlauf). Schalte das aus, wenn du diese Wörter wörtlich diktieren willst.</string>
     <string name="personalize_bubble_title">Diktier-Blase</string>
-    <string name="personalize_bubble_large">Größere Blase</string>
-    <string name="personalize_bubble_large_sub">Besser zu sehen und zu treffen. Gilt sofort.</string>
+    <string name="personalize_bubble_size">Größe</string>
+    <string name="personalize_bubble_transparency">Transparenz</string>
+    <string name="personalize_bubble_transparency_sub">Solange sie wartet. Beim Aufnehmen und Transkribieren ist sie deckend.</string>
+    <string name="personalize_bubble_percent">%1$d %%</string>
+    <string name="personalize_bubble_footer">Änderungen gelten sofort. Die Blase erscheint nur in Textfeldern, deshalb zeigt die Vorschau, wie sie aussehen wird.</string>
     <string name="personalize_bubble_haptics">Bei Start und Stopp vibrieren</string>
     <string name="personalize_bubble_haptics_sub">Ein kurzes Tippen, wenn die Aufnahme startet und wenn sie endet oder verworfen wird.</string>
     <string name="personalize_voice_row">Sprachbefehle</string>
@@ -895,6 +900,8 @@
     <string name="import_setting_local_cloud_fallback">Cloud nutzen, wenn das Modell auf dem Gerät nicht bereit ist</string>
     <string name="import_setting_keep_clipboard_copy">Kopie in der Zwischenablage behalten</string>
     <string name="import_setting_bubble_haptics">Bei Start und Stopp vibrieren</string>
+    <string name="import_setting_bubble_size">Blasengröße in Prozent</string>
+    <string name="import_setting_bubble_transparency">Blasentransparenz in Prozent</string>
     <string name="import_setting_usage_check_daily">Nutzung täglich prüfen</string>
     <string name="import_setting_dictionary">Wörterbuch</string>
     <string name="import_setting_dictionary_enabled">Wörterbuch an</string>

@@ -5,6 +5,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.BubbleLook
 import com.julianrottenberg.verbatide.BubbleView
 import com.julianrottenberg.verbatide.R
 import org.junit.Assert.assertEquals
@@ -144,16 +145,15 @@ class BubbleViewTest {
     }
 
     @Test
-    fun `the touch target is at least 48 dp at both bubble sizes`() {
+    fun `the touch target is at least 48 dp at the smallest size`() {
         val density = ctx.resources.displayMetrics.density
         val target = 48 * density
         assertTrue("view size ${BubbleView.VIEW_DP}dp", BubbleView.VIEW_DP * density >= target)
         assertTrue("disc size ${BubbleView.DISC_DP}dp", BubbleView.DISC_DP * density >= target)
-        assertTrue(BubbleView.LARGE_SCALE >= 1f)
 
-        // Laid out the way BubbleOverlay does it.
+        // Laid out the way BubbleOverlay does it, at the smallest size.
         val view = bubble()
-        val px = (BubbleView.VIEW_DP * density).toInt()
+        val px = (BubbleView.VIEW_DP * density * BubbleLook.MIN_SIZE / 100f).toInt()
         view.measure(
             View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY),
@@ -161,6 +161,25 @@ class BubbleViewTest {
         view.layout(0, 0, px, px)
         assertTrue(view.width >= target)
         assertTrue(view.height >= target)
+    }
+
+    @Test
+    fun `transparency applies while idle and the bubble turns solid while it works`() {
+        val view = bubble()
+        view.idleAlpha = 0.4f
+        assertEquals(0.4f, view.alpha, 0f)
+        view.mode = BubbleView.Mode.RECORDING
+        assertEquals(1f, view.alpha, 0f)
+        view.mode = BubbleView.Mode.WORKING
+        assertEquals(1f, view.alpha, 0f)
+        view.mode = BubbleView.Mode.IDLE
+        assertEquals(0.4f, view.alpha, 0f)
+        // A change while recording waits for idle.
+        view.mode = BubbleView.Mode.RECORDING
+        view.idleAlpha = 0.7f
+        assertEquals(1f, view.alpha, 0f)
+        view.mode = BubbleView.Mode.IDLE
+        assertEquals(0.7f, view.alpha, 0f)
     }
 
     @Test

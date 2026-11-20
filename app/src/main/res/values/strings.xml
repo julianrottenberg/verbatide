@@ -3,7 +3,7 @@
     <!-- App -->
     <string name="app_name">Verbatide</string>
     <string name="accessibility_summary">Dictate into any text field</string>
-    <string name="accessibility_description">Verbatide shows a small dictation button when a text field is focused. Tap it, speak, tap again, and your words are typed into that field.\n\nTo do this it needs to see which field is focused and, when inserting, the text around the cursor. It does not follow what you type, never works in password fields, and only sends audio when you dictate (to the provider you chose, or nowhere in on-device mode).\n\nYou can also start dictation with the accessibility button or shortcut.</string>
+    <string name="accessibility_description">Verbatide shows a small dictation button when a text field is focused. Tap it, speak, tap again, and your words are typed into that field.\n\nTo do this it needs to see which field is focused and, when inserting, the text around the cursor. It does not follow what you type, never works in password fields, and only sends audio when you dictate (to the provider you chose, or nowhere in on-device mode).\n\nYou can also start dictation from the Quick Settings tile.</string>
     <string name="qs_tile_label">Dictate</string>
 
     <!-- Common actions and states -->
@@ -55,6 +55,10 @@
     <string name="home_keys_reentry_body">This version keeps API keys in a new, more robust key store. Keys saved by the old version could not be carried over, so cloud transcription and cleanup need them again.</string>
     <string name="home_keys_reentry_open">Add keys</string>
     <string name="home_keys_reentry_dismiss">Dismiss</string>
+    <string name="home_shortcut_changed_title">The accessibility button no longer dictates</string>
+    <string name="home_shortcut_changed_body">Verbatide now has a normal on/off switch in accessibility settings, and the accessibility button is optional. If the button is still assigned to Verbatide, tapping it turns Verbatide off. Dictate with the bubble or the Quick Settings tile, and turn off the Verbatide shortcut in accessibility settings to remove the button.</string>
+    <string name="home_shortcut_changed_open">Open accessibility settings</string>
+    <string name="home_shortcut_changed_dismiss">Got it</string>
     <string name="home_history_locked_title">Older history could not be read</string>
     <string name="home_history_locked_body">The key that protects your stored history is gone from this phone, for example after a reset of its key store or a restore onto another phone. The old file was left untouched and set aside; it is removed by Delete all history in Privacy &amp; data. New dictations are saved normally.</string>
     <string name="home_history_locked_dismiss">Dismiss</string>
@@ -77,8 +81,6 @@
     <string name="home_tips_title">Other ways to start</string>
     <string name="home_tip_tile_title">Quick Settings tile</string>
     <string name="home_tip_tile_body">Add \"Dictate\" to your Quick Settings to start and stop without the bubble.</string>
-    <string name="home_tip_shortcut_title">Accessibility shortcut</string>
-    <string name="home_tip_shortcut_body">Assign Verbatide to the accessibility button or volume-key shortcut in accessibility settings.</string>
     <string name="home_tip_voice_title">Voice commands</string>
     <string name="home_tip_voice_body">Say \"new paragraph\" while dictating, or only \"delete that\" to undo the last dictation.</string>
 
@@ -612,8 +614,11 @@
     <string name="personalize_voice_title">Voice commands</string>
     <string name="personalize_voice_footer">Say \"new line\" or \"new paragraph\" inside a dictation to insert a break. Say only \"delete that\", \"scratch that\" or \"undo that\" to remove what Verbatide inserted last (it stays in History). Turn this off if you need to dictate those words literally.</string>
     <string name="personalize_bubble_title">Dictation bubble</string>
-    <string name="personalize_bubble_large">Larger bubble</string>
-    <string name="personalize_bubble_large_sub">Easier to see and to tap. Takes effect right away.</string>
+    <string name="personalize_bubble_size">Size</string>
+    <string name="personalize_bubble_transparency">Transparency</string>
+    <string name="personalize_bubble_transparency_sub">While it waits. It turns solid while it records and transcribes.</string>
+    <string name="personalize_bubble_percent">%1$d %%</string>
+    <string name="personalize_bubble_footer">Changes apply right away. The bubble only appears in a text field, so the preview shows how it will look.</string>
     <string name="personalize_bubble_haptics">Vibrate on start and stop</string>
     <string name="personalize_bubble_haptics_sub">A short tap when recording starts and when it stops or is discarded.</string>
     <string name="personalize_voice_row">Voice commands</string>
@@ -895,6 +900,8 @@
     <string name="import_setting_local_cloud_fallback">Use the cloud if the on-device model isn\'t ready</string>
     <string name="import_setting_keep_clipboard_copy">Keep a copy on the clipboard</string>
     <string name="import_setting_bubble_haptics">Vibrate on start and stop</string>
+    <string name="import_setting_bubble_size">Bubble size in percent</string>
+    <string name="import_setting_bubble_transparency">Bubble transparency in percent</string>
     <string name="import_setting_usage_check_daily">Check usage daily</string>
     <string name="import_setting_dictionary">Dictionary</string>
     <string name="import_setting_dictionary_enabled">Dictionary on</string>

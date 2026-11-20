@@ -72,3 +72,32 @@ internal fun KeysReentryCard(
         }
     }
 }
+
+/**
+ * Once after an update from before 0.13 (see [com.julianrottenberg.verbatide.ShortcutNotice]):
+ * an accessibility button still assigned to Verbatide now switches the
+ * service off. "Open accessibility settings" goes to Verbatide's own page,
+ * where the shortcut can be turned off.
+ */
+@Composable
+internal fun ShortcutChangedCard(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ext = VerbatideThemeExt.colors
+    Surface(
+        color = ext.warningContainer,
+        contentColor = ext.onWarningContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_shortcut_changed_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.home_shortcut_changed_body), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpen) { Text(stringResource(R.string.home_shortcut_changed_open)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_shortcut_changed_dismiss)) }
+            }
+        }
+    }
+}

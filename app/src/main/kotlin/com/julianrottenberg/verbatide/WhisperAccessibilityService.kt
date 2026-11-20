@@ -1,6 +1,5 @@
 package com.julianrottenberg.verbatide
 
-import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -126,13 +125,6 @@ class WhisperAccessibilityService : AccessibilityService() {
             }
         }
 
-    private val buttonCallback =
-        object : AccessibilityButtonController.AccessibilityButtonCallback() {
-            override fun onClicked(controller: AccessibilityButtonController) {
-                toggleFromShortcut()
-            }
-        }
-
     override fun onServiceConnected() {
         instance = this
         PostProcessor.migrateLegacyDefaultPrompt(this)
@@ -150,9 +142,6 @@ class WhisperAccessibilityService : AccessibilityService() {
                 canDiscard = { state == State.RECORDING },
             ).also { it.attach() }
         focusTracker = FocusTracker(this) { focused -> updateBubbleVisibility(focused) }.also { it.schedule() }
-        // The accessibility button / shortcut toggles dictation without the
-        // bubble: an entry point for TalkBack, Switch Access and one-handed use.
-        runCatching { accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback) }
         // Recordings no history entry refers to (from an older version, or a
         // crash between saving the audio and writing the entry) are removed.
         Workers.run("verbatide-history") { RecordingStore.sweepOrphans(this) }
@@ -220,7 +209,6 @@ class WhisperAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         capture?.discard()
         capture = null
-        runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         focusTracker?.quit()
         focusTracker = null
         overlay?.detach()
@@ -268,19 +256,20 @@ class WhisperAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Accessibility button, shortcut and Quick Settings tile. */
-    fun toggleFromShortcut(fromQuickSettings: Boolean = false) {
+    /**
+     * The Quick Settings tile: the way to dictate without the bubble, for
+     * TalkBack, Switch Access and one-handed use.
+     */
+    fun toggleFromTile() {
         handler.post {
-            if (fromQuickSettings) {
-                // DISMISS_NOTIFICATION_SHADE exists from Android 12; on 11,
-                // Back closes the shade.
-                performGlobalAction(
-                    if (android.os.Build.VERSION.SDK_INT >= 31) GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE else GLOBAL_ACTION_BACK,
-                )
-            }
+            // DISMISS_NOTIFICATION_SHADE exists from Android 12; on 11, Back
+            // closes the shade.
+            performGlobalAction(
+                if (android.os.Build.VERSION.SDK_INT >= 31) GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE else GLOBAL_ACTION_BACK,
+            )
             // Give the shade time to close so focus is back in the app before
             // the target field is captured.
-            handler.postDelayed({ onTap() }, if (fromQuickSettings) 350L else 0L)
+            handler.postDelayed({ onTap() }, 350L)
         }
     }
 

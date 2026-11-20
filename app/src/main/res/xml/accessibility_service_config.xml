@@ -3,13 +3,17 @@
     Event types are limited to what the bubble needs to know a text field has
     focus. Text-change and selection-change events are deliberately absent:
     the service does not follow what the user types.
-    flagRequestAccessibilityButton lets users start dictation from the system
-    accessibility button or shortcut instead of the bubble.
+    No flagRequestAccessibilityButton: with it, Android 12+ Settings shows no
+    on/off switch and keeps the service on only while an accessibility
+    shortcut is assigned, so the floating accessibility button could not be
+    avoided. Without it the service has a normal switch and the shortcut is
+    the user's choice (it then turns the service on and off). Dictation starts
+    from the bubble or the Quick Settings tile.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeViewFocused|typeViewAccessibilityFocused|typeViewClicked|typeWindowStateChanged|typeWindowsChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagRequestAccessibilityButton"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="100"
     android:description="@string/accessibility_description"
