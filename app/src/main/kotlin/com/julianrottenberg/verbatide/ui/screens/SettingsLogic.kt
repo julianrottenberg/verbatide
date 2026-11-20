@@ -3,6 +3,7 @@ package com.julianrottenberg.verbatide.ui.screens
 import androidx.annotation.StringRes
 import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.R
+import java.net.URL
 import java.util.Locale
 
 /**
@@ -33,8 +34,8 @@ object SettingsLogic {
 
     /**
      * Problem with an endpoint address typed into a field, or null when it is
-     * acceptable. Blank is acceptable (it clears the address). Same rules as the
-     * old dialogs: https, or http only for localhost / 127.0.0.1.
+     * acceptable. Blank is acceptable (it clears the address). Accepts https,
+     * or http for localhost / 127.0.0.1 only.
      */
     fun validateEndpoint(raw: String): EndpointProblem? {
         val t = raw.trim()
@@ -50,7 +51,7 @@ object SettingsLogic {
     /** Host part of a URL for a subtitle, or "" when it cannot be parsed. */
     fun hostOf(url: String): String =
         try {
-            java.net.URL(url).host.orEmpty()
+            URL(url).host.orEmpty()
         } catch (_: Exception) {
             ""
         }

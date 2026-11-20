@@ -1,41 +1,25 @@
 package com.julianrottenberg.verbatide.ui.screens
 
-import android.Manifest
-import android.content.Context
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,31 +34,26 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
 import com.julianrottenberg.verbatide.LocalData
-import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.ProviderConfig
-import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.SetupStatus
-import com.julianrottenberg.verbatide.recommendedModel
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
-import com.julianrottenberg.verbatide.ui.components.RadioRow
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
-import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.StatusPill
 import com.julianrottenberg.verbatide.ui.theme.VerbatideThemeExt
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +82,16 @@ fun HomeScreen(nav: AppNav) {
     // as Settings › Transcription.
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // The speech-model download is started from the checklist here and shown
+    // there; it is the same download the model list shows.
+    val downloads: TranscriptionViewModel = viewModel()
+    LaunchedEffect(downloads) { downloads.messages.collect { snackbar.showSnackbar(it) } }
+    val installed by downloads.installed.collectAsStateWithLifecycle()
+    LaunchedEffect(installed) { if (installed.isNotEmpty()) resumes++ }
+    // Set once the checklist was on screen, so that finishing it moves the
+    // cursor into "Try it here": the obvious next thing to do.
+    var sawSetup by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(status?.ready) { if (status?.ready == false) sawSetup = true }
     val cloud = rememberProviderSettingsState(ProviderConfig.Purpose.STT) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     var pickCloud by rememberSaveable { mutableStateOf(false) }
     cloud.onKeyChecked = { p, check ->
@@ -128,7 +117,18 @@ fun HomeScreen(nav: AppNav) {
         )
     }
 
-    ScreenScaffold(title = stringResource(R.string.app_name), onBack = null, snackbarHostState = snackbar) {
+    ScreenScaffold(
+        title = stringResource(R.string.app_name),
+        onBack = null,
+        snackbarHostState = snackbar,
+        // Wide windows: setup or the try-out on the left, history and tips on the right.
+        secondary = {
+            status?.let { s ->
+                last?.let { entry -> item(key = "last") { LastDictationCard(entry, context, nav) } }
+                item(key = "tips") { TipsCard(s) }
+            }
+        },
+    ) {
         val s = status
         if (s == null) return@ScreenScaffold
         if (s.keysNeedReentry) {
@@ -153,15 +153,11 @@ fun HomeScreen(nav: AppNav) {
             }
         }
         item(key = "status") {
-            if (s.ready) ReadyCard(s, nav) else SetupCard(s, nav, onChanged = { resumes++ }, onCloud = { pickCloud = true })
+            if (s.ready) ReadyCard(s, nav) else SetupCard(s, nav, downloads, onChanged = { resumes++ }, onCloud = { pickCloud = true })
         }
         if (s.ready) {
-            item(key = "try") { TryItCard() }
+            item(key = "try") { TryItCard(focusOnShow = sawSetup, onFocused = { sawSetup = false }) }
         }
-        last?.let { entry ->
-            item(key = "last") { LastDictationCard(entry, context, nav) }
-        }
-        item(key = "tips") { TipsCard(s) }
     }
 }
 
@@ -244,385 +240,6 @@ private fun ReadyCard(
                 OutlinedButton(onClick = { nav.open(Routes.CLEANUP) }, colors = colors, border = border) {
                     Text(stringResource(R.string.cleanup_title))
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SetupCard(
-    s: SetupStatus,
-    nav: AppNav,
-    onChanged: () -> Unit,
-    onCloud: () -> Unit,
-) {
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-    var micAsked by rememberSaveable { mutableStateOf(false) }
-    val micLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            micAsked = true
-            onChanged()
-        }
-    // After a denial the system stops showing the dialog; the only way left
-    // is the app's settings page, so the button changes to say so.
-    val micBlocked =
-        micAsked && !s.micGranted && activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false
-    var showRestrictedHelp by rememberSaveable { mutableStateOf(false) }
-
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(R.string.home_setup_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        SettingsPanel {
-            ChecklistRow(
-                number = 1,
-                done = s.micGranted,
-                title = stringResource(R.string.home_setup_mic_title),
-                body =
-                    when {
-                        s.micGranted -> stringResource(R.string.home_setup_mic_allowed)
-                        micBlocked -> stringResource(R.string.home_setup_mic_blocked)
-                        else -> stringResource(R.string.home_setup_mic_body)
-                    },
-                action = if (micBlocked) stringResource(R.string.home_setup_open_app_info) else stringResource(R.string.home_setup_allow),
-            ) {
-                if (micBlocked) context.startActivity(SetupStatus.appDetailsIntent(context)) else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            ChecklistRow(
-                number = 2,
-                done = s.serviceOn,
-                title = stringResource(R.string.home_setup_service_title),
-                body =
-                    if (s.serviceOn) {
-                        stringResource(R.string.toggle_on)
-                    } else {
-                        stringResource(R.string.home_setup_service_body)
-                    },
-                action = stringResource(R.string.home_setup_open_settings),
-                secondary =
-                    if (!s.serviceOn && SetupStatus.restrictedSettingsApply) {
-                        {
-                            TextButton(onClick = { showRestrictedHelp = !showRestrictedHelp }) {
-                                Text(if (showRestrictedHelp) stringResource(R.string.home_setup_restricted_hide) else stringResource(R.string.home_setup_restricted_show))
-                            }
-                        }
-                    } else {
-                        null
-                    },
-            ) { context.startActivity(SetupStatus.accessibilitySettingsIntent(context)) }
-            // Collapsed until asked for, so step 3 stays on screen; the
-            // "Switch greyed out?" button next to step 2 opens it.
-            AnimatedVisibility(visible = showRestrictedHelp && !s.serviceOn && SetupStatus.restrictedSettingsApply) {
-                RestrictedSettingsHelp(context)
-            }
-            // On-device and nothing installed yet: one tap downloads the model
-            // that fits the phone's language; the full list stays one tap away.
-            val offerModel = s.useLocal && !s.engineReady
-            val rec = remember { recommendedModel(java.util.Locale.getDefault().language) }
-            ChecklistRow(
-                number = 3,
-                done = s.engineReady,
-                title = stringResource(R.string.home_setup_engine_title),
-                body =
-                    when {
-                        s.engineReady -> s.engineSummary(context)
-                        offerModel ->
-                            stringResource(R.string.home_setup_engine_recommended, rec.name, rec.sizeMb) +
-                                // The European model is a large first download: say so before the tap.
-                                if (rec.sizeMb > 300) " " + stringResource(R.string.home_setup_engine_large) else ""
-                        else -> stringResource(R.string.home_setup_engine_cloud)
-                    },
-                action = if (offerModel) stringResource(R.string.transcription_download) else stringResource(R.string.home_setup_cloud_button),
-                secondary = {
-                    if (offerModel) TextButton(onClick = onCloud) { Text(stringResource(R.string.home_setup_cloud_button)) }
-                    TextButton(onClick = { nav.open(Routes.TRANSCRIPTION) }) { Text(stringResource(R.string.home_setup_engine_other)) }
-                },
-            ) { if (offerModel) nav.open(Routes.transcriptionDownload(rec.archive)) else onCloud() }
-        }
-    }
-}
-
-@Composable
-private fun RestrictedSettingsHelp(context: Context) {
-    Column(
-        Modifier
-            .padding(start = 72.dp, end = 16.dp, bottom = 16.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            stringResource(R.string.home_restricted_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            stringResource(R.string.home_restricted_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        FilledTonalButton(onClick = { context.startActivity(SetupStatus.appDetailsIntent(context)) }) {
-            Text(stringResource(R.string.home_setup_open_app_info))
-        }
-    }
-}
-
-@Composable
-private fun ChecklistRow(
-    number: Int,
-    done: Boolean,
-    title: String,
-    body: String,
-    action: String,
-    secondary: (@Composable () -> Unit)? = null,
-    onAction: () -> Unit,
-) {
-    val ext = VerbatideThemeExt.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .background(if (done) ext.successContainer else MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (done) {
-                Icon(AppIcons.Check, contentDescription = stringResource(R.string.state_done), tint = ext.onSuccessContainer)
-            } else {
-                Text("$number", style = MaterialTheme.typography.titleMedium)
-            }
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!done) {
-                // Wraps onto a second line at large text sizes or with long
-                // translations instead of pushing the second action off the card.
-                FlowRow(
-                    modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(onClick = onAction) { Text(action) }
-                    if (secondary != null) secondary()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TryItCard() {
-    var text by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle(stringResource(R.string.home_try_title))
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            placeholder = { Text(stringResource(R.string.home_try_placeholder)) },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun LastDictationCard(
-    entry: HistoryEntry,
-    context: Context,
-    nav: AppNav,
-) {
-    Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle(stringResource(R.string.home_last_title))
-        SettingsPanel {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(entry.text, style = MaterialTheme.typography.bodyLarge, maxLines = 4)
-                Text(
-                    rememberAgeText(entry.ts),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = {
-                        com.julianrottenberg.verbatide.SensitiveClip.copy(context, entry.text)
-                    }) {
-                        Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_copy))
-                    }
-                    TextButton(onClick = { nav.openTab(Routes.HISTORY) }) { Text(stringResource(R.string.home_all_history)) }
-                }
-            }
-        }
-    }
-}
-
-/** Relative age of a dictation, built from resources so it follows the app language. */
-@Composable
-private fun rememberAgeText(ts: Long): String {
-    val seconds = ((System.currentTimeMillis() - ts) / 1000).coerceAtLeast(0)
-    return when {
-        seconds < 60 -> stringResource(R.string.home_age_seconds, seconds)
-        seconds < 3600 -> stringResource(R.string.home_age_minutes, seconds / 60)
-        seconds < 86_400 -> stringResource(R.string.home_age_hours, seconds / 3600)
-        else -> stringResource(R.string.home_age_days, seconds / 86_400)
-    }
-}
-
-@Composable
-private fun TipsCard(s: SetupStatus) {
-    Column(Modifier.padding(top = 24.dp)) {
-        SectionTitle(stringResource(R.string.home_tips_title))
-        SettingsPanel {
-            Tip(
-                AppIcons.Bolt,
-                stringResource(R.string.home_tip_tile_title),
-                stringResource(R.string.home_tip_tile_body),
-            )
-            Tip(
-                AppIcons.Accessibility,
-                stringResource(R.string.home_tip_shortcut_title),
-                stringResource(R.string.home_tip_shortcut_body),
-            )
-            Tip(
-                AppIcons.RecordVoiceOver,
-                stringResource(R.string.home_tip_voice_title),
-                stringResource(R.string.home_tip_voice_body),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Tip(
-    icon: ImageVector,
-    title: String,
-    body: String,
-) {
-    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() },
-    )
-}
-
-/**
- * First step of the guided cloud setup: which service. The next step is the
- * key dialog from provider settings, which saves and checks the key.
- */
-@Composable
-private fun CloudPickerDialog(
-    onPick: (Provider) -> Unit,
-    onOtherOptions: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // Custom needs an address and a model first, so it stays in settings.
-    val providers = remember { ProviderConfig.sttProviders.filter { it != Provider.CUSTOM } }
-    var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.cloud_pick_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.cloud_pick_body), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(8.dp))
-                providers.forEach { p ->
-                    RadioRow(
-                        title = p.displayName,
-                        subtitle = ProviderConfig.defaultsFor(p).sttModel.takeIf { it.isNotBlank() },
-                        selected = picked == p.name,
-                        onSelect = { picked = p.name },
-                    )
-                }
-                val uriHandler = LocalUriHandler.current
-                picked?.let { name ->
-                    val p = Provider.valueOf(name)
-                    ProviderConfig.keysPage(p)?.let { url ->
-                        TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
-                            Icon(AppIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.cloud_pick_get_key, p.displayName))
-                        }
-                    }
-                }
-                TextButton(onClick = onOtherOptions) { Text(stringResource(R.string.cloud_pick_custom)) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { picked?.let { onPick(Provider.valueOf(it)) } }, enabled = picked != null) {
-                Text(stringResource(R.string.cloud_pick_next))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
-/**
- * Once, when the key that protects stored history is gone (a reset keystore, app
- * data restored onto another phone): the old file is set aside unread, so say
- * so instead of letting History look empty without a reason.
- */
-@Composable
-private fun HistoryLockedCard(onDismiss: () -> Unit) {
-    val ext = VerbatideThemeExt.colors
-    Surface(
-        color = ext.warningContainer,
-        contentColor = ext.onWarningContainer,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_history_locked_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.home_history_locked_body), style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_history_locked_dismiss)) }
-            }
-        }
-    }
-}
-
-/**
- * Once after the update that moved API keys to the new key store: keys saved
- * before could not be carried over, so say so instead of letting the next
- * cloud dictation fail without a reason.
- */
-@Composable
-private fun KeysReentryCard(
-    onOpen: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val ext = VerbatideThemeExt.colors
-    Surface(
-        color = ext.warningContainer,
-        contentColor = ext.onWarningContainer,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_keys_reentry_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.home_keys_reentry_body), style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpen) { Text(stringResource(R.string.home_keys_reentry_open)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_keys_reentry_dismiss)) }
             }
         }
     }

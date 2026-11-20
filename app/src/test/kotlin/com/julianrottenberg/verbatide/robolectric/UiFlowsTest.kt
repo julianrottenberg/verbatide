@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.AdvancedSettings
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.CleanupLevel
 import com.julianrottenberg.verbatide.RecordingStore
@@ -81,8 +82,37 @@ class UiFlowsTest {
         assertEquals(CleanupLevel.EXACT, CleanupLevel.current(prefs))
     }
 
-    @Test fun `light is preselected and marked as recommended`() {
+    @Test fun `basic cleanup shows the levels and hides guard and reasoning until advanced is switched on`() {
         prefs.edit().putBoolean("use_post_processing", true).commit()
+        show { CleanupScreen(it) }
+        idleIo()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Light (recommended)"))
+        compose.onNodeWithText("Light (recommended)").assertIsDisplayed()
+        compose.onAllNodesWithText("Protect my wording").assertCountEquals(0)
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
+        compose.onNodeWithText("Advanced settings are hidden").assertIsDisplayed()
+        compose.onNodeWithText("Advanced settings are hidden").performClick()
+        idleIo()
+        assertTrue(AdvancedSettings.shown(prefs))
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Protect my wording"))
+        compose.onNodeWithText("Protect my wording").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are shown"))
+        compose.onNodeWithText("Advanced settings are shown").assertIsDisplayed()
+    }
+
+    @Test fun `basic transcription shows no fallback order and a key button only on the chosen provider`() {
+        prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).commit()
+        ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.GROQ))
+        show { com.julianrottenberg.verbatide.ui.screens.TranscriptionScreen(it) }
+        idleIo()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
+        compose.onAllNodesWithText("If a transcription request fails", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Set Groq key", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("Set OpenAI key", substring = true).assertCountEquals(0)
+    }
+
+    @Test fun `light is preselected and marked as recommended`() {
+        prefs.edit().putBoolean("use_post_processing", true).putBoolean(AdvancedSettings.KEY_SHOW, true).commit()
         show { CleanupScreen(it) }
         compose.onNodeWithText("Light (recommended)").performScrollTo().assertIsDisplayed()
         assertEquals(CleanupLevel.LIGHT, CleanupLevel.current(prefs))
@@ -188,7 +218,7 @@ class UiFlowsTest {
     }
 
     @Test fun `a paused provider can be tried again without waiting out the day`() {
-        prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).commit()
+        prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).putBoolean(AdvancedSettings.KEY_SHOW, true).commit()
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL, Provider.GROQ))
         com.julianrottenberg.verbatide.ProviderHealth.block(prefs, Provider.GROQ, ProviderConfig.Purpose.STT, "HTTP 402 (out of quota)")
         show { com.julianrottenberg.verbatide.ui.screens.TranscriptionScreen(it) }

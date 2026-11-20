@@ -17,7 +17,10 @@ import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.RecordingStore
 import com.julianrottenberg.verbatide.SecurePrefs
+import com.julianrottenberg.verbatide.WhisperAccessibilityService
 import com.julianrottenberg.verbatide.ui.mainPrefs
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** The benchmark's confirmation inputs, gathered off the main thread. */
 class BenchmarkPlan(
@@ -123,8 +124,8 @@ class DiagnosticsViewModel(
         }
         // The benchmark loads on-device models one after another; a dictation
         // in progress may hold its own. One at a time.
-        val dictation = com.julianrottenberg.verbatide.WhisperAccessibilityService.instance?.currentState
-        if (dictation != null && dictation != com.julianrottenberg.verbatide.WhisperAccessibilityService.State.IDLE) {
+        val dictation = WhisperAccessibilityService.instance?.currentState
+        if (dictation != null && dictation != WhisperAccessibilityService.State.IDLE) {
             _messages.trySend(str(R.string.benchmark_dictation_running))
             return
         }
@@ -238,7 +239,7 @@ class DiagnosticsViewModel(
             }
             failures.forEach { LogStore.add("bench", "Model install failed: ${SecurePrefs.redact(it)}") }
             if (failures.isNotEmpty()) {
-                _messages.trySend(getApplication<android.app.Application>().resources.getQuantityString(R.plurals.benchmark_install_failed, failures.size, failures.size, SecurePrefs.redact(failures.first())))
+                _messages.trySend(getApplication<Application>().resources.getQuantityString(R.plurals.benchmark_install_failed, failures.size, failures.size, SecurePrefs.redact(failures.first())))
             }
             if (cancelled.get()) {
                 _bench.value = BenchmarkState.Idle

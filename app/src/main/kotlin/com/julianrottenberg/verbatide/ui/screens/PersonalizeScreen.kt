@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.BubbleView
 import com.julianrottenberg.verbatide.DictionaryManager
 import com.julianrottenberg.verbatide.R
@@ -31,7 +32,7 @@ fun PersonalizeScreen(nav: AppNav) {
     val tick by rememberPrefsTick(prefs)
     var voiceCommands by rememberBooleanPref(VoiceCommands.KEY_ENABLED, VoiceCommands.DEF_ENABLED)
     var largeBubble by rememberBooleanPref(BubbleView.KEY_LARGE, false)
-    var haptics by rememberBooleanPref(com.julianrottenberg.verbatide.AppPrefs.KEY_HAPTICS, true)
+    var haptics by rememberBooleanPref(AppPrefs.KEY_HAPTICS, true)
     // Counts are recomputed on every settings change, so they never go stale.
     val dictionarySummary =
         remember(tick, context) {

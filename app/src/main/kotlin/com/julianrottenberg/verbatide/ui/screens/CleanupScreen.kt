@@ -46,8 +46,12 @@ import com.julianrottenberg.verbatide.ui.components.RadioRow
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
+import com.julianrottenberg.verbatide.ui.components.SummaryChip
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.TextFieldDialog
+import com.julianrottenberg.verbatide.ui.components.activeNow
+import com.julianrottenberg.verbatide.ui.components.advancedSwitch
+import com.julianrottenberg.verbatide.ui.components.rememberShowAdvanced
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberMainPrefs
@@ -62,6 +66,7 @@ fun CleanupScreen(nav: AppNav) {
     val resources = LocalResources.current
     val prefs = rememberMainPrefs()
     val tick by rememberPrefsTick(prefs)
+    var advanced by rememberShowAdvanced()
     var enabled by rememberBooleanPref(AppPrefs.KEY_CLEANUP_ON, false)
     var levelKey by rememberStringPref(CleanupLevel.KEY, CleanupLevel.DEFAULT.key)
     var guard by rememberBooleanPref(CleanupLevel.KEY_GUARD, CleanupLevel.DEF_GUARD)
@@ -75,7 +80,21 @@ fun CleanupScreen(nav: AppNav) {
         rememberProviderSettingsState(ProviderConfig.Purpose.CHAT) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     ProviderSettingsDialogs(providers)
 
-    ScreenScaffold(title = stringResource(R.string.cleanup_title), onBack = nav::back, snackbarHostState = snackbar) {
+    val summary = cleanupSummary(enabled, level, guard, providers)
+    ScreenScaffold(
+        title = stringResource(R.string.cleanup_title),
+        onBack = nav::back,
+        snackbarHostState = snackbar,
+        // Wide windows: what to change on the left, who does it and the trial on the right.
+        secondary = {
+            if (enabled) {
+                providerSettings(providers, advanced)
+                item(key = "try") { TryCleanupCard(level) }
+                advancedSwitch(advanced) { advanced = it }
+            }
+        },
+    ) {
+        activeNow(summary)
         settingsGroup(
             title = null,
             key = "switch",
@@ -121,6 +140,8 @@ fun CleanupScreen(nav: AppNav) {
                             emptyList()
                         },
             )
+        }
+        if (enabled && advanced) {
             settingsGroup(
                 title = resources.getString(R.string.cleanup_safety_title),
                 key = "guard",
@@ -159,8 +180,6 @@ fun CleanupScreen(nav: AppNav) {
                         },
                     ),
             )
-            providerSettings(providers)
-            item(key = "try") { TryCleanupCard(level) }
         }
     }
 
@@ -191,6 +210,28 @@ fun CleanupScreen(nav: AppNav) {
             onDismiss = { choosingReasoning = false },
         )
     }
+}
+
+/** The "Active now" chips: whether cleanup runs, how much it may change, and what answers for it. */
+@Composable
+private fun cleanupSummary(
+    enabled: Boolean,
+    level: CleanupLevel,
+    guard: Boolean,
+    providers: ProviderSettingsState,
+): List<SummaryChip> {
+    if (!enabled) return listOf(SummaryChip(stringResource(R.string.home_cleanup_off), AppIcons.AutoFixHigh))
+    val chips = ArrayList<SummaryChip>()
+    chips += SummaryChip(stringResource(R.string.home_cleanup_level, stringResource(level.titleRes)), AppIcons.AutoFixHigh)
+    if (guard) chips += SummaryChip(stringResource(R.string.summary_guard_on), AppIcons.Shield)
+    val primary = ProviderConfig.primary(providers.prefs, ProviderConfig.Purpose.CHAT).also { providers.prefsTick.value }
+    chips +=
+        if (providers.keysLoaded && !providers.hasKey(primary)) {
+            SummaryChip(stringResource(R.string.home_cleanup_no_key), AppIcons.Warning, warning = true)
+        } else {
+            SummaryChip(stringResource(R.string.summary_via, primary.displayName), AppIcons.Cloud)
+        }
+    return chips
 }
 
 /**

@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -26,6 +27,8 @@ import com.julianrottenberg.verbatide.ui.components.LocalSettingsPane
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
 import com.julianrottenberg.verbatide.ui.components.StatusPill
+import com.julianrottenberg.verbatide.ui.components.advancedSwitch
+import com.julianrottenberg.verbatide.ui.components.rememberShowAdvanced
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberMainPrefs
 import com.julianrottenberg.verbatide.ui.rememberPrefsTick
@@ -40,6 +43,7 @@ fun SettingsScreen(nav: AppNav) {
     val open: (String) -> Unit = { route -> if (pane != null) pane.select(route) else nav.open(route) }
     val context = LocalContext.current
     val prefs = rememberMainPrefs()
+    var advanced by rememberShowAdvanced()
     val tick by rememberPrefsTick(prefs)
     // What is set up right now, read off the main thread and again after any change.
     val status by produceState<SetupStatus?>(null, tick) {
@@ -106,6 +110,7 @@ fun SettingsScreen(nav: AppNav) {
                     },
                 ),
         )
+        advancedSwitch(advanced) { advanced = it }
     }
 }
 

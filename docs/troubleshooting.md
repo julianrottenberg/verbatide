@@ -39,7 +39,7 @@ The message is literal: `use_local` is on, but no model is loaded, and the cloud
 
 - Open **Transcription**, download a model, and wait for "Installed, in use".
 - If a model is installed but the service was started before it finished extracting, tap the model row again; that calls `reloadModel()`.
-- If you want a cloud provider to handle this case, turn on **Use the cloud if the model isn't ready**. The app will say "On-device not ready. Using <provider>…" and log the fallback.
+- If you want a cloud provider to handle this case, turn on **Use the cloud if the model isn't ready** (under **Transcription**, after switching on **Show advanced settings**). The app will say "On-device not ready. Using <provider>…" and log the fallback.
 
 The fail-closed behaviour is deliberate: an on-device setup should not quietly upload audio because a file was missing.
 
@@ -84,7 +84,7 @@ The bubble shows a short error and the diagnostic log has the full attempt:
 | `Add an API key in Verbatide › Transcription.` | No provider in the STT chain has a key | Add a key, or add a provider |
 | `HTTP 401` / `HTTP 403`, "Key rejected" | Key wrong, revoked, or lacks access | Replace the key for that provider |
 | `HTTP 402`, "Out of credit" | Account empty | Top up, or let the chain use the next provider |
-| `HTTP 429`, "Rate limited" | Too many requests | The next provider is tried; add one to the fallback order |
+| `HTTP 429`, "Rate limited" | Too many requests | The next provider is tried; add one to the fallback order (an advanced setting) |
 | `HTTP 5xx`, "Provider error" | Provider-side failure | The next provider is tried; no 24-hour block is set |
 | `timeout` | One attempt exceeded its budget (45 to 180 s, scaled to audio length) | The next provider is tried; if it was the last, retry or add a faster provider |
 | `No speech detected` | The provider returned an empty transcript | Check the mic, speak closer, or try another provider |
@@ -97,7 +97,7 @@ The bubble shows a short error and the diagnostic log has the full attempt:
 ## Cleanup fails while transcription works
 
 - "Cleanup has no API key. Inserted as spoken.": the cleanup chain has no usable key. Add one under **Cleanup**, or turn cleanup off.
-- "Cleanup failed (HTTP 422…). Inserted as spoken.": the provider rejected a field. This is usually a strict endpoint rejecting an unsupported option; the log names it. Switching that chain entry, or setting **Reasoning effort** to Provider default, is the quickest workaround.
+- "Cleanup failed (HTTP 422…). Inserted as spoken.": the provider rejected a field. This is usually a strict endpoint rejecting an unsupported option; the log names it. Switching that chain entry, or setting **Reasoning effort** to Provider default (under **Cleanup**, with advanced settings shown), is the quickest workaround.
 - "Too long to clean up. Inserted as spoken.": transcripts over 12,000 characters skip cleanup rather than being truncated. The guard would reject a cut-off answer anyway.
 
 In every failure case the raw transcript is inserted. Cleanup never costs you the dictation.

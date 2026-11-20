@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.compose.rememberNavController
@@ -49,6 +50,7 @@ class ScreenshotTest {
     private fun shoot(
         name: String,
         dark: Boolean,
+        waitForText: String? = null,
         content: @Composable (AppNav) -> Unit,
     ) {
         compose.setContent {
@@ -59,8 +61,14 @@ class ScreenshotTest {
             }
         }
         compose.waitForIdle()
+        // A screen whose state arrives from a view model: wait for the text that proves it.
+        if (waitForText != null) {
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(waitForText).fetchSemanticsNodes().isNotEmpty() }
+        }
         // Screens load on Dispatchers.IO; give them a moment, then settle.
-        Thread.sleep(600)
+        Thread.sleep(1000)
+        // Results that view models post back to the main thread.
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         compose.waitForIdle()
         val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
         File(outDir, "$name-${if (dark) "dark" else "light"}.png").outputStream().use {
@@ -321,4 +329,76 @@ class ScreenshotTest {
         readyState()
         shoot("13-home-tablet", false) { VerbatideApp() }
     }
+
+    /** A model installed and in use beside ones still to download: the chips and the leading icons. */
+    @Test fun transcriptionInstalledLight() {
+        readyState()
+        shoot("03-transcription-installed", false, waitForText = "Installed, in use") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
+    }
+
+    @Test fun transcriptionInstalledDark() {
+        readyState()
+        shoot("03-transcription-installed", true, waitForText = "Installed, in use") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun transcriptionInstalledLargeFont() {
+        readyState()
+        shoot("12-transcription-font200", false, waitForText = "Installed, in use") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun transcriptionGerman() {
+        readyState()
+        shoot("03-transcription-de", false, waitForText = "Installiert, in Verwendung") { com.julianrottenberg.verbatide.ui.VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.TRANSCRIPTION) }
+    }
+
+    /** A large tablet: Settings list plus a two-column detail pane. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-240dpi")
+    fun settingsTabletWide() {
+        readyState()
+        shoot("13-settings-tablet-wide", false) { VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-240dpi")
+    fun settingsTabletWideDark() {
+        readyState()
+        shoot("13-settings-tablet-wide", true) { VerbatideApp(startRoute = com.julianrottenberg.verbatide.ui.Routes.SETTINGS) }
+    }
+
+    /** The first-run checklist while the speech model downloads and the other steps wait. */
+    private fun withRunningDownload(show: () -> Unit) {
+        val model = com.julianrottenberg.verbatide.recommendedModel(java.util.Locale.getDefault().language)
+        val tmp = kotlin.io.path.createTempDirectory("shot").toFile()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        com.julianrottenberg.verbatide.ModelDownloader.download(model, File(tmp, "models"), File(tmp, "cache").apply { mkdirs() }, { }, async = true) { _, _, progress ->
+            progress(0.42f)
+            entered.countDown()
+            release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            throw java.io.IOException("done")
+        }
+        entered.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        try {
+            show()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test fun homeDownloadingLight() = withRunningDownload { shoot("01-home-downloading", false) { VerbatideApp() } }
+
+    @Test fun homeDownloadingDark() = withRunningDownload { shoot("01-home-downloading", true) { VerbatideApp() } }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de-w411dp-h891dp-420dpi")
+    fun homeDownloadingGerman() = withRunningDownload { shoot("01-home-downloading-de", false) { VerbatideApp() } }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi", fontScale = 2.0f)
+    fun homeDownloadingLargeFont() = withRunningDownload { shoot("12-home-downloading-font200", false) { VerbatideApp() } }
 }

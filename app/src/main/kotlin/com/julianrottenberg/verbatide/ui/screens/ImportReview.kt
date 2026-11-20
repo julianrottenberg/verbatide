@@ -1,6 +1,5 @@
 package com.julianrottenberg.verbatide.ui.screens
 
-import com.julianrottenberg.verbatide.AppPrefs
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +35,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.julianrottenberg.verbatide.LocalEngine
+import com.julianrottenberg.verbatide.AdvancedSettings
+import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.DictionaryManager
+import com.julianrottenberg.verbatide.DictionaryNotSaved
+import com.julianrottenberg.verbatide.LocalEngine
 import com.julianrottenberg.verbatide.Provider
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
@@ -105,7 +107,7 @@ fun ImportReviewDialog(
                                 applied.result.fold(
                                     { resources.getQuantityString(R.plurals.import_applied, n, n) },
                                     {
-                                        if (it is com.julianrottenberg.verbatide.DictionaryNotSaved) {
+                                        if (it is DictionaryNotSaved) {
                                             resources.getString(R.string.import_dictionary_not_saved)
                                         } else {
                                             resources.getString(R.string.import_failed, it.message)
@@ -159,6 +161,8 @@ private fun apply(
             onDictionary = { DictionaryManager.save(app, DictionaryManager.fromJson(it)) },
         )
     if (prefs.getString(AppPrefs.KEY_MODEL_NAME, null) != modelBefore) LocalEngine.reloadAsync(app)
+    // A restored setup that the basic screens would hide stays visible.
+    AdvancedSettings.revealIfConfigured(app)
     return Applied(result, skipped)
 }
 

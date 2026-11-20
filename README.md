@@ -14,8 +14,8 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - GitHub is a read-only mirror: <https://github.com/julianrottenberg/verbatide>
 
 <p align="center">
-  <img src="docs/images/home.png" width="240" alt="Home screen, ready to dictate: on-device model Parakeet 110M, a field to try dictation, the last dictation">
-  <img src="docs/images/transcription.png" width="240" alt="Transcription settings: on this phone or a cloud provider, and the on-device models with their download sizes">
+  <img src="docs/images/home.png" width="240" alt="Home screen during first setup: step 1 downloads the Parakeet 110M speech model with its progress, while the microphone and dictation service steps wait below">
+  <img src="docs/images/transcription.png" width="240" alt="Transcription settings: on this phone or a cloud provider, and the on-device models with their size, languages and speed as chips">
   <img src="docs/images/history-dark.png" width="240" alt="History in the dark theme: dictations grouped by day, with provider, cleanup and kept-audio badges">
 </p>
 
@@ -28,7 +28,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **Three ways to start.** Tap the bubble, add the **Dictate** Quick Settings tile, or assign Verbatide to the accessibility button or shortcut.
 - **On-device transcription.** Five sherpa-onnx models, downloaded once, then used offline. If the model is missing or still loading, nothing is sent anywhere unless you turn on "Use the cloud if the model isn't ready". That switch is off by default, and the app tells you when it is used.
 - **Cloud transcription.** OpenAI, Groq, OpenRouter, Together AI, Venice AI, Mistral, NanoGPT, MiniMax, fal.ai (transcription only) and a Custom OpenAI-compatible endpoint. Requests go from your phone straight to the provider with your key.
-- **Provider chains.** Transcription and cleanup each have their own ordered list. If a provider fails for any reason (out of credit, rejected key, outage, time-out, empty answer), the next one is tried instead of losing the dictation. A provider that returned 402 or 401/403 is parked for 24 hours and moves to the back of the list.
+- **Provider chains.** An advanced setting. Transcription and cleanup each have their own ordered list. If a provider fails for any reason (out of credit, rejected key, outage, time-out, empty answer), the next one is tried instead of losing the dictation. A provider that returned 402 or 401/403 is parked for 24 hours and moves to the back of the list.
 - **Cleanup with limits.** Optional, off by default. Exact, Light (the default when enabled), Standard, Polished or your own prompt. "Protect my wording" rejects a cleanup that changed more words than the level allows, and always rejects one that drops a number the speaker said, or a negation word like "not", "never" or "nicht" in the languages the guard knows (English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Swedish, Danish, Norwegian, Russian, Ukrainian, Bulgarian; elsewhere only the edit limit applies). A bare "no" counts as an ordinary word, since a self-correction may drop it. Your original words go in instead.
 - **Per-app tones.** A different register for chat, email or technical writing, applied during cleanup. Managed under **Personalize › App tones**.
 - **Dictionary and voice commands.** Teach spellings it keeps getting wrong; say "new paragraph" or "new line", or only "delete that", "scratch that" or "undo that" to remove the last insertion (it stays in History).
@@ -37,20 +37,21 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 - **Diagnostics you can read.** A bounded on-device log of provider attempts, timings and errors (status codes only, never the text), plus a benchmark that times your providers against your own audio.
 - **English and German.** The interface follows the phone's language. On-device, Parakeet 0.6B v3 covers 25 European languages and Whisper Base 99; in the cloud, pick the spoken language or let the provider detect it.
 - **Accessible.** The bubble is a real button for TalkBack and Switch Access, with actions to discard a recording and to move it without dragging; text scales to 200% without clipping, and a test holds every text color in both themes to WCAG's 4.5:1 contrast.
-- **Phones, foldables and tablets.** From 600 dp wide the tabs move to a side rail; from 840 dp Settings shows its list and the chosen section side by side.
+- **Basic and advanced settings.** Settings show what most people set once: engine, model, provider and key, language, cleanup on or off and how much it changes, history and privacy. **Show advanced settings** adds the provider fallback order, model overrides, keys for providers behind the first, the wording guard and reasoning, the cloud fallback, size limits and the WebDAV backup. It starts hidden on a new install; an install that already changed any of those starts with it shown, so nothing you set disappears.
+- **Phones, foldables and tablets.** From 600 dp wide the tabs move to a side rail; from 840 dp Settings shows its list and the chosen section side by side, and from 720 dp of free width a long section lays out in two columns.
 
 ## Install
 
 1. Download the latest APK from [Forgejo Releases](https://git.julianrottenberg.com/julianrottenberg/verbatide/releases). Release APKs are built and signed by CI for `arm64-v8a` phones. Each release also carries a `.sha256` file; `sha256sum -c verbatide-v*.apk.sha256` checks the download. Every release is signed with the same certificate, SHA-256 `40388b79a3c78a73fa746c12e62794f577cb87e33b2a17c6f0c4d136bd1bb416` (`apksigner verify --print-certs verbatide-v*.apk` shows it); CI refuses to publish anything else.
 2. Open the file on the phone and install it. Android 11 or newer is required.
 3. **If the accessibility switch is greyed out:** Android 13 and later block accessibility for apps installed from a browser or file manager. Try the switch once, then open **App info › ⋮ › Allow restricted settings**, confirm, and come back. The app's Home screen has the same instructions under "Switch greyed out?".
-4. Open Verbatide and follow the three steps on the Home screen: allow the microphone, turn on the dictation service, then download a model or tap **Use a cloud service**, pick a service and paste its key. The key is checked right away, and dictation switches to that service once it works.
+4. Open Verbatide and follow the three steps on the Home screen. Step 1 is the speech model: tap **Download** and the recommended model for your phone's language starts (it asks first on a mobile connection, and never downloads without your tap). It keeps downloading, with its progress shown in the step, while you allow the microphone and turn on the dictation service. If you would rather use the cloud, tap **Use a cloud service**, pick a service and paste its key. The key is checked right away, and dictation switches to that service once it works. When all three are done, **Try it here** is the next thing on the screen.
 
 ### First run
 
-- **On this phone:** download one model under **Transcription**. Parakeet 110M (100 MB) is the recommended starting point.
+- **On this phone:** tap **Download** in step 1 on Home, or choose a model under **Transcription**. Parakeet 110M (100 MB) is the recommended starting point for English.
 - **Cloud:** use **Use a cloud service** on Home, or pick a provider under **Transcription** and add its API key, and choose a spoken language if you do not want auto-detect. Some providers translate non-English speech when the language is left on auto.
-- **Cleanup:** leave it off if you want the transcript exactly as recognized. Turn it on under **Cleanup** and start with Light.
+- **Cleanup:** leave it off if you want the transcript exactly as recognized. Turn it on under **Cleanup**; it starts at Light. The other levels are under **Show advanced settings**.
 
 ## How it works
 

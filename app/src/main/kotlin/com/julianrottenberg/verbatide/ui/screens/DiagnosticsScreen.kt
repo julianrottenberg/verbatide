@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +54,6 @@ import com.julianrottenberg.verbatide.QuotaChecker
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
-import com.julianrottenberg.verbatide.ui.Routes
 import com.julianrottenberg.verbatide.ui.components.ConfirmDialog
 import com.julianrottenberg.verbatide.ui.components.EmptyState
 import com.julianrottenberg.verbatide.ui.components.ScreenScaffold
@@ -62,6 +62,7 @@ import com.julianrottenberg.verbatide.ui.components.SettingsPanel
 import com.julianrottenberg.verbatide.ui.components.SettingsRow
 import com.julianrottenberg.verbatide.ui.components.SwitchRow
 import com.julianrottenberg.verbatide.ui.components.settingsGroup
+import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberMainPrefs
 import com.julianrottenberg.verbatide.ui.rememberPrefsTick
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,7 @@ fun DiagnosticsScreen(
     BenchmarkDialogs(vm, bench)
     if (showLog) DiagnosticLogDialog(onClose = { showLog = false })
 
-    var dailyCheck by com.julianrottenberg.verbatide.ui.rememberBooleanPref(QuotaChecker.KEY_DAILY_CHECK, QuotaChecker.DEF_DAILY_CHECK)
+    var dailyCheck by rememberBooleanPref(QuotaChecker.KEY_DAILY_CHECK, QuotaChecker.DEF_DAILY_CHECK)
 
     ScreenScaffold(title = stringResource(R.string.diagnostics_title), onBack = nav::back, snackbarHostState = snackbar) {
         settingsGroup(
@@ -168,14 +169,6 @@ fun DiagnosticsScreen(
                             icon = AppIcons.BugReport,
                             showChevron = true,
                         ) { showLog = true }
-                    },
-                    {
-                        SettingsRow(
-                            stringResource(R.string.diagnostics_history_row),
-                            stringResource(R.string.diagnostics_history_sub),
-                            icon = AppIcons.History,
-                            showChevron = true,
-                        ) { nav.open(Routes.HISTORY) }
                     },
                 ),
         )
@@ -421,7 +414,7 @@ private fun DiagnosticLogDialog(onClose: () -> Unit) {
                         SelectionContainer {
                             LazyColumn(
                                 Modifier.fillMaxSize().padding(inner),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 items(current) { line ->
                                     Text(
