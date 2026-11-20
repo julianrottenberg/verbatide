@@ -75,7 +75,6 @@ object SettingsBackup {
             AppPrefs.KEY_KEEP_CLIPBOARD,
             AppPrefs.KEY_HAPTICS,
             QuotaChecker.KEY_DAILY_CHECK,
-            BubbleView.KEY_LARGE,
         )
 
     private val INT_KEYS =
@@ -83,6 +82,8 @@ object SettingsBackup {
             HistoryManager.KEY_HISTORY_MAX_MB,
             HistoryManager.KEY_HISTORY_MAX_DAYS,
             RecordingStore.KEY_KEEP_MAX,
+            BubbleLook.KEY_SIZE,
+            BubbleLook.KEY_TRANSPARENCY,
         )
 
     private val IDENTITY_KEYS =
@@ -244,6 +245,8 @@ object SettingsBackup {
 
         fun oldDisplay(key: String): String? =
             when {
+                // The size in effect, which may still come from the old switch.
+                key == BubbleLook.KEY_SIZE -> BubbleLook.sizePct(prefs).toString()
                 BOOL_KEYS.contains(key) -> if (prefs.contains(key)) prefs.getBoolean(key, false).toString() else null
                 INT_KEYS.contains(key) -> if (prefs.contains(key)) prefs.getInt(key, 0).toString() else null
                 else -> oldString(key)
@@ -312,6 +315,17 @@ object SettingsBackup {
                     key == AppPrefs.KEY_MODEL_NAME && v.isNotEmpty() && MODEL_CATALOG.none { it.archive == v } ->
                         rejected += Rejected(key, "not a known on-device model")
                     else -> acceptMain(key, v)
+                }
+                continue
+            }
+            if (key == BubbleLook.KEY_LEGACY_LARGE) {
+                // A backup from before 0.13: its "Larger bubble" switch becomes
+                // a size, unless the same file also carries one.
+                val v = values.get(key)
+                when {
+                    v !is Boolean -> rejected += Rejected(key, "expected true or false")
+                    !values.has(BubbleLook.KEY_SIZE) ->
+                        acceptMain(BubbleLook.KEY_SIZE, if (v) BubbleLook.LEGACY_LARGE_SIZE else BubbleLook.DEF_SIZE)
                 }
                 continue
             }

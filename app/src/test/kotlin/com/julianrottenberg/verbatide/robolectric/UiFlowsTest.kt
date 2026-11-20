@@ -34,6 +34,11 @@ import com.julianrottenberg.verbatide.ui.screens.CleanupScreen
 import com.julianrottenberg.verbatide.ui.screens.ImportReviewDialog
 import com.julianrottenberg.verbatide.ui.screens.PrivacyScreen
 import com.julianrottenberg.verbatide.ui.theme.VerbatideTheme
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import com.julianrottenberg.verbatide.BubbleLook
+import com.julianrottenberg.verbatide.ui.screens.PersonalizeScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -246,5 +251,23 @@ class UiFlowsTest {
         compose.onNodeWithText("Clean up transcripts").assertIsDisplayed()
         compose.onAllNodesWithText("Engine").assertCountEquals(0)
         compose.onNode(androidx.compose.ui.test.hasText("Cleanup") and androidx.compose.ui.test.isSelected()).assertExists()
+    }
+
+    @Test fun `the bubble sliders store size and transparency`() {
+        show { PersonalizeScreen(it) }
+        idleIo()
+        compose.onNodeWithContentDescription("Size").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
+        compose.onNodeWithContentDescription("Transparency").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(40f) }
+        compose.waitForIdle()
+        assertEquals(80, BubbleLook.sizePct(prefs))
+        assertEquals(40, BubbleLook.transparencyPct(prefs))
+        compose.onNodeWithText("80 %").assertIsDisplayed()
+    }
+
+    @Test fun `an install that had the larger bubble shows its size on the slider`() {
+        prefs.edit().putBoolean(BubbleLook.KEY_LEGACY_LARGE, true).commit()
+        show { PersonalizeScreen(it) }
+        idleIo()
+        compose.onNodeWithText("135 %").performScrollTo().assertIsDisplayed()
     }
 }

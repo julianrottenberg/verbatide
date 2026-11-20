@@ -100,6 +100,7 @@ class BubbleOverlay(
         val size = bubbleSize()
         val view =
             BubbleView(service).apply {
+                idleAlpha = BubbleLook.idleAlpha(prefs)
                 setOnClickListener { onTap() }
                 onDiscard = { this@BubbleOverlay.onDiscard() }
                 onMove = { move(it) }
@@ -153,11 +154,11 @@ class BubbleOverlay(
         wm.addView(view, params)
         wm.addView(pill, pillParams)
         positionMessage()
-        prefs.registerOnSharedPreferenceChangeListener(sizeListener)
+        prefs.registerOnSharedPreferenceChangeListener(lookListener)
     }
 
     fun detach() {
-        prefs.unregisterOnSharedPreferenceChangeListener(sizeListener)
+        prefs.unregisterOnSharedPreferenceChangeListener(lookListener)
         handler.removeCallbacksAndMessages(null)
         bubble?.let { runCatching { wm.removeView(it) } }
         message?.let { runCatching { wm.removeView(it) } }
@@ -240,17 +241,16 @@ class BubbleOverlay(
         )
     }
 
-    private fun bubbleSize(): Int {
-        val scale = if (prefs.getBoolean(BubbleView.KEY_LARGE, false)) BubbleView.LARGE_SCALE else 1f
-        return (BubbleView.VIEW_DP * dp * scale).toInt()
-    }
+    private fun bubbleSize(): Int = (BubbleView.VIEW_DP * dp * BubbleLook.scale(prefs)).toInt()
 
-    // Held in a field: SharedPreferences keeps listeners only weakly.
-    private val sizeListener =
+    // Held in a field: SharedPreferences keeps listeners only weakly. Size and
+    // transparency follow Personalize live, even while the bubble is shown.
+    private val lookListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != BubbleView.KEY_LARGE) return@OnSharedPreferenceChangeListener
+            if (key !in BubbleLook.KEYS) return@OnSharedPreferenceChangeListener
             handler.post {
                 val params = bubbleParams ?: return@post
+                bubble?.idleAlpha = BubbleLook.idleAlpha(prefs)
                 params.width = bubbleSize()
                 params.height = bubbleSize()
                 placeFromPrefs()

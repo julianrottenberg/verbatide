@@ -1388,37 +1388,6 @@ object AppIcons {
         }
     }
 
-    val Accessibility: ImageVector by lazy {
-        materialIcon(name = "Rounded.Accessibility") {
-            materialPath {
-                moveTo(12.0f, 2.0f)
-                curveToRelative(1.1f, 0.0f, 2.0f, 0.9f, 2.0f, 2.0f)
-                reflectiveCurveToRelative(-0.9f, 2.0f, -2.0f, 2.0f)
-                reflectiveCurveToRelative(-2.0f, -0.9f, -2.0f, -2.0f)
-                reflectiveCurveToRelative(0.9f, -2.0f, 2.0f, -2.0f)
-                close()
-                moveTo(20.0f, 9.0f)
-                horizontalLineToRelative(-5.0f)
-                verticalLineToRelative(12.0f)
-                curveToRelative(0.0f, 0.55f, -0.45f, 1.0f, -1.0f, 1.0f)
-                reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-                verticalLineToRelative(-5.0f)
-                horizontalLineToRelative(-2.0f)
-                verticalLineToRelative(5.0f)
-                curveToRelative(0.0f, 0.55f, -0.45f, 1.0f, -1.0f, 1.0f)
-                reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-                lineTo(9.0f, 9.0f)
-                lineTo(4.0f, 9.0f)
-                curveToRelative(-0.55f, 0.0f, -1.0f, -0.45f, -1.0f, -1.0f)
-                reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-                horizontalLineToRelative(16.0f)
-                curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-                reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-                close()
-            }
-        }
-    }
-
     val Bolt: ImageVector by lazy {
         materialIcon(name = "Rounded.Bolt") {
             materialPath {

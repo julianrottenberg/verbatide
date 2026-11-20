@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,12 +36,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.theme.SectionLabelStyle
+import kotlin.math.roundToInt
 
 /** Uppercase-ish label that starts a group; announced as a heading by TalkBack. */
 @Composable
@@ -248,6 +252,44 @@ fun SwitchRow(
                 modifier = Modifier.padding(start = 40.dp, top = 8.dp),
             )
         }
+    }
+}
+
+/**
+ * A whole-number setting picked from [range] in steps of [step]. [valueText]
+ * is shown beside the title and is what TalkBack reads for the slider, rather
+ * than a percentage of the range.
+ */
+@Composable
+fun SliderRow(
+    title: String,
+    valueText: String,
+    value: Int,
+    range: IntRange,
+    step: Int,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    onValueChange: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            RowIcon(icon)
+            RowTexts(title, subtitle, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            Text(valueText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { v -> v.roundToInt().let { if (it != value) onValueChange(it) } },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            // Positions between the two ends.
+            steps = ((range.last - range.first) / step - 1).coerceAtLeast(0),
+            modifier =
+                Modifier.padding(start = 40.dp).semantics {
+                    contentDescription = title
+                    stateDescription = valueText
+                },
+        )
     }
 }
 

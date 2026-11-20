@@ -6,7 +6,7 @@
 |---|---|
 | 0.11.x | Yes |
 
-Only the current `0.12.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
+Only the current `0.13.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
 ## Reporting a vulnerability
 
@@ -55,7 +55,7 @@ These are implemented and checkable in the source.
 - The target field is captured when recording stops and text is inserted only into that node, only while its window is still active or its package still in front (`TextInjector.stillThere`).
 - Password fields are never targets and never show the bubble.
 - From the tile or shortcut, dictation does not start while a password field has focus, and a recording stopped while one has focus is dropped: not transcribed, not sent, not copied.
-- Dictation does not start on the lock screen: the Quick Settings tile asks to unlock first, and the bubble, accessibility button and shortcut refuse while the phone is locked.
+- Dictation does not start on the lock screen: the Quick Settings tile asks to unlock first, and the bubble refuses while the phone is locked.
 - Empty fields, and plain native fields (no links or mentions, known caret, not a web page), are filled with `ACTION_SET_TEXT` at the caret without touching the clipboard.
 - When a paste is needed, the clip is flagged `IS_SENSITIVE` and cleared about 600 ms after the paste, unless "Keep a copy on the clipboard" is on. Where Android lets the service read the clipboard, a clip that no longer holds the transcript (one you copied in those 600 ms) is left alone.
 - If insertion fails, the text stays on the clipboard and the user is told to paste it.

@@ -22,7 +22,7 @@ Go to **App info › Permissions › Microphone** and choose **Allow**, then ret
 The bubble is shown only when it has something to do. Check these in order:
 
 1. **Is a text field focused?** The bubble appears when the focused node is editable and not a password field. A screen with no input, or a label that only looks like one, shows nothing.
-2. **Is it a password field?** By design, password fields never show the bubble and nothing is pasted into them. If you start from the tile or accessibility button while one has focus, Verbatide says so and does not record; if a password field takes focus during a recording, the recording is dropped when you stop. Nothing is transcribed, sent or copied either way. Focus a normal field and dictate again.
+2. **Is it a password field?** By design, password fields never show the bubble and nothing is pasted into them. If you start from the tile while one has focus, Verbatide says so and does not record; if a password field takes focus during a recording, the recording is dropped when you stop. Nothing is transcribed, sent or copied either way. Focus a normal field and dictate again.
 3. **Does the app expose a focused input node?** Some games, canvases, remote-desktop clients and custom-drawn editors do not. Nothing can be inserted there.
 4. **Is the dictation service on?** Check system **Settings › Accessibility**, or the Home screen checklist. If the service is off, there is no bubble.
 5. **Is the bubble off-screen?** It docks to the left or right edge at the height you dragged it to. Rotating or folding the phone re-places it inside the new bounds. If it is still lost, restart the accessibility service; its position is stored per side and per mille of screen height.
@@ -30,8 +30,11 @@ The bubble is shown only when it has something to do. Check these in order:
 **Alternatives that do not need the bubble:**
 
 - Add the **Dictate** Quick Settings tile. Tap it to start, tap again to stop. It closes the shade first and waits 350 ms so focus returns to the app before the target is captured.
-- Assign Verbatide to the **accessibility button** or the accessibility shortcut (volume keys) in system accessibility settings. The same toggle is used.
-- Both paths work while the bubble is hidden and are the intended route for Switch Access and one-handed use.
+- The tile works while the bubble is hidden and is the intended route for Switch Access and one-handed use. TalkBack and Switch Access can also use the bubble itself: it is a real button with actions to discard and to move it.
+
+**The bubble is too big, or covers what you are reading.** Set its size and transparency under **Personalize › Dictation bubble**. Transparency applies while it waits; it turns solid while it records and transcribes, so you can see it listening.
+
+**The accessibility button turns Verbatide off.** Up to 0.12 Verbatide asked Android for the accessibility button, so its settings page had no on/off switch and the service stayed on only while a shortcut was assigned. From 0.13 it has a normal switch, and a shortcut, if you keep one, turns the service on and off instead of dictating. To get rid of the button, open **Settings › Accessibility › Verbatide** and turn off the Verbatide shortcut; Home shows this once after the update.
 
 ## "On-device model isn't ready"
 

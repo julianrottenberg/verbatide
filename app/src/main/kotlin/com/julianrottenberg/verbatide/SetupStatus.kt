@@ -30,6 +30,8 @@ data class SetupStatus(
     val keysNeedReentry: Boolean = false,
     /** Stored history could not be read on this phone (its key was lost) and was set aside; said once. */
     val historyLocked: Boolean = false,
+    /** Updated from before 0.13 with the service on: see [ShortcutNotice]. */
+    val shortcutChanged: Boolean = false,
 ) {
     val engineReady: Boolean get() = if (useLocal) modelInstalled else cloudReady
 
@@ -64,9 +66,10 @@ data class SetupStatus(
                     .chatChain(prefs)
                     .filter { SecurePrefs.getChatApiKey(context, it).isNotBlank() }
                     .filter { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.CHAT, it) }
+            val serviceOn = WhisperAccessibilityService.instance != null || isServiceEnabled(context)
             return SetupStatus(
                 micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
-                serviceOn = WhisperAccessibilityService.instance != null || isServiceEnabled(context),
+                serviceOn = serviceOn,
                 useLocal = useLocal,
                 modelInstalled = resolved.isNotEmpty(),
                 modelName = active?.name ?: resolved.takeIf { it.isNotEmpty() },
@@ -83,6 +86,7 @@ data class SetupStatus(
                     LocalData.access(context)
                     LocalData.lockedNoticePending(context)
                 },
+                shortcutChanged = serviceOn && ShortcutNotice.pending(context),
             )
         }
 

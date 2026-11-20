@@ -50,6 +50,7 @@ import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.R
 import com.julianrottenberg.verbatide.SecurePrefs
 import com.julianrottenberg.verbatide.SetupStatus
+import com.julianrottenberg.verbatide.ShortcutNotice
 import com.julianrottenberg.verbatide.ui.AppIcons
 import com.julianrottenberg.verbatide.ui.AppNav
 import com.julianrottenberg.verbatide.ui.Routes
@@ -147,6 +148,17 @@ fun HomeScreen(nav: AppNav) {
                 HistoryLockedCard(
                     onDismiss = {
                         LocalData.dismissLockedNotice(context.applicationContext)
+                        resumes++
+                    },
+                )
+            }
+        }
+        if (s.shortcutChanged) {
+            item(key = "shortcut-changed") {
+                ShortcutChangedCard(
+                    onOpen = { context.startActivity(SetupStatus.accessibilitySettingsIntent(context)) },
+                    onDismiss = {
+                        ShortcutNotice.dismiss(context.applicationContext)
                         resumes++
                     },
                 )

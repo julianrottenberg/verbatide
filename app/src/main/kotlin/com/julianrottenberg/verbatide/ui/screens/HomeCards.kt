@@ -124,11 +124,6 @@ internal fun TipsCard(s: SetupStatus) {
                 stringResource(R.string.home_tip_tile_body),
             )
             Tip(
-                AppIcons.Accessibility,
-                stringResource(R.string.home_tip_shortcut_title),
-                stringResource(R.string.home_tip_shortcut_body),
-            )
-            Tip(
                 AppIcons.RecordVoiceOver,
                 stringResource(R.string.home_tip_voice_title),
                 stringResource(R.string.home_tip_voice_body),
