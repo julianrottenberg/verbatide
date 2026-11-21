@@ -18,7 +18,9 @@ object PostProcessor {
         val error: String?,
     )
 
-    private val client = Http.client(readSeconds = 60, writeSeconds = 30)
+    // Replaceable so tests can answer cleanup requests without a network (same seam as TranscriberClient).
+    @androidx.annotation.VisibleForTesting
+    internal var client: okhttp3.OkHttpClient = Http.client(readSeconds = 60, writeSeconds = 30)
 
 
     /**

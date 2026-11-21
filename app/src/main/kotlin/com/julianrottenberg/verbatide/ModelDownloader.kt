@@ -131,7 +131,9 @@ object ModelDownloader {
      */
     internal const val MARKER = ".complete"
 
-    private val client = Http.client(readSeconds = 60, writeSeconds = 15)
+    // Replaceable so tests can answer a download without a network.
+    @androidx.annotation.VisibleForTesting
+    internal var client: okhttp3.OkHttpClient = Http.client(readSeconds = 60, writeSeconds = 15)
 
     fun modelDir(ctx: Context, model: Model) = File(ctx.filesDir, "models/${model.archive}")
 

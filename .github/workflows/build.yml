@@ -141,8 +141,8 @@ jobs:
         # cannot quietly erode; raise the floors as coverage grows.
         shell: bash
         env:
-          COVERAGE_FLOOR: "55"
-          BRANCH_FLOOR: "42"
+          COVERAGE_FLOOR: "67"
+          BRANCH_FLOOR: "55"
         run: |
           set -euo pipefail
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
