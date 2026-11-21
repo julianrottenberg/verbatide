@@ -269,6 +269,7 @@ class DiagnosticsViewModelTest {
         assertTrue(report.samples.single().ok)
         assertEquals(2000, report.audioMs)
         assertTrue("the run is logged", LogStore.lines(app).any { it.endsWith("Benchmark finished: 1/1 ok") })
+        Thread.sleep(200)
         assertTrue("a finished run needs no snackbar", messages.isEmpty())
     }
 
@@ -302,6 +303,7 @@ class DiagnosticsViewModelTest {
         val running = vm.bench.value
 
         vm.startBenchmark()
+        await("refusal message") { messages.isNotEmpty() }
 
         assertEquals(listOf(str(R.string.benchmark_already_running)), messages.toList())
         assertSame(running, vm.bench.value)
@@ -321,6 +323,7 @@ class DiagnosticsViewModelTest {
         assertTrue((vm.bench.value as BenchmarkState.Running).cancelling)
         sttGate!!.countDown()
         await("finished") { vm.report.value != null }
+        await("cancel message") { messages.isNotEmpty() }
 
         assertEquals(BenchmarkState.Idle, vm.bench.value)
         assertEquals("the request in flight finished, the second provider was never asked", listOf("Groq"), vm.report.value!!.samples.map { it.provider })
@@ -342,6 +345,7 @@ class DiagnosticsViewModelTest {
 
         vm.installThenRun(plan(missing = listOf(model)))
         await("report") { vm.report.value != null }
+        await("install failure message") { messages.isNotEmpty() }
 
         assertEquals(1, downloadCalls.size)
         assertTrue(downloadCalls.single(), downloadCalls.single().startsWith("https://"))
@@ -358,6 +362,7 @@ class DiagnosticsViewModelTest {
 
         vm.installThenRun(plan(missing = MODEL_CATALOG.take(2)))
         await("report") { vm.report.value != null }
+        await("install failure message") { messages.isNotEmpty() }
 
         assertEquals(2, downloadCalls.size)
         assertTrue(messages.single(), messages.single().startsWith("2 models failed to install: "))
