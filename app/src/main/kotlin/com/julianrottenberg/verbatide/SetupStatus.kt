@@ -95,6 +95,46 @@ data class SetupStatus(
             )
         }
 
+        /** Why a dictation could not be transcribed if it started now. */
+        enum class Blocker { NO_MODEL, NO_KEY_SINGLE, NO_KEY_MULTI }
+
+        /**
+         * Checked before the microphone opens, so nobody speaks for a minute
+         * into a dictation that can only end in "no model" or "no key". On
+         * this phone: an installed model is enough (one still loading is
+         * waited for); without one, only the cloud fallback with a usable
+         * provider. In the cloud: a provider in the chain with a key.
+         */
+        fun blocker(
+            useLocal: Boolean,
+            modelInstalled: Boolean,
+            cloudFallbackOn: Boolean,
+            usableCloudProviders: Int,
+            chainSize: Int,
+        ): Blocker? =
+            when {
+                useLocal && modelInstalled -> null
+                useLocal && cloudFallbackOn && usableCloudProviders > 0 -> null
+                useLocal -> Blocker.NO_MODEL
+                usableCloudProviders > 0 -> null
+                chainSize > 1 -> Blocker.NO_KEY_MULTI
+                else -> Blocker.NO_KEY_SINGLE
+            }
+
+        /** [blocker] for the current settings. Reads key slots: call it when a dictation starts, not per frame. */
+        fun blocker(context: Context): Blocker? {
+            val prefs = AppPrefs.of(context)
+            val useLocal = prefs.getBoolean(AppPrefs.KEY_USE_LOCAL, true)
+            val modelInstalled = LocalTranscriber.resolveModel(context).isNotEmpty()
+            if (useLocal && modelInstalled) return null
+            val chain = ProviderHealth.sttChain(prefs)
+            val usable =
+                chain
+                    .filter { SecurePrefs.getSttApiKey(context, it).isNotBlank() }
+                    .count { ProviderConfig.isReady(prefs, ProviderConfig.Purpose.STT, it) }
+            return blocker(useLocal, modelInstalled, prefs.getBoolean(AppPrefs.KEY_LOCAL_CLOUD_FALLBACK, false), usable, chain.size)
+        }
+
         private fun component(context: Context) = ComponentName(context, WhisperAccessibilityService::class.java)
 
         /** Enabled in system settings (the service may not have connected yet). */

@@ -2,7 +2,7 @@
 
 What a maintainer needs to know: where things live, how to build and release, and the invariants not to break. Read this with [README.md](../README.md), [architecture.md](architecture.md) and [security.md](security.md).
 
-Last updated against `versionName 0.13.3` (`versionCode 46`), package `com.julianrottenberg.verbatide`.
+Last updated against `versionName 0.13.4` (`versionCode 47`), package `com.julianrottenberg.verbatide`.
 
 ## Where things are
 

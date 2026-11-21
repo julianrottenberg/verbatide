@@ -191,28 +191,37 @@ class DictationPipeline<F>(
     @Volatile private var chainRun: Cancellable? = null
 
     /**
-     * [RecordingSink.historyEpoch] when each recent dictation stopped
-     * recording, by token. Kept per dictation, not in one field: an insert can
-     * still be running when a newer dictation stops, and its entry must carry
-     * the epoch it started with. Guarded by itself.
+     * What one dictation captured when its recording stopped:
+     *  - [epoch]: [RecordingSink.historyEpoch] at that moment;
+     *  - [notice]: something the user must hear beyond the result (it was cut
+     *    at the length limit, the mic failed), repeated with the result;
+     *  - [target]: the field captured then, the only place its text may go.
      */
-    private val startEpochs =
-        object : LinkedHashMap<Long, Long>() {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Long>?) = size > 4
-        }
-
-    /** The epoch dictation [token] started with; one no history matches if it is long gone, so its entry is dropped. */
-    private fun epochOf(token: Long): Long = synchronized(startEpochs) { startEpochs[token] } ?: -1L
-
-    /** The field captured when recording stopped; the only place text may go. */
-    @Volatile private var pendingTarget: F? = null
+    private class Attempt<F>(
+        val epoch: Long,
+        val notice: String?,
+    ) {
+        @Volatile var target: F? = null
+    }
 
     /**
-     * Something the user must hear about this dictation beyond the result
-     * (it was cut at the length limit, the mic failed). Shown while working
-     * and again with the result. Main thread only.
+     * The recent dictations by token. Kept per dictation, not in shared
+     * fields: an insert can still be running when a newer dictation stops and
+     * captures another field, and it must use its own field, notice and epoch.
+     * Guarded by itself.
      */
-    private var pendingNotice: String? = null
+    private val attempts =
+        object : LinkedHashMap<Long, Attempt<F>>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Attempt<F>>?) = size > 4
+        }
+
+    private fun attempt(token: Long): Attempt<F>? = synchronized(attempts) { attempts[token] }
+
+    /** The epoch dictation [token] started with; one no history matches if it is long gone, so its entry is dropped. */
+    private fun epochOf(token: Long): Long = attempt(token)?.epoch ?: -1L
+
+    /** The field dictation [token] captured, or null (copied to the clipboard instead) once it was cancelled. */
+    private fun targetOf(token: Long): F? = attempt(token)?.target
 
     /** Makes every stage in flight stale. The service calls it when a recording starts or is discarded. */
     fun invalidate() {
@@ -223,10 +232,11 @@ class DictationPipeline<F>(
     fun cancel() {
         // Invalidate every in-flight callback, then abort this pipeline's own
         // transports (a benchmark or redo run holds its own).
+        val cancelled = attemptToken
         attemptToken++
         chainRun?.cancel()
         chainRun = null
-        pendingTarget = null
+        attempt(cancelled)?.target = null
         // A cancelled dictation gets no history entry, so its kept audio
         // would be an orphan nobody can see or delete.
         recording.discard()
@@ -244,10 +254,9 @@ class DictationPipeline<F>(
         notice: String?,
         stopAudio: () -> ByteArray,
     ) {
-        pendingNotice = notice
-        pendingTarget = null
         val token = attemptToken
-        synchronized(startEpochs) { startEpochs[token] = recording.historyEpoch() }
+        val attempt = Attempt<F>(recording.historyEpoch(), notice)
+        synchronized(attempts) { attempts[token] = attempt }
         // Any handle still held belongs to a dictation that was superseded
         // before it reached history; it must not leak into this one.
         recording.discard()
@@ -265,7 +274,7 @@ class DictationPipeline<F>(
                 finish(token, strings.get(R.string.service_password_field), 4000)
                 return@background
             }
-            pendingTarget = target
+            attempt.target = target
             if (pcm.size < SAMPLE_RATE / 5) { // under 0.1 s
                 finish(token, strings.get(R.string.service_nothing_recorded))
                 return@background
@@ -290,8 +299,7 @@ class DictationPipeline<F>(
     ) {
         threads.post {
             if (token != attemptToken) return@post
-            pendingTarget = null
-            pendingNotice = null
+            attempt(token)?.target = null
             ui.finished(message, durationMs)
         }
     }
@@ -565,7 +573,7 @@ class DictationPipeline<F>(
                                 reasoning = PostProcessor.Reasoning.fromKey(prefs.getString(AppPrefs.KEY_REASONING, "off")),
                                 languageHint = stt.lang,
                                 keepTerms = lookups.outputTerms(),
-                                toneInstruction = lookups.toneInstruction(pendingTarget?.let(field::packageOf)),
+                                toneInstruction = lookups.toneInstruction(targetOf(token)?.let(field::packageOf)),
                             )
                         threads.post {
                             if (token != attemptToken) return@post
@@ -647,7 +655,7 @@ class DictationPipeline<F>(
             // Accessibility actions and the clipboard are IPC into the
             // foreground app; off the main thread, a slow app cannot freeze
             // the bubble while it answers.
-            val outcome = field.insert(pendingTarget, text, keep)
+            val outcome = field.insert(targetOf(token), text, keep)
             threads.post { report(token, outcome, entry, message) }
         }
     }
@@ -677,8 +685,7 @@ class DictationPipeline<F>(
                 TextInjector.Outcome.REFUSED -> strings.get(R.string.service_outcome_refused)
                 TextInjector.Outcome.NOT_DELIVERED -> strings.get(R.string.service_outcome_not_delivered)
             }
-        val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
-        pendingNotice = null
+        val full = listOfNotNull(attempt(token)?.notice, message, outcomeText).joinToString("\n")
         finish(token, full.ifBlank { strings.get(R.string.service_inserted) }, if (full.isBlank()) 1200 else 5000)
     }
 

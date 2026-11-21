@@ -33,7 +33,7 @@ Everything above is inside the app's private storage. Other apps cannot read it 
 
 Audio is recorded only between your tap to start and your tap to stop. It is held in memory as 16 kHz mono PCM. The recording stops itself at 25 MB (about 13.6 minutes).
 
-- **On-device mode:** the audio is decoded by sherpa-onnx on the phone and then dropped. It never leaves the device.
+- **On-device mode:** the audio is decoded by sherpa-onnx on the phone and then dropped, unless you turned on "Keep recordings" (then it is stored encrypted with the History entry). It never leaves the device.
 - **Cloud mode:** the audio is wrapped in a WAV file and sent as one HTTPS request to the transcription endpoint of the provider you selected. Who receives it depends on that selection:
 
 | Provider | Host that receives the audio |

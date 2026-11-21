@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,8 @@ import com.julianrottenberg.verbatide.ui.components.settingsGroup
 import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 import com.julianrottenberg.verbatide.ui.rememberMainPrefs
 import com.julianrottenberg.verbatide.ui.rememberPrefsTick
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PersonalizeScreen(nav: AppNav) {
@@ -55,9 +58,14 @@ fun PersonalizeScreen(nav: AppNav) {
     val bubbleTransparency = remember(tick) { BubbleLook.transparencyPct(prefs) }
     var haptics by rememberBooleanPref(AppPrefs.KEY_HAPTICS, true)
     // Counts are recomputed on every settings change, so they never go stale.
+    // The dictionary is a file: it is read off the main thread, and the row
+    // shows the hint until the count is in.
+    val dictionaryCount by produceState<Int?>(null, tick, context) {
+        value = withContext(Dispatchers.IO) { DictionaryManager.load(context).size }
+    }
     val dictionarySummary =
-        remember(tick, context) {
-            val n = DictionaryManager.load(context).size
+        remember(tick, dictionaryCount) {
+            val n = dictionaryCount ?: 0
             val on = DictionaryManager.enabled(prefs)
             when {
                 n == 0 -> resources.getString(R.string.personalize_dictionary_hint)

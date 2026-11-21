@@ -553,14 +553,12 @@ object SettingsBackup {
     }
 
     /**
-     * Who receives the key: scheme, host and port. A different port on the same
-     * host can be a different server (localhost:8080 vs localhost:9000), and
-     * http vs https changes who can read the traffic.
-     */
-    /**
      * True when [newUrl] points at a different server than [oldUrl]: scheme,
-     * host or effective port. A Custom key must not follow such a move, from
-     * an import or from the settings screen. No old address is no move.
+     * host or effective port. A different port on the same host can be a
+     * different server (localhost:8080 vs localhost:9000), and http vs https
+     * changes who can read the traffic. A Custom key must not follow such a
+     * move, from an import or from the settings screen. No old address is no
+     * move.
      */
     fun originChanged(
         oldUrl: String?,

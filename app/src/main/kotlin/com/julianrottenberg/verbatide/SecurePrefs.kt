@@ -157,7 +157,8 @@ object SecurePrefs {
      */
     fun canStoreKey(ctx: Context): Boolean = storeOrNull(ctx, retryNow = true) != null || plaintextAllowed(ctx)
 
-    private fun migrateIfNeeded(
+    @androidx.annotation.VisibleForTesting
+    internal fun migrateIfNeeded(
         ctx: Context,
         encrypted: KeystoreStore,
     ) {
@@ -168,9 +169,12 @@ object SecurePrefs {
         //    Not just the global one: keys typed while the keystore was broken
         //    would otherwise be stranded there and ignored once it recovers.
         // Owner stamps move too: they belong with their slot.
+        // The plain value wins over one already encrypted: a key lands in the
+        // plain file only while the keystore is down, so it is the newer one,
+        // and this runs when the keystore works again.
         val stolen = plainValues.filterKeys { it.contains("api_key") || it in CloudBackup.SECRET_SLOTS }
         if (stolen.isNotEmpty()) {
-            stolen.forEach { (k, v) -> if (v is String && v.isNotBlank() && !encrypted.contains(k)) encrypted.put(k, v) }
+            stolen.forEach { (k, v) -> if (v is String && v.isNotBlank()) encrypted.put(k, v) }
             val cleanup = plain.edit()
             stolen.keys.forEach { cleanup.remove(it) }
             cleanup.apply()
