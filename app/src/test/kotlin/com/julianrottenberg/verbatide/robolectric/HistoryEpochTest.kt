@@ -41,13 +41,15 @@ class HistoryEpochTest {
     @Test fun `deleting an entry reports a file that cannot be rewritten and keeps the entry`() {
         val e = entry("keep me")
         assertTrue(HistoryManager.append(ctx, e, HistoryManager.epoch()))
-        val dir = HistoryManager.historyFile(ctx).parentFile!!
-        // The rewrite goes through a temp file next to the history file.
-        assertTrue(dir.setWritable(false))
+        // The rewrite goes through a temp file next to the history file. A
+        // non-empty directory in its place makes it fail for any user (a
+        // read-only folder would not: CI runs the tests as root).
+        val blocker = java.io.File(HistoryManager.historyFile(ctx).path + ".tmp")
+        assertTrue(blocker.mkdirs() && java.io.File(blocker, "keep").createNewFile())
         try {
             assertFalse(HistoryManager.removeByTs(ctx, e.ts))
         } finally {
-            dir.setWritable(true)
+            blocker.deleteRecursively()
         }
         assertEquals(1, HistoryManager.count(ctx))
         assertTrue(HistoryManager.removeByTs(ctx, e.ts))
