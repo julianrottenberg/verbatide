@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Every code identifier the developer docs name in backticks must still exist
-# in the app's sources, and the version the docs name must be the one the
-# build produces. Catches docs that describe functions a refactor renamed or
-# removed, and a supported version left behind by a release. Plain bash + grep: the Forgejo runner has no python3.
+# in the app's sources, the version the docs name must be the one the build
+# produces, and the accessibility flags they list must be the ones the service
+# requests. Catches docs that describe functions a refactor renamed or
+# removed, a supported version left behind by a release, and a stale list of
+# what the accessibility service asks for. Plain bash + grep: the Forgejo runner has no python3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -46,3 +48,20 @@ while IFS= read -r line; do
 done < <(grep -oE 'versionName [0-9]+\.[0-9]+\.[0-9]+' docs/README.md docs/maintaining.md | grep -v "versionName $version\$" || true)
 if [ "$stale" -ne 0 ]; then exit 1; fi
 echo "Documented version matches the build ($version)."
+
+# Every accessibility flag the docs name must be one the service config
+# requests, except on a line that says it is not requested.
+xml=app/src/main/res/xml/accessibility_service_config.xml
+requested=" $(grep -oE 'accessibilityFlags="[^"]+"' "$xml" | cut -d'"' -f2 | tr '|' ' ') "
+while IFS= read -r hit; do
+  where="${hit%%:*}"; rest="${hit#*:}"; line="${rest%%:*}"; text="${rest#*:}"
+  case "$text" in *" not "* | *"No \`flag"*) continue ;; esac
+  for flag in $(grep -oE 'flag[A-Z][A-Za-z]+' <<< "$text"); do
+    if [[ "$requested" != *" $flag "* ]]; then
+      echo "::error file=$where,line=$line::names $flag, which $xml does not request"
+      stale=1
+    fi
+  done
+done < <(grep -nE 'flag[A-Z][A-Za-z]+' SECURITY.md PRIVACY.md README.md docs/*.md || true)
+if [ "$stale" -ne 0 ]; then exit 1; fi
+echo "Documented accessibility flags match the service config."

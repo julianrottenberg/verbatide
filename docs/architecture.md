@@ -107,7 +107,7 @@ Every screen is Compose; there are no View-based activities left.
 
 ## Accessibility surface
 
-`res/xml/accessibility_service_config.xml` subscribes to `typeViewFocused`, `typeViewAccessibilityFocused`, `typeViewClicked`, `typeWindowStateChanged`, `typeWindowsChanged` and `typeWindowContentChanged`. Text-change and selection-change events are absent on purpose. Flags are `flagRetrieveInteractiveWindows`, `flagIncludeNotImportantViews` and `flagRequestAccessibilityButton`, with `canRetrieveWindowContent="true"`.
+`res/xml/accessibility_service_config.xml` subscribes to `typeViewFocused`, `typeViewAccessibilityFocused`, `typeViewClicked`, `typeWindowStateChanged`, `typeWindowsChanged` and `typeWindowContentChanged`. Text-change and selection-change events are absent on purpose. Flags are `flagRetrieveInteractiveWindows` and `flagIncludeNotImportantViews`, with `canRetrieveWindowContent="true"`.
 
 `updateBubbleVisibility` shows the bubble when a focused node passes `TextInjector.isTextInput` (editable, `EditText`, `TerminalView`, `ACTION_SET_TEXT`, or a labelled custom paste action), or whenever the state is not `IDLE`. Password nodes fail `isTextInput` and therefore hide the bubble.
 
