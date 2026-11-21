@@ -47,6 +47,29 @@ class AccessibilityServiceInstrumentedTest : FieldsTestBase() {
     }
 
     @Test
+    fun bubbleSizeFollowsTheSetting() {
+        val prefs = AppPrefs.of(ctx)
+        val hadSize = prefs.contains(BubbleLook.KEY_SIZE)
+        val oldSize = prefs.getInt(BubbleLook.KEY_SIZE, BubbleLook.DEF_SIZE)
+        val density = ctx.resources.displayMetrics.density
+        try {
+            focusPlain()
+            for (pct in listOf(65, 150, 100)) {
+                BubbleLook.setSize(prefs, pct)
+                val expected = BubbleView.VIEW_DP * density * pct / 100f
+                var width = 0
+                DeviceSupport.waitFor("the bubble to be about $expected px wide at $pct %") {
+                    width = device.findObject(By.desc(bubbleDescription))?.visibleBounds?.width() ?: 0
+                    kotlin.math.abs(width - expected) <= 2f
+                }
+                assertEquals("bubble width at $pct %", expected, width.toFloat(), 2f)
+            }
+        } finally {
+            if (hadSize) prefs.edit().putInt(BubbleLook.KEY_SIZE, oldSize).apply() else prefs.edit().remove(BubbleLook.KEY_SIZE).apply()
+        }
+    }
+
+    @Test
     fun capturesThePlainFieldAndNotThePasswordField() {
         focusPlain()
         val injector = TextInjector(service())
