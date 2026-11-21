@@ -3,7 +3,7 @@
 # writes the raw numbers to a directory. docs/performance.md explains the
 # method and holds the numbers from the last run.
 #
-#   scripts/measure-performance.sh [-s SERIAL] [-n RUNS] [-o OUTDIR] [--skip-build] [--skip-model]
+#   scripts/measure-performance.sh [-s SERIAL] [-n RUNS] [-o OUTDIR] [--skip-build] [--skip-model] [--allow-physical]
 #
 # Needs a booted emulator or device (see scripts/device-tests.sh), the Android
 # SDK (adb, build-tools for zipalign and apksigner) and a JDK. The numbers are
@@ -21,6 +21,10 @@
 #     cold starts of MainActivity (`am force-stop`, then `am start -W`).
 #  4. Switches the accessibility service on in the release build and reads its
 #     PSS from `dumpsys meminfo` while idle, with no model installed.
+#
+# It uninstalls Verbatide from the device, which deletes the app's history,
+# keys and models there. A physical phone is therefore refused unless
+# --allow-physical is given.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,6 +33,7 @@ runs=10
 out="$root/app/build/performance"
 build=1
 model=1
+allow_physical=0
 while [ $# -gt 0 ]; do
     case "$1" in
         -s | --serial) serial="$2"; shift 2 ;;
@@ -36,7 +41,8 @@ while [ $# -gt 0 ]; do
         -o | --out) out="$2"; shift 2 ;;
         --skip-build) build=0; shift ;;
         --skip-model) model=0; shift ;;
-        -h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --allow-physical) allow_physical=1; shift ;;
+        -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -51,6 +57,10 @@ if [ -z "$serial" ]; then
 fi
 export ANDROID_SERIAL="$serial"
 a() { "$adb" -s "$serial" "$@"; }
+if [ "$(a shell getprop ro.kernel.qemu | tr -d '\r')" != "1" ] && [ "$allow_physical" != "1" ]; then
+    echo "refusing to run on a physical device without --allow-physical: this uninstalls Verbatide and deletes its data" >&2
+    exit 2
+fi
 pkg=com.julianrottenberg.verbatide
 svc="$pkg/$pkg.WhisperAccessibilityService"
 mkdir -p "$out"
