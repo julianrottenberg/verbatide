@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Every code identifier the developer docs name in backticks must still exist
-# in the app's sources. Catches docs that describe functions a refactor
-# renamed or removed. Plain bash + grep: the Forgejo runner has no python3.
+# in the app's sources, and the version the docs name must be the one the
+# build produces. Catches docs that describe functions a refactor renamed or
+# removed, and a supported version left behind by a release. Plain bash + grep: the Forgejo runner has no python3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,3 +29,20 @@ if [ "$missing" -gt 0 ]; then
   exit 1
 fi
 echo "Documented identifiers all exist."
+
+# The version the docs name must be the one the build produces: the supported
+# series in SECURITY.md, and the versionName the developer docs describe.
+version="$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | cut -d'"' -f2)"
+series="${version%.*}.x"
+stale=0
+supported="$(grep -E '^\| [0-9]+\.[0-9]+\.x \| Yes \|$' SECURITY.md | cut -d' ' -f2)"
+if [ "$supported" != "$series" ]; then
+  echo "::error file=SECURITY.md::the supported series is '${supported:-none}', the build is $version ($series)"
+  stale=1
+fi
+while IFS= read -r line; do
+  echo "::error file=${line%%:*}::names ${line#*:}, the build is versionName $version"
+  stale=1
+done < <(grep -oE 'versionName [0-9]+\.[0-9]+\.[0-9]+' docs/README.md docs/maintaining.md | grep -v "versionName $version\$" || true)
+if [ "$stale" -ne 0 ]; then exit 1; fi
+echo "Documented version matches the build ($version)."

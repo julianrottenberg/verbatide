@@ -151,9 +151,9 @@ object QuotaChecker {
     const val KEY_DAILY_CHECK = "usage_check_daily"
 
     /**
-     * Off unless the user turns it on: it is the app's only background
-     * network request, and dictation already moves past an empty or rejected
-     * provider and pauses it when that happens.
+     * Off unless the user turns it on: it is a network request nobody asked
+     * for at that moment, and dictation already moves past an empty or
+     * rejected provider and pauses it when that happens.
      */
     const val DEF_DAILY_CHECK = false
 

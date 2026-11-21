@@ -11,7 +11,7 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 - **On-device mode:** your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.
 - **Cloud mode:** the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.
 - **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone. History and kept recordings are encrypted there (AES-256-GCM, under a key the Android Keystore protects); on a phone with no working Keystore they stay unencrypted.
-- **Three kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, one check of an API key right after you save it, and an optional daily usage check that sends the word `ok` to the providers you use. It is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup).
+- **Four kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, one check of an API key right after you save it, an optional daily usage check that sends the word `ok` to the providers you use, and an optional backup to your own WebDAV server. The usage check is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup). The backup is off unless you set up a server under **Privacy & data**; then it runs when you start it, and once a day on Wi-Fi only if you turn that on.
 
 ## What exists, and where it lives
 

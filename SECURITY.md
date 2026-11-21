@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 0.11.x | Yes |
+| 0.13.x | Yes |
+| < 0.13 | No |
 
 Only the current `0.13.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
