@@ -492,6 +492,7 @@
     <string name="history_confirm_clear_title">Gesamten Verlauf löschen?</string>
     <string name="history_delete_all">Alle löschen</string>
     <string name="history_copied">Kopiert</string>
+    <string name="history_copy_failed">Nicht kopiert: Die Zwischenablage hat den Text abgelehnt.</string>
     <string name="history_badge_cleaned">Bereinigt</string>
     <string name="history_badge_audio">Audio</string>
     <string name="failure_cleanup_failed">Bereinigung fehlgeschlagen: %1$s</string>
@@ -977,6 +978,7 @@
     <string name="service_outcome_copied">Du hast das Feld verlassen, der Text liegt in der Zwischenablage. Füge ihn dort ein, wo du ihn haben willst.</string>
     <string name="service_outcome_no_field">Es war kein Textfeld ausgewählt. Der Text liegt in der Zwischenablage.</string>
     <string name="service_outcome_refused">Das Feld ist jetzt ein Passwortfeld. Es wurde nichts eingefügt oder kopiert.</string>
+    <string name="service_outcome_not_delivered">Der Text ließ sich weder einfügen noch in die Zwischenablage legen. Wenn der Verlauf an ist, findest du ihn dort.</string>
     <string name="service_inserted">Eingefügt</string>
     <string name="dictation_reason_unavailable">nicht verfügbar</string>
     <string name="dictation_reason_empty">hat nichts zurückgegeben</string>

@@ -53,6 +53,9 @@ class TextInjector(
 
         /** The field became a password field: nothing inserted, nothing copied. */
         REFUSED,
+
+        /** Neither the field nor the clipboard took the text; only History has it, if it is on. */
+        NOT_DELIVERED,
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -132,8 +135,11 @@ class TextInjector(
         keepOnClipboard: Boolean,
     ): Outcome {
         if (target == null || !stillThere(target)) {
-            copy(text)
-            return if (target == null) Outcome.NO_FIELD else Outcome.COPIED
+            return when {
+                !copy(text) -> Outcome.NOT_DELIVERED
+                target == null -> Outcome.NO_FIELD
+                else -> Outcome.COPIED
+            }
         }
         val node = target.node
         if (node.isPassword) {
@@ -148,10 +154,8 @@ class TextInjector(
             when {
                 tryDirect(node, spaced) -> Outcome.INSERTED
                 tryPaste(node, spaced, keepOnClipboard) -> Outcome.PASTED
-                else -> {
-                    copy(text)
-                    Outcome.COPIED
-                }
+                copy(text) -> Outcome.COPIED
+                else -> Outcome.NOT_DELIVERED
             }
         if (outcome == Outcome.INSERTED || outcome == Outcome.PASTED) {
             // "Delete that" removes what went in, the added space included.
@@ -241,7 +245,9 @@ class TextInjector(
             // never by rewriting a formatted or web field.
             return rewriteIsSafe(node) && setTextAtCaret(node, text)
         }
-        copy(text)
+        // Paste only what was just copied: after a failed write the clipboard
+        // still holds the user's previous clip, which must not land in the field.
+        if (!copy(text)) return rewriteIsSafe(node) && setTextAtCaret(node, text)
         val ok =
             (custom != null && node.performAction(custom.id)) ||
                 node.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
@@ -278,7 +284,7 @@ class TextInjector(
     }
 
     /** Puts [text] on the clipboard flagged as sensitive. */
-    fun copy(text: String) = SensitiveClip.copy(service, text)
+    fun copy(text: String): Boolean = SensitiveClip.copy(service, text)
 
     /**
      * Removes the last inserted text from the focused field of the same app.

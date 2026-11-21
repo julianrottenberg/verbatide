@@ -251,8 +251,9 @@ fun HistoryScreen(nav: AppNav) {
                 state = state,
                 snackbarHostState = snackbarHostState,
                 onCopy = {
-                    SensitiveClip.copy(context, selectedEntry!!.text)
-                    scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.history_copied)) }
+                    val copied = SensitiveClip.copy(context, selectedEntry!!.text)
+                    val message = if (copied) R.string.history_copied else R.string.history_copy_failed
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(message)) }
                 },
                 onShare = { shareTranscription(context, selectedEntry!!) },
                 onPlay = { viewModel.togglePlayback(selectedEntry!!) },

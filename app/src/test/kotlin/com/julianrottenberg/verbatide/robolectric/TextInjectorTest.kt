@@ -36,6 +36,15 @@ class TestA11yService : AccessibilityService() {
     override fun onInterrupt() {}
 }
 
+/** A service that gets no clipboard, standing in for a system that refuses the write. */
+class NoClipboardA11yService : AccessibilityService() {
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+
+    override fun onInterrupt() {}
+
+    override fun getSystemService(name: String): Any? = if (name == CLIPBOARD_SERVICE) null else super.getSystemService(name)
+}
+
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
 class TextInjectorTest {
@@ -202,6 +211,33 @@ class TextInjectorTest {
     }
 
     @Test
+    fun `a refused clipboard never pastes the clip that was there before`() {
+        clipboard.setPrimaryClip(ClipData.newPlainText("user", "the user's own clip"))
+        val noClipboard = Robolectric.setupService(NoClipboardA11yService::class.java)
+        val text = SpannableString(" Dear Ann")
+        text.setSpan(URLSpan("https://example.com"), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val node = field(text = text, selectionStart = text.length, selectionEnd = text.length)
+        val actions = recordActions(node)
+        makeLive(node, service = noClipboard)
+
+        val outcome = TextInjector(noClipboard).insert(target(node), "hello", keepOnClipboard = false)
+
+        // A formatted field may not be rewritten, and pasting would insert the
+        // user's own clip: nothing goes in, and the result says so.
+        assertEquals(TextInjector.Outcome.NOT_DELIVERED, outcome)
+        assertTrue(actions.none { it.id == AccessibilityNodeInfo.ACTION_PASTE })
+        assertTrue(actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        assertEquals("the user's own clip", clipboard.primaryClipText())
+    }
+
+    @Test
+    fun `a refused clipboard with no field is not reported as copied`() {
+        val noClipboard = Robolectric.setupService(NoClipboardA11yService::class.java)
+
+        assertEquals(TextInjector.Outcome.NOT_DELIVERED, TextInjector(noClipboard).insert(null, "hello", keepOnClipboard = false))
+    }
+
+    @Test
     fun `field that is no longer visible copies the dictated text`() {
         val node = field(text = "", visible = false)
         val actions = recordActions(node)
@@ -360,6 +396,7 @@ class TextInjectorTest {
     private fun makeLive(
         node: AccessibilityNodeInfo,
         root: AccessibilityNodeInfo = node,
+        service: AccessibilityService = this.service,
     ) {
         val window = AccessibilityWindowInfo.obtain()
         shadowOf(window).apply {

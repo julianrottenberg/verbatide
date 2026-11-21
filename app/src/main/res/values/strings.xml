@@ -492,6 +492,7 @@
     <string name="history_confirm_clear_title">Clear all history?</string>
     <string name="history_delete_all">Delete all</string>
     <string name="history_copied">Copied</string>
+    <string name="history_copy_failed">Couldn\'t copy: the clipboard refused it.</string>
     <string name="history_badge_cleaned">Cleaned</string>
     <string name="history_badge_audio">Audio</string>
     <string name="failure_cleanup_failed">cleanup failed: %1$s</string>
@@ -977,6 +978,7 @@
     <string name="service_outcome_copied">You left the field, so it\'s on the clipboard. Paste it where you want it.</string>
     <string name="service_outcome_no_field">No text field was selected. It\'s on the clipboard.</string>
     <string name="service_outcome_refused">That field is now a password field, so nothing was inserted or copied.</string>
+    <string name="service_outcome_not_delivered">It couldn\'t be inserted or put on the clipboard. With History on, you\'ll find it there.</string>
     <string name="service_inserted">Inserted</string>
     <string name="dictation_reason_unavailable">unavailable</string>
     <string name="dictation_reason_empty">returned nothing</string>

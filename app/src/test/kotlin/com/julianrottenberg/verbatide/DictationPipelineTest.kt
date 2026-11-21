@@ -586,14 +586,17 @@ class DictationPipelineTest {
         field.outcome = outcome
         dictate()
         assertEquals(listOf(message to durationMs), ui.finished)
-        // The entry is recorded when the text went somewhere (the field, or the
-        // clipboard); text refused for a password field is not kept at all.
+        // The entry is recorded unless a password field refused the text: also
+        // when the text reached neither the field nor the clipboard, so that
+        // History still has it.
         assertEquals(if (outcome == TextInjector.Outcome.REFUSED) 0 else 1, recording.recorded.size)
     }
 
     @Test fun `copied outcome tells the user to paste`() = assertOutcomeMessage(TextInjector.Outcome.COPIED, "service_outcome_copied", 5000)
 
     @Test fun `no field outcome says so`() = assertOutcomeMessage(TextInjector.Outcome.NO_FIELD, "service_outcome_no_field", 5000)
+
+    @Test fun `text neither inserted nor copied says so`() = assertOutcomeMessage(TextInjector.Outcome.NOT_DELIVERED, "service_outcome_not_delivered", 5000)
 
     @Test fun `refused outcome says so`() = assertOutcomeMessage(TextInjector.Outcome.REFUSED, "service_outcome_refused", 5000)
 

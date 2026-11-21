@@ -675,6 +675,7 @@ class DictationPipeline<F>(
                 TextInjector.Outcome.COPIED -> strings.get(R.string.service_outcome_copied)
                 TextInjector.Outcome.NO_FIELD -> strings.get(R.string.service_outcome_no_field)
                 TextInjector.Outcome.REFUSED -> strings.get(R.string.service_outcome_refused)
+                TextInjector.Outcome.NOT_DELIVERED -> strings.get(R.string.service_outcome_not_delivered)
             }
         val full = listOfNotNull(pendingNotice, message, outcomeText).joinToString("\n")
         pendingNotice = null
