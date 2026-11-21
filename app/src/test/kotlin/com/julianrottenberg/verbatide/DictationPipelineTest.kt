@@ -719,6 +719,38 @@ class DictationPipelineTest {
         assertEquals(listOf(8L, 7L), recording.recordedEpochs)
     }
 
+    @Test fun `an insert that passed its check before a newer dictation stopped goes to its own field`() {
+        // The insert reads "keep on clipboard" between its token check and the
+        // insertion: run a whole second dictation, into another app, right there.
+        var raced = false
+        val racingPrefs =
+            object : android.content.SharedPreferences by prefs {
+                override fun getBoolean(
+                    key: String,
+                    defValue: Boolean,
+                ): Boolean {
+                    if (key == AppPrefs.KEY_KEEP_CLIPBOARD && !raced) {
+                        raced = true
+                        local.text = "second one"
+                        racingPipeline.invalidate()
+                        racingPipeline.start({ "com.example.chat" }, null) { oneSecond }
+                    }
+                    return prefs.getBoolean(key, defValue)
+                }
+            }
+        racingPipeline =
+            DictationPipeline(racingPrefs, processor, local, stt, chat, health, field, recording, lookups, ui, testStrings, threads, clock, log)
+
+        racingPipeline.invalidate()
+        racingPipeline.start({ notes }, null) { oneSecond }
+
+        // The newer dictation's text in its field, and the first one's in the
+        // field it captured, never in the newer one's.
+        assertEquals(listOf("com.example.chat" to "second one", notes to "hello world"), field.inserts)
+    }
+
+    private lateinit var racingPipeline: DictationPipeline<String>
+
     @Test fun `a cleanup provider that never answers times out and the words go in as spoken`() {
         useCleanup()
         dictate()
