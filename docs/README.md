@@ -8,7 +8,8 @@ Repository documentation for Verbatide. Start with the README one level up if yo
 - [Security](security.md): assets, threat model, data flows, insertion rules, key storage, network policy
 - [Troubleshooting](troubleshooting.md): restricted settings, missing bubble, model not ready, cleanup guard, cloud errors
 - [Contributing](contributing.md): build, test, code layout, CI, docs rules
-- [Build and CI](build-and-ci.md): runner constraints, signing, supply chain, release process
+- [Build and CI](build-and-ci.md): runner constraints, signing, supply chain, release process, instrumented tests on a device
+- [Performance](performance.md): measured cold start, model load time and speed, memory and APK size, and how to reproduce them
 
 Elsewhere:
 
