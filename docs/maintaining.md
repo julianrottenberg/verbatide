@@ -90,13 +90,13 @@ All screens are Compose, and settings import is reviewed before it is applied.
 - `CleanupTest`, `PostProcessorTest`, `VoiceCommandsTest`, `DictionaryTest`, `ModelDownloaderTest`, `ModelFilesTest`, `TranscriberClientTest`, `RetentionAndBackupTest`, `ToneManagerTest`, `HistoryTest`, `LocalDataCryptoTest`, `WavWriterTest`, `TextDiffTest`, `FallbackPolicyTest`, `FallbackProviderTest`, `HttpBodiesTest` and `SettingsLogicTest` cover the pure logic.
 - `CleanupGuard`, `BackupCrypto` and the import planner (`BackupPlanTest`) have dedicated tests.
 - Screenshot tests need `-Pverbatide.screenshots` and more memory than the 2 GiB CI container.
-- There is no instrumentation test suite; the accessibility service is verified by hand.
+- The instrumented suite (`app/src/androidTest`) runs on an emulator or phone with `scripts/device-tests.sh`: the Keystore store, `SecurePrefs`, the accessibility service with the bubble and `TextInjector`, the silence path and local transcription with real models. CI only compiles it. Run it before a release; see [build-and-ci.md](build-and-ci.md#instrumented-tests-on-a-device). `scripts/measure-performance.sh` produces the numbers in [performance.md](performance.md).
 
 ## Release checklist
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. Update `SECURITY.md` if the supported series changes.
-3. Run `./gradlew testDebugUnitTest`.
+3. Run `./gradlew testDebugUnitTest` and, with an emulator or phone connected, `scripts/device-tests.sh`.
 4. Commit, push to Forgejo `main`.
 5. Tag `vX.Y.Z` and push the tag.
 6. Read the release job. On failure the workflow files the log as an issue; Forgejo 1.22 has no job-log API.
@@ -104,7 +104,7 @@ All screens are Compose, and settings import is reviewed before it is applied.
 
 ## Open threads
 
-- No instrumentation suite; the accessibility service and the overlay are checked by hand.
+- The instrumented tests are not run by CI (no KVM on the runner); they are run by hand before a release.
 - The landing page and docs are static HTML, so a UI change that affects user-visible flow needs them edited by hand.
 
 ## Credit and license

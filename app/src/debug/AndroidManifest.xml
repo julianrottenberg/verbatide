@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug builds only; the release APK does not contain this. It adds no
+    permission. FieldsActivity is the window the instrumented tests focus
+    fields in (androidTest/.../AccessibilityServiceInstrumentedTest). It runs
+    in its own process (:fields), so the accessibility service reaches its
+    nodes over binder, as it reaches any other app's. In the service's own
+    process the nodes would be the live objects, with their spans, and the
+    insertion code would take paths a real app never triggers.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name="com.julianrottenberg.verbatide.testing.FieldsActivity"
+            android:exported="false"
+            android:process=":fields"
+            android:windowSoftInputMode="stateAlwaysHidden"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+</manifest>
