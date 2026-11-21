@@ -140,7 +140,8 @@ class WhisperAccessibilityService : AccessibilityService() {
                 onTap = ::onTap,
                 onDiscard = ::discardRecording,
                 canDiscard = { state == State.RECORDING },
-            ).also { it.attach() }
+            ).takeIf { it.attach() }
+        if (overlay == null) LogStore.add("service", "The bubble window was refused; the accessibility connection went away while connecting")
         focusTracker = FocusTracker(this) { focused -> updateBubbleVisibility(focused) }.also { it.schedule() }
         // Recordings no history entry refers to (from an older version, or a
         // crash between saving the audio and writing the entry) are removed.

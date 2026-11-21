@@ -93,10 +93,17 @@ class BubbleOverlay(
             // vanished in exactly the case it is shown for (no field focused).
         }
 
+    /**
+     * Adds the bubble and message windows. Returns false, with nothing left
+     * on screen, when the system refuses them: if the accessibility
+     * connection is torn down while the service is still connecting, its
+     * window token is gone and addView throws BadTokenException. That is not
+     * worth crashing the app for, since the service is about to be unbound.
+     */
     // Gravity.LEFT, not START, on purpose: x is measured from the physical
     // left edge in every locale, so "moved left/right" stays true in RTL.
     @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
-    fun attach() {
+    fun attach(): Boolean {
         val size = bubbleSize()
         val view =
             BubbleView(service).apply {
@@ -151,10 +158,16 @@ class BubbleOverlay(
         message = pill
         messageParams = pillParams
         placeFromPrefs(apply = false)
-        wm.addView(view, params)
-        wm.addView(pill, pillParams)
+        try {
+            wm.addView(view, params)
+            wm.addView(pill, pillParams)
+        } catch (e: WindowManager.BadTokenException) {
+            detach()
+            return false
+        }
         positionMessage()
         prefs.registerOnSharedPreferenceChangeListener(lookListener)
+        return true
     }
 
     fun detach() {
