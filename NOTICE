@@ -11,4 +11,3 @@ Bundled third-party components:
 - AndroidX, Jetpack Compose and Material icons, Apache License 2.0
 - OkHttp, Apache License 2.0
 - Apache Commons Compress, Apache License 2.0
-- Tink (via androidx.security), Apache License 2.0
