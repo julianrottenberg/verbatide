@@ -956,6 +956,7 @@
     <string name="service_transcribing">Transcribing…</string>
     <string name="service_nothing_recorded">Nothing was recorded</string>
     <string name="service_local_missing">On-device model isn\'t ready. Download one in Verbatide › Transcription. Nothing was sent.</string>
+    <string name="service_local_missing_start">No on-device model yet, so nothing was recorded. Download one in Verbatide › Transcription.</string>
     <string name="service_local_unloaded">The on-device model was unloaded. Try again.</string>
     <string name="service_local_failed">On-device transcription failed. The reason is in Diagnostics.</string>
     <string name="service_no_key_multi">No transcription provider has a key. Add one in Verbatide › Transcription.</string>

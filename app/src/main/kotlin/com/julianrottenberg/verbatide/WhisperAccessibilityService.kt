@@ -296,6 +296,18 @@ class WhisperAccessibilityService : AccessibilityService() {
             showFeedback(getString(R.string.service_password_field_start), 4000)
             return
         }
+        // Nothing could transcribe it (no model, no key): say so now rather
+        // than after the user has spoken.
+        SetupStatus.blocker(this)?.let { blocker ->
+            val message =
+                when (blocker) {
+                    SetupStatus.Companion.Blocker.NO_MODEL -> R.string.service_local_missing_start
+                    SetupStatus.Companion.Blocker.NO_KEY_MULTI -> R.string.service_no_key_multi
+                    SetupStatus.Companion.Blocker.NO_KEY_SINGLE -> R.string.service_no_key_single
+                }
+            showFeedback(getString(message), 5000)
+            return
+        }
         val c =
             AudioCapture(
                 strings = uiStrings(),

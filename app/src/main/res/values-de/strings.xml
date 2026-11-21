@@ -956,6 +956,7 @@
     <string name="service_transcribing">Wird transkribiert…</string>
     <string name="service_nothing_recorded">Es wurde nichts aufgenommen</string>
     <string name="service_local_missing">Das Modell auf dem Gerät ist nicht bereit. Lade eines in Verbatide › Transkription herunter. Es wurde nichts gesendet.</string>
+    <string name="service_local_missing_start">Noch kein Modell auf dem Gerät, daher wurde nichts aufgenommen. Lade eines in Verbatide › Transkription herunter.</string>
     <string name="service_local_unloaded">Das Modell auf dem Gerät wurde entladen. Versuche es erneut.</string>
     <string name="service_local_failed">Transkription auf dem Gerät fehlgeschlagen. Den Grund findest du unter Diagnose.</string>
     <string name="service_no_key_multi">Kein Transkriptions-Anbieter hat einen Schlüssel. Füge in Verbatide › Transkription einen hinzu.</string>
