@@ -59,4 +59,21 @@ class SecurePrefsTest {
         val redacted = SecurePrefs.redact("401 invalid key sk-groq-0123456789 for this request")
         assertFalse(redacted.contains("sk-groq-0123456789"))
     }
+
+    @Test fun `a key typed while the keystore was down wins over the older encrypted one when it recovers`() {
+        val slot = SecurePrefs.sttKeyFor(Provider.GROQ)
+        val encrypted =
+            com.julianrottenberg.verbatide.KeystoreStore(
+                ctx.getSharedPreferences("migration_test_keys", Context.MODE_PRIVATE),
+                javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
+            )
+        encrypted.put(slot, "gsk_old_key_before_the_outage")
+        // During the outage the user saved a new key, with consent, in the plain file.
+        SecurePrefs.plainPrefs(ctx).edit().putString(slot, "gsk_new_key_typed_in_the_outage").commit()
+
+        SecurePrefs.migrateIfNeeded(ctx, encrypted)
+
+        assertEquals("gsk_new_key_typed_in_the_outage", encrypted.get(slot))
+        assertFalse("the plain copy is gone", SecurePrefs.plainPrefs(ctx).contains(slot))
+    }
 }
