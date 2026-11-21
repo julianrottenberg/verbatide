@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -241,6 +242,18 @@ private fun ReadyCard(
                     if (s.cleanupOn && !s.cleanupReady) ext.warningContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
                     if (s.cleanupOn && !s.cleanupReady) ext.onWarningContainer else MaterialTheme.colorScheme.onSurface,
                     icon = if (s.cleanupOn && !s.cleanupReady) AppIcons.Warning else AppIcons.AutoFixHigh,
+                )
+                // History is on by default; saying so here means it is seen
+                // before the first dictation, not discovered afterwards.
+                StatusPill(
+                    when {
+                        !s.historyOn -> stringResource(R.string.settings_summary_history_off)
+                        s.historyDays == 0 -> stringResource(R.string.summary_history_forever)
+                        else -> pluralStringResource(R.plurals.summary_history_days, s.historyDays, s.historyDays)
+                    },
+                    MaterialTheme.colorScheme.surfaceContainerLowest,
+                    MaterialTheme.colorScheme.onSurface,
+                    icon = AppIcons.History,
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -52,7 +52,7 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 
 - **On this phone:** tap **Download** in step 1 on Home, or choose a model under **Transcription**. Parakeet 110M (100 MB) is the recommended starting point for English.
 - **Cloud:** use **Use a cloud service** on Home, or pick a provider under **Transcription** and add its API key, and choose a spoken language if you do not want auto-detect. Some providers translate non-English speech when the language is left on auto.
-- **Cleanup:** leave it off if you want the transcript exactly as recognized. Turn it on under **Cleanup**; it starts at Light. The other levels are under **Show advanced settings**.
+- **Cleanup:** leave it off if you want the transcript exactly as recognized. Turn it on under **Cleanup**; it starts at Light, and all five levels are listed there.
 
 ## How it works
 

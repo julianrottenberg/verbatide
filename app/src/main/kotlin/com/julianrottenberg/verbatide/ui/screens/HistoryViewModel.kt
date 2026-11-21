@@ -213,7 +213,12 @@ internal class HistoryViewModel(
     fun delete(entry: HistoryEntry) {
         stopPlayback()
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { HistoryManager.removeByTs(getApplication(), entry.ts) }
+            val deleted = withContext(Dispatchers.IO) { HistoryManager.removeByTs(getApplication(), entry.ts) }
+            if (!deleted) {
+                // The file still holds it: keep the row and say so.
+                _messages.emit(str(R.string.history_entry_not_deleted))
+                return@launch
+            }
             snapshot.update { state ->
                 val wasLoaded = state.entries.any { it.ts == entry.ts }
                 state.copy(

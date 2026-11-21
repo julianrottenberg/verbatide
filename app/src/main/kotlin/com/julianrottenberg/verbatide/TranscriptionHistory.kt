@@ -347,16 +347,17 @@ object HistoryManager {
             0L
         }
 
+    /** Deletes the entry with [ts] and its audio. False when the file could not be rewritten: the entry is still there. */
     fun removeByTs(
         ctx: Context,
         ts: Long,
-    ) {
+    ): Boolean =
         synchronized(this) {
             // JSON first: if the write fails the entry stays and so must its audio.
-            val removed = store(ctx).removeByTs(ts) ?: return
+            val removed = store(ctx).removeByTs(ts) ?: return false
             removed.forEach { RecordingStore.delete(ctx, it.recording) }
+            true
         }
-    }
 
     /**
      * Replaces the entry whose timestamp matches [ts], used after a re-run

@@ -113,8 +113,7 @@
     <string name="summary_recordings_kept">Recordings kept</string>
     <string name="summary_recordings_not_kept">Recordings not kept</string>
     <string name="summary_clipboard_kept">Dictation stays on clipboard</string>
-    <string name="advanced_hidden">Advanced settings are hidden</string>
-    <string name="advanced_shown">Advanced settings are shown</string>
+    <string name="advanced_switch">Show advanced settings</string>
     <string name="providers_picker_footer_basic">Pick the provider to use, then use the key button on its row to set the API key.</string>
     <string name="settings_summary_title">Your setup</string>
     <string name="settings_summary_history_on">History kept on this phone</string>
@@ -464,6 +463,7 @@
     <string name="providers_key_set_desc">Key set</string>
     <string name="providers_no_key_yet">No key yet. You will be asked for one.</string>
     <string name="providers_custom_key_removed">The Custom key was removed: the address now points to another server. Add the key for that server.</string>
+    <string name="providers_custom_url_not_saved">Address not saved: the key for the old server could not be removed.</string>
     <string name="providers_msg_saved">Saved the %1$s key</string>
     <string name="providers_msg_checking">Saved the %1$s key. Checking it…</string>
     <string name="providers_msg_key_works">The %1$s key works.</string>
@@ -493,6 +493,7 @@
     <string name="history_confirm_clear_title">Clear all history?</string>
     <string name="history_delete_all">Delete all</string>
     <string name="history_copied">Copied</string>
+    <string name="history_copy_failed">Couldn\'t copy: the clipboard refused it.</string>
     <string name="history_badge_cleaned">Cleaned</string>
     <string name="history_badge_audio">Audio</string>
     <string name="failure_cleanup_failed">cleanup failed: %1$s</string>
@@ -559,6 +560,7 @@
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
     <string name="history_entry_deleted">Entry deleted</string>
+    <string name="history_entry_not_deleted">Not deleted: the history file could not be written.</string>
     <string name="history_cleared">History cleared</string>
     <string name="history_cleanup_failed">Cleanup failed: %1$s</string>
     <string name="history_cleanup_kept">Kept your words: cleanup changed %1$d%% (more than %2$s allows)</string>
@@ -978,6 +980,7 @@
     <string name="service_outcome_copied">You left the field, so it\'s on the clipboard. Paste it where you want it.</string>
     <string name="service_outcome_no_field">No text field was selected. It\'s on the clipboard.</string>
     <string name="service_outcome_refused">That field is now a password field, so nothing was inserted or copied.</string>
+    <string name="service_outcome_not_delivered">It couldn\'t be inserted or put on the clipboard. With History on, you\'ll find it there.</string>
     <string name="service_inserted">Inserted</string>
     <string name="dictation_reason_unavailable">unavailable</string>
     <string name="dictation_reason_empty">returned nothing</string>

@@ -146,9 +146,9 @@ class WhisperAccessibilityService : AccessibilityService() {
         // Recordings no history entry refers to (from an older version, or a
         // crash between saving the audio and writing the entry) are removed.
         Workers.run("verbatide-history") { RecordingStore.sweepOrphans(this) }
-        // Load early in on-device mode so the first dictation is fast; the
-        // engine releases it again after a while without use.
-        if (prefs().getBoolean(AppPrefs.KEY_USE_LOCAL, true)) Workers.run("verbatide-model") { LocalEngine.ensureLoaded(this) }
+        // The on-device model is not loaded here: that would keep about 150 MB
+        // resident after every boot whether or not anyone dictates. Recording
+        // start loads it while the user speaks (see startRecording).
         // The overlay service, not the settings screen, is what runs day to
         // day, so the daily usage probe hangs off it.
         QuotaChecker.maybeCheckDaily(this)

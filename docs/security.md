@@ -104,7 +104,7 @@ android:accessibilityEventTypes=
   typeViewFocused | typeViewAccessibilityFocused | typeViewClicked |
   typeWindowStateChanged | typeWindowsChanged | typeWindowContentChanged
 android:accessibilityFlags=
-  flagRetrieveInteractiveWindows | flagIncludeNotImportantViews | flagRequestAccessibilityButton
+  flagRetrieveInteractiveWindows | flagIncludeNotImportantViews
 android:canRetrieveWindowContent="true"
 android:notificationTimeout="100"
 ```

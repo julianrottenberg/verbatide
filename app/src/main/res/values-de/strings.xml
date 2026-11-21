@@ -113,8 +113,7 @@
     <string name="summary_recordings_kept">Aufnahmen werden behalten</string>
     <string name="summary_recordings_not_kept">Aufnahmen werden nicht behalten</string>
     <string name="summary_clipboard_kept">Diktat bleibt in der Zwischenablage</string>
-    <string name="advanced_hidden">Erweiterte Einstellungen sind ausgeblendet</string>
-    <string name="advanced_shown">Erweiterte Einstellungen sind eingeblendet</string>
+    <string name="advanced_switch">Erweiterte Einstellungen anzeigen</string>
     <string name="providers_picker_footer_basic">Wähle den Anbieter, den du nutzen willst, und lege mit der Schlüsseltaste in seiner Zeile den API-Schlüssel fest.</string>
     <string name="settings_summary_title">Deine Einrichtung</string>
     <string name="settings_summary_history_on">Verlauf auf diesem Telefon</string>
@@ -464,6 +463,7 @@
     <string name="providers_key_set_desc">Schlüssel gesetzt</string>
     <string name="providers_no_key_yet">Noch kein Schlüssel. Du wirst danach gefragt.</string>
     <string name="providers_custom_key_removed">Der Custom-Schlüssel wurde entfernt: Die Adresse zeigt jetzt auf einen anderen Server. Füge den Schlüssel für diesen Server hinzu.</string>
+    <string name="providers_custom_url_not_saved">Adresse nicht gespeichert: Der Schlüssel für den alten Server ließ sich nicht entfernen.</string>
     <string name="providers_msg_saved">Schlüssel für %1$s gespeichert</string>
     <string name="providers_msg_checking">%1$s-Schlüssel gespeichert. Wird geprüft…</string>
     <string name="providers_msg_key_works">Der %1$s-Schlüssel funktioniert.</string>
@@ -493,6 +493,7 @@
     <string name="history_confirm_clear_title">Gesamten Verlauf löschen?</string>
     <string name="history_delete_all">Alle löschen</string>
     <string name="history_copied">Kopiert</string>
+    <string name="history_copy_failed">Nicht kopiert: Die Zwischenablage hat den Text abgelehnt.</string>
     <string name="history_badge_cleaned">Bereinigt</string>
     <string name="history_badge_audio">Audio</string>
     <string name="failure_cleanup_failed">Bereinigung fehlgeschlagen: %1$s</string>
@@ -559,6 +560,7 @@
     <string name="history_today">Heute</string>
     <string name="history_yesterday">Gestern</string>
     <string name="history_entry_deleted">Eintrag gelöscht</string>
+    <string name="history_entry_not_deleted">Nicht gelöscht: Die Verlaufsdatei ließ sich nicht schreiben.</string>
     <string name="history_cleared">Verlauf gelöscht</string>
     <string name="history_cleanup_failed">Bereinigung fehlgeschlagen: %1$s</string>
     <string name="history_cleanup_kept">Deine Wörter behalten: Die Bereinigung hat %1$d%% geändert (mehr, als %2$s erlaubt)</string>
@@ -978,6 +980,7 @@
     <string name="service_outcome_copied">Du hast das Feld verlassen, der Text liegt in der Zwischenablage. Füge ihn dort ein, wo du ihn haben willst.</string>
     <string name="service_outcome_no_field">Es war kein Textfeld ausgewählt. Der Text liegt in der Zwischenablage.</string>
     <string name="service_outcome_refused">Das Feld ist jetzt ein Passwortfeld. Es wurde nichts eingefügt oder kopiert.</string>
+    <string name="service_outcome_not_delivered">Der Text ließ sich weder einfügen noch in die Zwischenablage legen. Wenn der Verlauf an ist, findest du ihn dort.</string>
     <string name="service_inserted">Eingefügt</string>
     <string name="dictation_reason_unavailable">nicht verfügbar</string>
     <string name="dictation_reason_empty">hat nichts zurückgegeben</string>

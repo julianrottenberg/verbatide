@@ -25,6 +25,7 @@ import com.julianrottenberg.verbatide.ui.rememberMainPrefs
 import com.julianrottenberg.verbatide.ui.rememberPrefsTick
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -134,25 +135,37 @@ class ProviderSettingsState internal constructor(
      * Saves the Custom address. When it points at a different server than
      * before, the Custom key is removed: it belongs to the address it was saved
      * for, and sending it to another server is what an import refuses too.
+     * The key goes first and the address after it, so a dictation in between
+     * still uses the old server; if the key cannot be removed, the address is
+     * not changed.
      */
     fun saveCustomUrl(url: String) {
         val stt = purpose == Purpose.STT
         val old = if (stt) ProviderConfig.customSttUrl(prefs) else ProviderConfig.customChatUrl(prefs)
-        if (stt) ProviderConfig.saveCustom(prefs, sttUrl = url) else ProviderConfig.saveCustom(prefs, chatUrl = url)
-        if (!SettingsBackup.originChanged(old, url)) return
+        val writeUrl = { if (stt) ProviderConfig.saveCustom(prefs, sttUrl = url) else ProviderConfig.saveCustom(prefs, chatUrl = url) }
+        if (!SettingsBackup.originChanged(old, url)) {
+            writeUrl()
+            return
+        }
         scope.launch {
-            val removed =
-                withContext(Dispatchers.IO) {
+            // NonCancellable: closing the screen must not stop this between the two writes.
+            val result =
+                withContext(NonCancellable + Dispatchers.IO) {
                     val had =
                         if (stt) SecurePrefs.getSttApiKey(appContext, Provider.CUSTOM) else SecurePrefs.getChatApiKey(appContext, Provider.CUSTOM)
-                    if (had.isNotBlank()) {
-                        if (stt) SecurePrefs.putSttApiKey(appContext, "", Provider.CUSTOM) else SecurePrefs.putChatApiKey(appContext, "", Provider.CUSTOM)
+                    val cleared =
+                        had.isBlank() ||
+                            if (stt) SecurePrefs.putSttApiKey(appContext, "", Provider.CUSTOM) else SecurePrefs.putChatApiKey(appContext, "", Provider.CUSTOM)
+                    if (cleared) writeUrl()
+                    when {
+                        !cleared -> R.string.providers_custom_url_not_saved
+                        had.isNotBlank() -> R.string.providers_custom_key_removed
+                        else -> null
                     }
-                    had.isNotBlank()
                 }
-            if (removed) {
+            if (result != null) {
                 keyVersion++
-                onMessage(appContext.getString(R.string.providers_custom_key_removed))
+                onMessage(appContext.getString(result))
             }
         }
     }

@@ -23,7 +23,7 @@ Two complete runs of `scripts/measure-performance.sh` (A and B), back to back. "
 | Cold start of `MainActivity` (`am force-stop`, then `am start -W`), release build | **median 901 ms** TotalTime (min 823, max 1092); WaitTime median 906 ms. Per-run medians 922.5 ms and 893 ms | 20 (2 × 10) |
 | APK as shipped: arm64-only release (R8, resource shrinking), unsigned, as CI builds it | **35,605,703 bytes (34.0 MiB)** | 1 (deterministic) |
 | Idle PSS, release build, accessibility service on, no model installed | **29.7 MB** (29,704 and 29,814 kB) | 2 × 5 samples |
-| PSS, debug build, service on, Parakeet 110M resident (what the service holds after it connects) | **259 to 262 MB** (258,891 and 261,804 kB). Of that, native heap 167 MB, code 58 MB | 2 × 5 samples |
+| PSS, debug build, service on, Parakeet 110M resident. Up to 0.13.1 the service loaded the model when it connected; from 0.13.2 it holds this only from the start of a recording until 10 idle minutes later | **259 to 262 MB** (258,891 and 261,804 kB). Of that, native heap 167 MB, code 58 MB | 2 × 5 samples |
 
 On-device transcription of the 6.63 s test clip (`speech_sample.wav`, a LibriSpeech utterance), debug build, native x86_64 libraries. Both models returned the exact words (word error rate 0.000; Moonshine adds a comma and a full stop).
 

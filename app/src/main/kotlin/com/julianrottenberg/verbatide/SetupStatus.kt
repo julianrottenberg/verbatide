@@ -30,6 +30,9 @@ data class SetupStatus(
     val keysNeedReentry: Boolean = false,
     /** Stored history could not be read on this phone (its key was lost) and was set aside; said once. */
     val historyLocked: Boolean = false,
+    /** Whether dictations are saved to History, and for how many days (0: until deleted). Shown on Home so the default is seen before the first dictation. */
+    val historyOn: Boolean = HistoryManager.DEF_HISTORY_ENABLED,
+    val historyDays: Int = HistoryManager.DEF_MAX_DAYS,
     /** Updated from before 0.13 with the service on: see [ShortcutNotice]. */
     val shortcutChanged: Boolean = false,
 ) {
@@ -87,6 +90,8 @@ data class SetupStatus(
                     LocalData.lockedNoticePending(context)
                 },
                 shortcutChanged = serviceOn && ShortcutNotice.pending(context),
+                historyOn = HistoryManager.enabled(prefs),
+                historyDays = prefs.getInt(HistoryManager.KEY_HISTORY_MAX_DAYS, HistoryManager.DEF_MAX_DAYS),
             )
         }
 

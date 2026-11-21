@@ -9,6 +9,8 @@ import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.Provider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import com.julianrottenberg.verbatide.ui.screens.ProviderSettingsState
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -94,15 +96,15 @@ class UiFlowsTest {
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Light (recommended)"))
         compose.onNodeWithText("Light (recommended)").assertIsDisplayed()
         compose.onAllNodesWithText("Protect my wording").assertCountEquals(0)
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
-        compose.onNodeWithText("Advanced settings are hidden").assertIsDisplayed()
-        compose.onNodeWithText("Advanced settings are hidden").performClick()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Show advanced settings"))
+        compose.onNodeWithText("Show advanced settings").assertIsDisplayed().assertIsOff()
+        compose.onNodeWithText("Show advanced settings").performClick()
         idleIo()
         assertTrue(AdvancedSettings.shown(prefs))
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Protect my wording"))
         compose.onNodeWithText("Protect my wording").assertIsDisplayed()
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are shown"))
-        compose.onNodeWithText("Advanced settings are shown").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Show advanced settings"))
+        compose.onNodeWithText("Show advanced settings").assertIsDisplayed().assertIsOn()
     }
 
     @Test fun `basic transcription shows no fallback order and a key button only on the chosen provider`() {
@@ -110,7 +112,7 @@ class UiFlowsTest {
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.GROQ))
         show { com.julianrottenberg.verbatide.ui.screens.TranscriptionScreen(it) }
         idleIo()
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Show advanced settings"))
         compose.onAllNodesWithText("If a transcription request fails", substring = true).assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Set Groq key", substring = true).assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Set OpenAI key", substring = true).assertCountEquals(0)
@@ -220,6 +222,43 @@ class UiFlowsTest {
         }
         assertEquals(listOf(Provider.GROQ to QuotaChecker.KeyCheck.WORKS), results)
         assertEquals("gsk_test_key_1234567890", SecurePrefs.getSttApiKey(ctx, Provider.GROQ))
+    }
+
+    @Test fun `moving the Custom address removes the Custom key before the address changes`() {
+        val old = "https://mine.example/v1/audio/transcriptions"
+        val new = "https://other.example/v1/audio/transcriptions"
+        prefs.edit().putString("custom_stt_base_url", old).commit()
+        SecurePrefs.allowPlaintext(ctx)
+        assertTrue(SecurePrefs.putSttApiKey(ctx, "sk-custom-secret-123456", com.julianrottenberg.verbatide.Provider.CUSTOM))
+        // Whenever the address changes, the key must already be gone.
+        val keyWhenUrlChanged = mutableListOf<String>()
+        val listener =
+            android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
+                if (k == "custom_stt_base_url" && p.getString(k, null) == new) {
+                    keyWhenUrlChanged += SecurePrefs.getSttApiKey(ctx, com.julianrottenberg.verbatide.Provider.CUSTOM)
+                }
+            }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        val messages = mutableListOf<String>()
+        val state =
+            ProviderSettingsState(
+                ProviderConfig.Purpose.STT,
+                ctx,
+                prefs,
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                androidx.compose.runtime.mutableIntStateOf(0),
+            )
+        state.onMessage = { messages += it }
+        state.saveCustomUrl(new)
+        val deadline = System.currentTimeMillis() + 15_000
+        while (messages.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        assertEquals(listOf(ctx.getString(com.julianrottenberg.verbatide.R.string.providers_custom_key_removed)), messages)
+        assertEquals(new, prefs.getString("custom_stt_base_url", null))
+        assertEquals(listOf(""), keyWhenUrlChanged)
     }
 
     @Test fun `a paused provider can be tried again without waiting out the day`() {

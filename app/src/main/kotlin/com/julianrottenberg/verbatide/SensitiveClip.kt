@@ -13,11 +13,12 @@ import android.os.PersistableBundle
  * and keyboards that honour the flag keep it out of their clipboard history.
  */
 object SensitiveClip {
+    /** Returns false when the clipboard refused the clip (it then still holds whatever was there before). */
     fun copy(
         context: Context,
         text: String,
         label: String = "Verbatide dictation",
-    ) {
+    ): Boolean {
         val clip = ClipData.newPlainText(label, text)
         clip.description.extras =
             PersistableBundle().apply {
@@ -27,7 +28,7 @@ object SensitiveClip {
                     true,
                 )
             }
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        runCatching { cm.setPrimaryClip(clip) }
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+        return runCatching { cm.setPrimaryClip(clip) }.isSuccess
     }
 }

@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 0.11.x | Yes |
+| 0.13.x | Yes |
+| < 0.13 | No |
 
 Only the current `0.13.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
@@ -63,7 +64,7 @@ These are implemented and checkable in the source.
 **Accessibility scope**
 
 - The service subscribes to six event types only: `typeViewFocused`, `typeViewAccessibilityFocused`, `typeViewClicked`, `typeWindowStateChanged`, `typeWindowsChanged`, `typeWindowContentChanged`. Text-change and selection-change events are deliberately absent.
-- Flags: `flagRetrieveInteractiveWindows`, `flagIncludeNotImportantViews`, `flagRequestAccessibilityButton`; `canRetrieveWindowContent="true"`.
+- Flags: `flagRetrieveInteractiveWindows`, `flagIncludeNotImportantViews`; `canRetrieveWindowContent="true"`. No `flagRequestAccessibilityButton`: the service has a normal on/off switch.
 - It uses window content to find the focused editable node and to insert text. It does not read the screen for storage, analytics or automation.
 
 **Local data**
