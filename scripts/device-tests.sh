@@ -80,7 +80,8 @@ shopt -s globstar nullglob
 xmls=("$results"/**/TEST-*.xml)
 if [ ${#xmls[@]} -eq 0 ]; then
     echo "no result files under $results (the build failed before the tests ran)"
-    exit "${status:-1}"
+    [ "$status" -ne 0 ] || status=1
+    exit "$status"
 fi
 # One line per test case (PASS / FAIL / SKIP), then the totals over every suite.
 for f in "${xmls[@]}"; do
@@ -108,4 +109,10 @@ fail=$(grep -c '^FAIL' "$results/summary.txt" || true)
 skip=$(grep -c '^SKIP' "$results/summary.txt" || true)
 echo "total: $((pass + fail + skip)), passed: $pass, failed: $fail, skipped: $skip"
 [ "$fail" -eq 0 ] || status=1
+# An install failure (for example a build signed with another key still on the
+# device) can leave a result file with no test cases in it: that is not a pass.
+if [ $((pass + fail + skip)) -eq 0 ]; then
+    echo "no test ran" >&2
+    status=1
+fi
 exit "$status"
