@@ -36,9 +36,9 @@ object LocalEngine {
 
     /*
      * The model (100-500 MB of native memory) is not kept resident in the
-     * always-on service: it loads when the service connects and when a
-     * recording starts (in parallel with the user speaking), and is released
-     * after [IDLE_RELEASE_MS] without use.
+     * always-on service: it loads when a recording starts (in parallel with
+     * the user speaking) or when History re-transcribes, and is released after
+     * [IDLE_RELEASE_MS] without use.
      */
     private const val IDLE_RELEASE_MS = 10 * 60 * 1000L
 

@@ -14,8 +14,9 @@
 #     is the APK size) and arm64 + x86_64 (so it runs on an x86_64 emulator).
 #  2. Runs the instrumented transcription test on the debug build (model load
 #     time, real-time factor, PSS before and after the load and at the peak of
-#     a decode), then reads PSS with the accessibility service on and the model
-#     resident. The first run downloads the models (about 100 MB each).
+#     a decode), then reads PSS with the accessibility service on and a model
+#     installed but not yet used (the service loads it only when a recording
+#     starts). The first run downloads the models (about 100 MB each).
 #  3. Uninstalls the debug build, signs the release build with a throwaway key
 #     made for this run (never the release key), installs it and times RUNS
 #     cold starts of MainActivity (`am force-stop`, then `am start -W`).
@@ -116,17 +117,18 @@ if [ "$model" = 1 ]; then
     a logcat -d -s VerbatidePerf:I | sed -n 's/.*VerbatidePerf: *\([^ ]*\.[a-z_]*=.*\)$/\1/p' > "$out/model-numbers.txt"
     say "on-device transcription (debug build, x86_64 emulator; raw lines in model-numbers.txt):"
     sed 's/^/  /' "$out/model-numbers.txt" | tee -a "$out/summary.txt"
-    # Debug app with a model resident: the service loads it when it connects.
+    # Debug app with a model installed: the service must not load it until a
+    # recording starts, so this should stay close to the idle figure.
     a shell am force-stop "$pkg"
     a shell settings delete secure enabled_accessibility_services > /dev/null
     sleep 1
     a shell settings put secure enabled_accessibility_services "$svc"
     a shell settings put secure accessibility_enabled 1
     sleep 30
-    loaded=()
-    for i in 1 2 3 4 5; do loaded+=("$(pss)"); sleep 3; done
-    a shell dumpsys meminfo "$pkg" > "$out/meminfo-service-model-loaded.txt"
-    say "PSS, debug build, service on, model resident (5 samples): median $(printf '%s\n' "${loaded[@]}" | median) kB"
+    installed=()
+    for i in 1 2 3 4 5; do installed+=("$(pss)"); sleep 3; done
+    a shell dumpsys meminfo "$pkg" > "$out/meminfo-service-model-installed.txt"
+    say "PSS, debug build, service on, model installed, no dictation yet (5 samples): median $(printf '%s\n' "${installed[@]}" | median) kB"
     restore
 fi
 
