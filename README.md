@@ -168,7 +168,7 @@ Verbatide works in apps that expose a standard editable node. Some apps use cust
 
 ## Credits
 
-Built on Phone Whisper by kafkasl. On-device recognition uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and ONNX Runtime (MIT). The app also uses AndroidX, Jetpack Compose, Material icons, OkHttp, Apache Commons Compress and Tink, all Apache 2.0.
+Built on Phone Whisper by kafkasl. On-device recognition uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and ONNX Runtime (MIT). The app also uses AndroidX, Jetpack Compose, Material icons, OkHttp and Apache Commons Compress, all Apache 2.0.
 
 ## License
 

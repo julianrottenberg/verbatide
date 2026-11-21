@@ -183,7 +183,7 @@
 
     <!-- Privacy & data -->
     <string name="privacy_history_title">History</string>
-    <string name="privacy_history_footer">History stays on this phone, in Verbatide\'s private storage. It is never uploaded or included in Android backups.</string>
+    <string name="privacy_history_footer">History stays on this phone, in Verbatide\'s private storage, and is never in Android backups. It leaves the phone only inside your encrypted WebDAV backup, and only if you include it there.</string>
     <string name="privacy_save_dictations">Save dictations</string>
     <string name="privacy_history_on">On · %1$s saved</string>
     <string name="privacy_history_off">Off · nothing new is saved</string>

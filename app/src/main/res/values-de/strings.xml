@@ -183,7 +183,7 @@
 
     <!-- Privacy & data -->
     <string name="privacy_history_title">Verlauf</string>
-    <string name="privacy_history_footer">Der Verlauf bleibt auf diesem Gerät, im privaten Speicher von Verbatide. Er wird nie hochgeladen und ist nicht in Android-Backups enthalten.</string>
+    <string name="privacy_history_footer">Der Verlauf bleibt auf diesem Gerät, im privaten Speicher von Verbatide, und ist nie in Android-Backups enthalten. Er verlässt das Gerät nur in deinem verschlüsselten WebDAV-Backup, und nur, wenn du ihn dort einschließt.</string>
     <string name="privacy_save_dictations">Diktate speichern</string>
     <string name="privacy_history_on">An · %1$s gespeichert</string>
     <string name="privacy_history_off">Aus · nichts Neues wird gespeichert</string>
