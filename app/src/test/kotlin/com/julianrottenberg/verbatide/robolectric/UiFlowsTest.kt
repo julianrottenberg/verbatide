@@ -9,6 +9,8 @@ import com.julianrottenberg.verbatide.ProviderConfig
 import com.julianrottenberg.verbatide.Provider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import com.julianrottenberg.verbatide.ui.screens.ProviderSettingsState
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -94,15 +96,15 @@ class UiFlowsTest {
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Light (recommended)"))
         compose.onNodeWithText("Light (recommended)").assertIsDisplayed()
         compose.onAllNodesWithText("Protect my wording").assertCountEquals(0)
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
-        compose.onNodeWithText("Advanced settings are hidden").assertIsDisplayed()
-        compose.onNodeWithText("Advanced settings are hidden").performClick()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Show advanced settings"))
+        compose.onNodeWithText("Show advanced settings").assertIsDisplayed().assertIsOff()
+        compose.onNodeWithText("Show advanced settings").performClick()
         idleIo()
         assertTrue(AdvancedSettings.shown(prefs))
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Protect my wording"))
         compose.onNodeWithText("Protect my wording").assertIsDisplayed()
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are shown"))
-        compose.onNodeWithText("Advanced settings are shown").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Show advanced settings"))
+        compose.onNodeWithText("Show advanced settings").assertIsDisplayed().assertIsOn()
     }
 
     @Test fun `basic transcription shows no fallback order and a key button only on the chosen provider`() {
@@ -110,7 +112,7 @@ class UiFlowsTest {
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.GROQ))
         show { com.julianrottenberg.verbatide.ui.screens.TranscriptionScreen(it) }
         idleIo()
-        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Advanced settings are hidden"))
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Show advanced settings"))
         compose.onAllNodesWithText("If a transcription request fails", substring = true).assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Set Groq key", substring = true).assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Set OpenAI key", substring = true).assertCountEquals(0)

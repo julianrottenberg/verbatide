@@ -19,14 +19,17 @@ import com.julianrottenberg.verbatide.ui.rememberBooleanPref
 @Composable
 fun rememberShowAdvanced() = rememberBooleanPref(AdvancedSettings.KEY_SHOW, AdvancedSettings.DEF_SHOW)
 
-/** The one line that says advanced settings are hidden (or shown), with the switch that flips it. */
+/**
+ * The "Show advanced settings" switch. Its name stays the same in both states, so TalkBack
+ * reads one control whose state changes, not a label that turns into another one.
+ */
 @Composable
 fun AdvancedSwitchRow(
     shown: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     SwitchRow(
-        title = stringResource(if (shown) R.string.advanced_shown else R.string.advanced_hidden),
+        title = stringResource(R.string.advanced_switch),
         icon = AppIcons.Tune,
         checked = shown,
         onCheckedChange = onChange,
