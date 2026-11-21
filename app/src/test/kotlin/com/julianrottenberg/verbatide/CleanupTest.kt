@@ -149,6 +149,37 @@ class CleanupTest {
         assertEquals(sneaky, PostProcessor.unframe(framed))
     }
 
+    // --- a label the model put in front of its answer ---
+
+    @Test fun `a label the model added in front of the answer is removed`() {
+        val strip = PostProcessor::stripAddedLabel
+        assertEquals("Hallo Anna, bin gleich da.", strip("hallo anna bin gleich da", "Nachricht: Hallo Anna, bin gleich da."))
+        assertEquals("Hallo Anna, bin gleich da.", strip("hallo anna bin gleich da", "Nachricht:\nHallo Anna, bin gleich da."))
+        assertEquals("Hello there.", strip("hello there", "**Message:** Hello there."))
+        assertEquals("Hello there.", strip("hello there", "Here is the cleaned transcript:\n\nHello there."))
+        assertEquals("Wir treffen uns um drei.", strip("wir treffen uns um drei", "Bereinigter Text: Wir treffen uns um drei."))
+        assertEquals("Ok, passt.", strip("ok passt", "Korrigierte Nachricht: Ok, passt."))
+    }
+
+    @Test fun `a label the speaker said, or a colon that is not a label, stays`() {
+        val strip = PostProcessor::stripAddedLabel
+        // Dictated labels, also after a filler.
+        assertEquals("Note: buy milk.", strip("note buy milk", "Note: buy milk."))
+        assertEquals("Note to self: buy milk.", strip("um note to self buy milk", "Note to self: buy milk."))
+        assertEquals("Liebe Anna: wie geht's?", strip("liebe anna wie geht's", "Liebe Anna: wie geht's?"))
+        // No space after the colon: a time, a ratio or an address, not a label.
+        assertEquals("Meeting at 10:30.", strip("meeting at ten thirty", "Meeting at 10:30."))
+        assertEquals("https://example.com", strip("h t t p s example dot com", "https://example.com"))
+        // Nothing after the colon, or a whole sentence before it.
+        assertEquals("Here is the list:", strip("there is the list colon", "Here is the list:"))
+        assertEquals(
+            "The thing I wanted to tell you about yesterday is this: it works.",
+            strip("the thing i wanted to tell you about yesterday is this it works", "The thing I wanted to tell you about yesterday is this: it works."),
+        )
+        // Plain answers are untouched.
+        assertEquals("Hallo Anna, bin gleich da.", strip("hallo anna bin gleich da", "Hallo Anna, bin gleich da."))
+    }
+
     // --- guard: short dictations, facts, fillers (review findings) ---
 
     @Test fun `a one-word answer swap is rejected at every level`() {

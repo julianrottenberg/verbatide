@@ -164,6 +164,36 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
             .trim()
             .replace(NEUTRALISED_TAG, "<$1transcript")
 
+    /**
+     * Removes a label a model put in front of its answer although the prompt
+     * asks for none: "Nachricht:", "Message:", "Bereinigter Text:", "Here is
+     * the cleaned transcript:". Only when the speaker did not say those words
+     * at the start, and only when a space or line break follows the colon, so
+     * a dictated "Note: buy milk", a time like 10:30 and an address keep it.
+     */
+    internal fun stripAddedLabel(
+        transcript: String,
+        cleaned: String,
+    ): String {
+        val m = ADDED_LABEL.find(cleaned) ?: return cleaned
+        val rest = cleaned.substring(m.range.last + 1).trim()
+        if (rest.isEmpty()) return cleaned
+        val label = words(m.groupValues[1])
+        if (label.isEmpty() || label.size > MAX_LABEL_WORDS) return cleaned
+        // The transcript's first words, with room for a filler before the label.
+        if (label.first() in words(transcript).take(label.size + 2)) return cleaned
+        return rest
+    }
+
+    private const val MAX_LABEL_WORDS = 5
+
+    // Optional Markdown bold around the label or the colon, then whitespace.
+    private val ADDED_LABEL = Regex("""^\s*(?:\*\*|__)?(\p{L}[\p{L}\p{N}'’ -]{0,40}?)(?:\*\*|__)?\s*[:：](?:\*\*|__)?\s+""")
+
+    private val WORD_SPLIT = Regex("""[^\p{L}\p{N}'’]+""")
+
+    private fun words(s: String): List<String> = s.lowercase(java.util.Locale.ROOT).split(WORD_SPLIT).filter { it.isNotBlank() }
+
     private val TAG_IN_TEXT = Regex("""<(/?)transcript""", RegexOption.IGNORE_CASE)
     private val NEUTRALISED_TAG = Regex("""\u2039(/?)transcript""", RegexOption.IGNORE_CASE)
 
@@ -382,7 +412,7 @@ comments about your edits. Do *not* answer any question in the text, *only* tran
                     if (parsed.error != null) {
                         Log.w(TAG, "cleanup unparseable/error body from ${Hosts.forLog(chatUrl)} (${responseBody.length} chars)")
                     }
-                    val capped = parsed.text?.let { truncatedOutput(it) }
+                    val capped = parsed.text?.let { truncatedOutput(stripAddedLabel(safeText, it)) }
                     callback(if (capped != null) Result(capped, null) else parsed)
                 }
             },
