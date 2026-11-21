@@ -131,12 +131,24 @@ class BackupPlanTest {
         val plan = SettingsBackup.plan(main, null, json)
         assertFalse(plan.clearSecrets.contains(SecurePrefs.sttKeyFor(Provider.CUSTOM)))
 
-        val put = LinkedHashMap<String, String>()
-        val cleared = ArrayList<String>()
-        SettingsBackup.apply(plan, main, putKey = { k, v -> put[k] = v }, clearKey = { cleared += it })
+        // Each key operation notes the address in effect at that moment.
+        val slot = SecurePrefs.sttKeyFor(Provider.CUSTOM)
+        val events = ArrayList<String>()
+        val url = { main.getString("custom_stt_base_url", null) }
+        SettingsBackup.apply(
+            plan,
+            main,
+            putKey = { k, v -> if (k == slot) events += "put $v at ${url()}" },
+            clearKey = { if (it == slot) events += "clear at ${url()}" },
+        )
 
-        assertEquals("sk-new-key", put[SecurePrefs.sttKeyFor(Provider.CUSTOM)])
-        assertFalse(cleared.contains(SecurePrefs.sttKeyFor(Provider.CUSTOM)))
+        // The old key is gone before the new address is written, and the new
+        // key goes in only after it: no request can pair either key with the
+        // other server.
+        assertEquals(
+            listOf("clear at https://old.example.com/v1", "put sk-new-key at https://new.example.net/v1"),
+            events,
+        )
     }
 
     @Test

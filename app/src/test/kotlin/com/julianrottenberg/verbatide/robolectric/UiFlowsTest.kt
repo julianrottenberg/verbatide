@@ -224,6 +224,43 @@ class UiFlowsTest {
         assertEquals("gsk_test_key_1234567890", SecurePrefs.getSttApiKey(ctx, Provider.GROQ))
     }
 
+    @Test fun `moving the Custom address removes the Custom key before the address changes`() {
+        val old = "https://mine.example/v1/audio/transcriptions"
+        val new = "https://other.example/v1/audio/transcriptions"
+        prefs.edit().putString("custom_stt_base_url", old).commit()
+        SecurePrefs.allowPlaintext(ctx)
+        assertTrue(SecurePrefs.putSttApiKey(ctx, "sk-custom-secret-123456", com.julianrottenberg.verbatide.Provider.CUSTOM))
+        // Whenever the address changes, the key must already be gone.
+        val keyWhenUrlChanged = mutableListOf<String>()
+        val listener =
+            android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
+                if (k == "custom_stt_base_url" && p.getString(k, null) == new) {
+                    keyWhenUrlChanged += SecurePrefs.getSttApiKey(ctx, com.julianrottenberg.verbatide.Provider.CUSTOM)
+                }
+            }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        val messages = mutableListOf<String>()
+        val state =
+            ProviderSettingsState(
+                ProviderConfig.Purpose.STT,
+                ctx,
+                prefs,
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                androidx.compose.runtime.mutableIntStateOf(0),
+            )
+        state.onMessage = { messages += it }
+        state.saveCustomUrl(new)
+        val deadline = System.currentTimeMillis() + 15_000
+        while (messages.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        assertEquals(listOf(ctx.getString(com.julianrottenberg.verbatide.R.string.providers_custom_key_removed)), messages)
+        assertEquals(new, prefs.getString("custom_stt_base_url", null))
+        assertEquals(listOf(""), keyWhenUrlChanged)
+    }
+
     @Test fun `a paused provider can be tried again without waiting out the day`() {
         prefs.edit().putBoolean(AppPrefs.KEY_USE_LOCAL, false).putBoolean(AdvancedSettings.KEY_SHOW, true).commit()
         ProviderConfig.saveChain(prefs, ProviderConfig.Purpose.STT, listOf(Provider.MISTRAL, Provider.GROQ))

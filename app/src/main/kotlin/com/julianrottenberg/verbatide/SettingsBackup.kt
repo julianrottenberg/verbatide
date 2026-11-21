@@ -467,6 +467,19 @@ object SettingsBackup {
             }
         }
 
+        // Keys move in two steps around the address change, so no request in
+        // between can pair a key with an address it was not saved for: first
+        // the Custom slots whose endpoint changes are emptied (also the ones
+        // this file refills), then the settings with the new address are
+        // written, then the file's keys go in.
+        val refilled = plan.endpoints.flatMap { customSecretSlots(it.key) }.filter { it in plan.rawSecrets }
+        if (clearKey != null || putKey != null) {
+            for (slot in (plan.clearSecrets + refilled).distinct()) {
+                if (clearKey != null) clearKey(slot) else putKey?.invoke(slot, "")
+                if (slot !in plan.rawSecrets) count++
+            }
+        }
+
         if (plan.rawValues.isNotEmpty()) {
             val editor = prefs.edit()
             for ((k, v) in plan.rawValues) {
@@ -493,13 +506,6 @@ object SettingsBackup {
         if (putKey != null) {
             for ((k, v) in plan.rawSecrets) {
                 putKey(k, v)
-                count++
-            }
-        }
-        if (clearKey != null || putKey != null) {
-            for (slot in plan.clearSecrets) {
-                if (plan.rawSecrets.containsKey(slot)) continue
-                if (clearKey != null) clearKey(slot) else putKey?.invoke(slot, "")
                 count++
             }
         }
