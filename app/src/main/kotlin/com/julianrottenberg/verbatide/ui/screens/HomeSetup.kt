@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -266,6 +267,9 @@ private fun RestrictedSettingsHelp(context: Context) {
     }
 }
 
+/** The start padding inside a [TextButton] (ButtonDefaults.TextButtonContentPadding). */
+private val TEXT_BUTTON_INSET = 12.dp
+
 @Composable
 private fun ChecklistRow(
     number: Int,
@@ -300,16 +304,16 @@ private fun ChecklistRow(
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!done) {
                 progress?.let { Box(Modifier.padding(top = 4.dp)) { it() } }
-                // Wraps onto a second line at large text sizes or with long
-                // translations instead of pushing the second action off the card.
-                FlowRow(
-                    modifier = Modifier.padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (action != null) Button(onClick = onAction) { Text(action) }
-                    if (secondary != null) secondary()
+                if (action != null) Button(onClick = onAction, modifier = Modifier.padding(top = 8.dp)) { Text(action) }
+                // The text buttons get a line of their own, moved left by their
+                // inner padding so their words line up with the body text. A
+                // long translation or a large font wraps them onto further lines
+                // that start at the same edge.
+                if (secondary != null) {
+                    FlowRow(
+                        modifier = Modifier.offset(x = -TEXT_BUTTON_INSET),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) { secondary() }
                 }
             }
         }
