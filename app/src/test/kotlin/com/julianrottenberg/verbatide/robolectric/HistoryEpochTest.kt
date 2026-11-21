@@ -38,6 +38,22 @@ class HistoryEpochTest {
         assertEquals(1, HistoryManager.count(ctx))
     }
 
+    @Test fun `deleting an entry reports a file that cannot be rewritten and keeps the entry`() {
+        val e = entry("keep me")
+        assertTrue(HistoryManager.append(ctx, e, HistoryManager.epoch()))
+        val dir = HistoryManager.historyFile(ctx).parentFile!!
+        // The rewrite goes through a temp file next to the history file.
+        assertTrue(dir.setWritable(false))
+        try {
+            assertFalse(HistoryManager.removeByTs(ctx, e.ts))
+        } finally {
+            dir.setWritable(true)
+        }
+        assertEquals(1, HistoryManager.count(ctx))
+        assertTrue(HistoryManager.removeByTs(ctx, e.ts))
+        assertEquals(0, HistoryManager.count(ctx))
+    }
+
     @Test fun `the kept recording of an entry that is not written is deleted`() {
         AppPrefs.of(ctx).edit().putBoolean(RecordingStore.KEY_KEEP_AUDIO, true).commit()
         val rec = PendingRecording(ctx)

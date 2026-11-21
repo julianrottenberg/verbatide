@@ -559,6 +559,7 @@
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
     <string name="history_entry_deleted">Entry deleted</string>
+    <string name="history_entry_not_deleted">Not deleted: the history file could not be written.</string>
     <string name="history_cleared">History cleared</string>
     <string name="history_cleanup_failed">Cleanup failed: %1$s</string>
     <string name="history_cleanup_kept">Kept your words: cleanup changed %1$d%% (more than %2$s allows)</string>
