@@ -50,19 +50,22 @@ fi
 export ANDROID_SERIAL="$serial"
 
 abis="$("$adb" -s "$serial" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+# The device's own ABI, not the whole list: an x86_64 emulator lists arm64-v8a
+# too (it translates it), and running the arm64 libraries that way is slow.
+abi="$("$adb" -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')"
 emulator="$("$adb" -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r')"
 sdk="$("$adb" -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')"
-echo "device: $serial (SDK $sdk, ABIs $abis, emulator: ${emulator:-0})"
+echo "device: $serial (SDK $sdk, ABI $abi of $abis, emulator: ${emulator:-0})"
 if [ "$emulator" != "1" ] && [ "$allow_physical" != "1" ]; then
     echo "refusing to run on a physical device without --allow-physical" >&2
     exit 2
 fi
 
 args=(connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true)
-case ",$abis," in
-    *,arm64-v8a,*) ;;
-    *,x86_64,*) args+=(-Pverbatide.extraAbis=x86_64) ;;
-    *) echo "unsupported ABI list: $abis" >&2; exit 2 ;;
+case "$abi" in
+    arm64-v8a) ;;
+    x86_64) args+=(-Pverbatide.extraAbis=x86_64) ;;
+    *) echo "unsupported ABI: $abi (the app builds arm64-v8a, plus x86_64 on request)" >&2; exit 2 ;;
 esac
 [ -n "$class" ] && args+=("-Pandroid.testInstrumentationRunnerArguments.class=$class")
 

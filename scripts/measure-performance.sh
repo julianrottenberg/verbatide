@@ -60,11 +60,14 @@ say() { echo "$*" | tee -a "$out/summary.txt"; }
 median() { sort -n | awk '{v[NR]=$1} END {if (NR%2) print v[(NR+1)/2]; else printf "%.1f\n", (v[NR/2]+v[NR/2+1])/2}'; }
 
 abis="$(a shell getprop ro.product.cpu.abilist | tr -d '\r')"
+# The device's own ABI: an x86_64 emulator also lists arm64-v8a (translated, slow).
+abi="$(a shell getprop ro.product.cpu.abi | tr -d '\r')"
 extra=()
-case ",$abis," in *,arm64-v8a,*) ;; *,x86_64,*) extra=(-Pverbatide.extraAbis=x86_64) ;; esac
+[ "$abi" = x86_64 ] && extra=(-Pverbatide.extraAbis=x86_64)
 
 say "host:   $(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //'), $(awk '/MemTotal/ {printf "%.0f GiB RAM", $2/1048576}' /proc/meminfo), $(uname -sr)"
 say "device: $serial, $(a shell getprop ro.product.model | tr -d '\r'), Android $(a shell getprop ro.build.version.release | tr -d '\r') (SDK $(a shell getprop ro.build.version.sdk | tr -d '\r')), ABIs $abis"
+say "cpu:    $(nproc) logical CPUs, load average at start: $(cut -d" " -f1-3 /proc/loadavg)"
 say "date:   $(date -u +%Y-%m-%dT%H:%MZ)  commit: $(git -C "$root" rev-parse --short HEAD)"
 
 # --- 1. builds ---
@@ -92,6 +95,10 @@ restore() {
 }
 trap restore EXIT
 if [ "$model" = 1 ]; then
+    # A release build from an earlier run is signed with another key: remove
+    # it (and its data, models included) so the debug build can be installed.
+    a uninstall "$pkg.test" > /dev/null 2>&1 || true
+    a uninstall "$pkg" > /dev/null 2>&1 || true
     a logcat -c
     # The first run downloads the models (about 100 MB each) into the app's data.
     (cd "$root" && scripts/device-tests.sh -s "$serial" --allow-physical \
@@ -114,9 +121,14 @@ if [ "$model" = 1 ]; then
 fi
 
 # --- 3. cold start on a non-debuggable build ---
+keytool="$(command -v keytool || true)"
+if [ -z "$keytool" ]; then
+    java_bin="$(command -v java)" && keytool="$(dirname "$(readlink -f "$java_bin")")/keytool"
+fi
+[ -x "$keytool" ] || { echo "keytool not found: put a JDK on PATH or set JAVA_HOME" >&2; exit 2; }
 key="$out/throwaway.p12"
 rm -f "$key"
-keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass perftest -keypass perftest -alias perf \
+"$keytool" -genkeypair -keystore "$key" -storetype PKCS12 -storepass perftest -keypass perftest -alias perf \
     -keyalg RSA -keysize 2048 -validity 2 -dname "CN=verbatide perf run" > /dev/null 2>&1
 signed="$out/verbatide-device-release-signed.apk"
 "$bt/zipalign" -f -p 4 "$dev" "$out/aligned.apk"
