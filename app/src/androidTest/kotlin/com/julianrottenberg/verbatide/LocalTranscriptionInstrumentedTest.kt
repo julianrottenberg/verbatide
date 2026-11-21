@@ -49,7 +49,8 @@ class LocalTranscriptionInstrumentedTest(
     companion object {
         private const val TAG = "VerbatidePerf"
         private const val REFERENCE = "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels"
-        private const val DECODES = 5
+        private const val DECODES = 10
+        private const val LOADS = 5
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
@@ -103,9 +104,19 @@ class LocalTranscriptionInstrumentedTest(
         val pcm = speech()
 
         val pssBefore = pssKb()
+        // Loads are repeated: the first reads the model files from disk, the
+        // rest from the page cache, which is what a service restart sees.
+        val loads = ArrayList<Double>()
+        repeat(LOADS - 1) {
+            val t0 = SystemClock.elapsedRealtimeNanos()
+            val t = LocalTranscriber.create(ctx, model.archive)
+            loads += (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+            assertNotNull("the model must load on this device (ABI ${android.os.Build.SUPPORTED_ABIS.first()})", t)
+            t!!.release()
+        }
         val loadStart = SystemClock.elapsedRealtimeNanos()
         val transcriber = LocalTranscriber.create(ctx, model.archive)
-        val loadMs = (SystemClock.elapsedRealtimeNanos() - loadStart) / 1e6
+        loads += (SystemClock.elapsedRealtimeNanos() - loadStart) / 1e6
         assertNotNull("the model must load on this device (ABI ${android.os.Build.SUPPORTED_ABIS.first()})", transcriber)
         val pssLoaded = pssKb()
 
@@ -142,7 +153,10 @@ class LocalTranscriptionInstrumentedTest(
         report("$prefix.transcript", text)
         report("$prefix.wer", "%.3f".format(error))
         report("$prefix.audio_s", "%.2f".format(pcm.seconds))
-        report("$prefix.load_ms", "%.0f".format(loadMs))
+        val sortedLoads = loads.sorted()
+        report("$prefix.load_first_ms", "%.0f".format(loads.first()))
+        report("$prefix.load_median_ms", "%.0f".format(sortedLoads[sortedLoads.size / 2]))
+        report("$prefix.load_runs", loads.size.toString())
         report("$prefix.first_decode_ms", "%.0f".format(times.first()))
         report("$prefix.decode_median_ms", "%.0f".format(medianMs))
         report("$prefix.decode_runs", DECODES.toString())
