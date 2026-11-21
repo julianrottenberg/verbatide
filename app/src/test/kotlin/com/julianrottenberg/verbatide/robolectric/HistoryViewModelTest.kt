@@ -351,13 +351,15 @@ class HistoryViewModelTest {
     @Test fun `a delete the file cannot record keeps the row and reports it`() {
         store(entry("stays"))
         open()
-        val dir = HistoryManager.historyFile(app).parentFile!!
-        assertTrue(dir.setWritable(false))
+        // A non-empty directory where the rewrite's temp file goes makes it fail
+        // for any user (a read-only folder would not: CI runs as root).
+        val blocker = java.io.File(HistoryManager.historyFile(app).path + ".tmp")
+        assertTrue(blocker.mkdirs() && java.io.File(blocker, "keep").createNewFile())
         try {
             vm.delete(state.entries.single())
             await("message") { messages.isNotEmpty() }
         } finally {
-            dir.setWritable(true)
+            blocker.deleteRecursively()
         }
 
         assertEquals(listOf(str(R.string.history_entry_not_deleted)), messages.toList())
@@ -397,6 +399,8 @@ class HistoryViewModelTest {
         val recordings = RecordingStore.dir(app)
         assertTrue(recordings.setWritable(false))
         try {
+            // Root deletes from a read-only folder anyway (CI runs as root).
+            org.junit.Assume.assumeTrue("needs a user that file permissions apply to", !recordings.canWrite())
             vm.clearAll()
             await("message") { messages.isNotEmpty() }
         } finally {
