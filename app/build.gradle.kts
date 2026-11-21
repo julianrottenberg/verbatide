@@ -34,6 +34,8 @@ android {
         versionCode = 43
         versionName = "0.13.0"
 
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
         ndk { abiFilters += listOf("arm64-v8a") + extraAbis }
     }
 
@@ -257,4 +259,10 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     // Host activity for Compose UI tests; debug only, never in a release APK.
     debugImplementation(libs.compose.ui.test.manifest)
+
+    // Instrumented tests (device or emulator only; scripts/device-tests.sh).
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }

@@ -120,6 +120,16 @@ jobs:
           exec > >(tee -a /tmp/verbatide-build.log) 2>&1
           ./gradlew assembleDebug --stacktrace --no-daemon
 
+      - name: Compile the instrumented tests
+        shell: bash
+        # The runner has no KVM, so app/src/androidTest cannot run here (it runs
+        # on an emulator or phone: scripts/device-tests.sh). Building the test
+        # APK keeps it compiling and its dependencies verified.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew assembleDebugAndroidTest --stacktrace --no-daemon
+
       - name: Unit, Robolectric and coverage tests
         # All JVM tests, plus the Compose flows where a mistake costs data or privacy, the
         # accessibility checks on every screen, TextInjector against fake node
