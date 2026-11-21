@@ -701,6 +701,21 @@ class DictationPipelineTest {
         assertEquals(listOf(7L), recording.recordedEpochs)
     }
 
+    @Test fun `an insert still running when history is cleared and a new dictation stops keeps its own epoch`() {
+        recording.epoch = 7
+        field.onInsert = {
+            field.onInsert = {}
+            // While the first insert is in flight: "Delete all history", then a
+            // second dictation stops recording and is delivered.
+            recording.epoch = 8
+            dictate()
+        }
+        dictate()
+        // The second dictation's entry, then the first one's under the epoch it
+        // started with, so a cleared history does not get it back.
+        assertEquals(listOf(8L, 7L), recording.recordedEpochs)
+    }
+
     @Test fun `a cleanup provider that never answers times out and the words go in as spoken`() {
         useCleanup()
         dictate()

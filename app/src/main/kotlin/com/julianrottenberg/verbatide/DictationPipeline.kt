@@ -82,11 +82,11 @@ interface RecordingSink {
     /** The history's epoch now ([HistoryManager.epoch]); a dictation notes it when it starts. */
     fun historyEpoch(): Long
 
-    /** Appends [e] unless the history was cleared since [epoch]; the kept audio goes with it or is deleted. */
     /**
-     * Writes [e] to history and hands it the kept audio of dictation [owner].
-     * When a newer dictation has the audio by now, [e] is written without it:
-     * the handle is the newer one's.
+     * Writes [e] to history unless the history was cleared since [epoch], and
+     * hands it the kept audio of dictation [owner] (deleted if [e] is not
+     * written). When a newer dictation has the audio by now, [e] is written
+     * without it: the handle is the newer one's.
      */
     fun record(
         e: HistoryEntry,
@@ -190,8 +190,19 @@ class DictationPipeline<F>(
     /** This dictation's running STT or cleanup chain; cancelling it never touches a benchmark's or redo's calls. */
     @Volatile private var chainRun: Cancellable? = null
 
-    /** [RecordingSink.historyEpoch] when this dictation stopped recording. */
-    @Volatile private var startEpoch = 0L
+    /**
+     * [RecordingSink.historyEpoch] when each recent dictation stopped
+     * recording, by token. Kept per dictation, not in one field: an insert can
+     * still be running when a newer dictation stops, and its entry must carry
+     * the epoch it started with. Guarded by itself.
+     */
+    private val startEpochs =
+        object : LinkedHashMap<Long, Long>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Long>?) = size > 4
+        }
+
+    /** The epoch dictation [token] started with; one no history matches if it is long gone, so its entry is dropped. */
+    private fun epochOf(token: Long): Long = synchronized(startEpochs) { startEpochs[token] } ?: -1L
 
     /** The field captured when recording stopped; the only place text may go. */
     @Volatile private var pendingTarget: F? = null
@@ -235,8 +246,8 @@ class DictationPipeline<F>(
     ) {
         pendingNotice = notice
         pendingTarget = null
-        startEpoch = recording.historyEpoch()
         val token = attemptToken
+        synchronized(startEpochs) { startEpochs[token] = recording.historyEpoch() }
         // Any handle still held belongs to a dictation that was superseded
         // before it reached history; it must not leak into this one.
         recording.discard()
@@ -356,7 +367,7 @@ class DictationPipeline<F>(
         token: Long,
     ) {
         if (recording.id == null) return
-        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure), startEpoch, token)
+        recording.record(recording.entry("", "on-device", model, null, 0, 0).copy(failure = failure), epochOf(token), token)
     }
 
     /** Worker thread. */
@@ -439,7 +450,7 @@ class DictationPipeline<F>(
             threads.background("verbatide-history") {
                 // A cancel since the last reply: the dictation gets no entry.
                 if (token != attemptToken) return@background
-                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary), startEpoch, token)
+                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary), epochOf(token), token)
             }
         }
         val message =
@@ -656,7 +667,7 @@ class DictationPipeline<F>(
             // The text was inserted even if this dictation was cancelled or
             // replaced since, so it gets its entry; record() leaves a newer
             // dictation's audio alone.
-            entry?.let { recording.record(it.copy(ts = clock.nowMs()), startEpoch, token) }
+            entry?.let { recording.record(it.copy(ts = clock.nowMs()), epochOf(token), token) }
         }
         val outcomeText =
             when (outcome) {
