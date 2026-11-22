@@ -57,7 +57,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+
+      - name: Restore Gradle's downloads
+        # Only what Gradle downloaded, keyed on the files that change when a
+        # dependency does. A version bump in app/build.gradle.kts keeps the
+        # cache; a dependency bump starts from the last one and fetches only
+        # what is new. Without it every build fetched ~1 GB from Maven
+        # Central, which answered 429 after a few days of releases. Needs the
+        # runner's cache server (on since 2026-11-22). Restored files are not
+        # trusted: Gradle checks every artifact against
+        # verification-metadata.xml on every build, cached or not. The Gradle
+        # distribution is left out, so the wrapper checks its SHA-256 each run.
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/verification-metadata.xml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+          restore-keys: |
+            gradle-deps-${{ runner.os }}-
 
       - name: Install Android SDK packages
         shell: bash
@@ -328,7 +347,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+
+      - name: Restore Gradle's downloads
+        # The build job's cache (see there), read-only: the job that holds the
+        # signing key never writes a cache entry.
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/verification-metadata.xml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+          restore-keys: |
+            gradle-deps-${{ runner.os }}-
 
       - name: Install Android SDK packages
         # GitHub-hosted runners ship the SDK at /usr/local/lib/android/sdk;
