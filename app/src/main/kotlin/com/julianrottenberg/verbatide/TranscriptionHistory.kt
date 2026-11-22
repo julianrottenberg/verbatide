@@ -42,6 +42,12 @@ data class HistoryEntry(
     val recording: String = "",
     /** Audio length in milliseconds, so re-transcription does not re-parse the WAV. */
     val durMs: Int = 0,
+    /**
+     * When the audio goes (wall clock), for audio kept only so a failed
+     * dictation can be retried while Keep recordings is off. 0: the audio
+     * follows Keep recordings and the history's own retention.
+     */
+    val audioUntil: Long = 0,
 ) {
     /** One-line summary used under the timestamp in the history list. */
     fun summarize(): String {
@@ -86,6 +92,9 @@ object HistoryManager {
     // The name predates the JSON Lines format; kept so upgrades find the file.
     private const val FILENAME = "transcription_history.json"
     private const val KEY_COMPACTED_AT = "history_compacted_at"
+
+    /** The earliest [HistoryEntry.audioUntil] still on disk, 0 when none: checked without reading History. */
+    const val KEY_RETRY_AUDIO_DUE = "retry_audio_due"
     private const val COMPACT_INTERVAL_MS = 12 * 3600_000L
     private const val CORRUPT_SUFFIX = ".corrupt"
     private const val MAX_RECOVERY_BYTES = 1024L * 1024L
@@ -201,9 +210,18 @@ object HistoryManager {
             // Prune recordings only against what is actually on disk. A plain
             // append doesn't read the file; it is read only when recordings
             // are over their cap.
+            if (entry.audioUntil > 0 && entry.recording.isNotBlank()) noteRetryAudio(prefs, entry.audioUntil)
             syncAudio(ctx, prefs, result.kept) { store.loadOrNull() }
             return true
         }
+    }
+
+    private fun noteRetryAudio(
+        prefs: SharedPreferences,
+        until: Long,
+    ) {
+        val due = prefs.getLong(KEY_RETRY_AUDIO_DUE, 0L)
+        if (due == 0L || until < due) prefs.edit().putLong(KEY_RETRY_AUDIO_DUE, until).apply()
     }
 
     /** Newest first. The on-disk order is the opposite; see [HistoryStore]. */
@@ -226,6 +244,7 @@ object HistoryManager {
         // to leave the file deleted but the audio referenced (or vice versa).
         synchronized(this) {
             epoch.incrementAndGet()
+            AppPrefs.of(ctx).edit().remove(KEY_RETRY_AUDIO_DUE).apply()
             // Not just the main file: the corrupt sidecar is a full copy of
             // every transcript, and the temp file may hold the last few.
             val files = filesFor(historyFile(ctx))
@@ -244,18 +263,57 @@ object HistoryManager {
      * the History screen and the service call this, so "90 days" holds for a
      * history nobody adds to. Cheap when nothing is due (no read).
      */
-    fun tidy(ctx: Context) {
+    fun tidy(
+        ctx: Context,
+        now: Long = System.currentTimeMillis(),
+    ) {
         synchronized(this) {
             try {
+                expireRetryAudio(ctx, now)
                 val prefs = AppPrefs.of(ctx)
                 val store = store(ctx, prefs)
-                val result = store.tidyIfDue() ?: return
+                val result = store.tidyIfDue(now) ?: return
                 if (result.tidySkipped) LogStore.add("history", "Couldn't read history to tidy it; will retry later")
                 if (result.kept != null) syncAudio(ctx, prefs, result.kept) { store.loadOrNull() }
             } catch (_: Exception) {
             }
         }
     }
+
+    /**
+     * Deletes the audio kept only for a retry ([HistoryEntry.audioUntil])
+     * once its time is up, and clears the entries' reference to it. The
+     * files go first: the audio must not outlive its day because the history
+     * could not be rewritten just now. Reads History only when something is
+     * due. Off the main thread.
+     */
+    fun expireRetryAudio(
+        ctx: Context,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(this) {
+            val prefs = AppPrefs.of(ctx)
+            val due = prefs.getLong(KEY_RETRY_AUDIO_DUE, 0L)
+            if (due == 0L || due > now) return
+            try {
+                val store = store(ctx, prefs)
+                val entries = store.loadOrNull() ?: return
+                val expired = entries.filter { it.audioUntil in 1..now }
+                expired.forEach { RecordingStore.delete(ctx, it.recording) }
+                if (expired.isNotEmpty() && !store.update { if (it.audioUntil in 1..now) it.copy(recording = "", durMs = 0, audioUntil = 0) else it }) {
+                    // The files are gone; the next check clears the references.
+                    LogStore.add("history", "Deleted expired retry audio but couldn't update History; will retry")
+                    return
+                }
+                val next = entries.filter { it.audioUntil > now && it.recording.isNotBlank() }.minOfOrNull { it.audioUntil }
+                prefs.edit().apply { if (next == null) remove(KEY_RETRY_AUDIO_DUE) else putLong(KEY_RETRY_AUDIO_DUE, next) }.apply()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** When the next retry-only audio goes ([expireRetryAudio]), 0 when there is none. A prefs read. */
+    fun retryAudioDue(ctx: Context): Long = AppPrefs.of(ctx).getLong(KEY_RETRY_AUDIO_DUE, 0L)
 
     /** Every entry, newest first; null when the history file could not be read. */
     fun loadOrNull(ctx: Context): List<HistoryEntry>? =
@@ -387,7 +445,20 @@ object HistoryManager {
     ) {
         val files = RecordingStore.count(ctx)
         if (!RecordingStore.enabled(prefs)) {
-            if (files > 0) RecordingStore.clear(ctx)
+            // No recordings are kept, except a failed dictation's audio for
+            // its day (audioUntil). That needs the entries; with none kept
+            // there is nothing to read and every file goes. An unreadable
+            // history keeps the files for the next append.
+            if (files == 0) return
+            if (prefs.getLong(KEY_RETRY_AUDIO_DUE, 0L) == 0L) {
+                // prune, not clear: it spares a failed dictation's audio
+                // that is being written and has no entry yet.
+                RecordingStore.prune(ctx, emptyList(), RecordingStore.maxFiles(prefs))
+                return
+            }
+            val entries = compacted ?: load() ?: return
+            val now = System.currentTimeMillis()
+            RecordingStore.prune(ctx, entries.filter { it.audioUntil > now }.map { it.recording }, RecordingStore.maxFiles(prefs))
             return
         }
         // Orphans appear only when retention dropped entries (compacted) or
@@ -706,6 +777,14 @@ object HistoryManager {
             }
         }
 
+        /** Rewrites every entry through [change]. False when the file could not be read or written. */
+        fun update(change: (HistoryEntry) -> HistoryEntry): Boolean {
+            synchronized(this) {
+                val all = readOldestFirst() ?: return false
+                return rewrite(all.map(change))
+            }
+        }
+
         /** True when an entry with [ts] existed and was replaced. */
         fun replace(
             ts: Long,
@@ -913,7 +992,7 @@ object HistoryManager {
         if (!enabled(prefs)) return null
         synchronized(this) {
             return try {
-                store(ctx, prefs).merge(entries.map { it.copy(recording = "", durMs = 0) })
+                store(ctx, prefs).merge(entries.map { it.copy(recording = "", durMs = 0, audioUntil = 0) })
             } catch (_: Exception) {
                 null
             }
@@ -938,6 +1017,7 @@ object HistoryManager {
             if (e.failure.isNotBlank()) put("failure", e.failure)
             if (e.recording.isNotBlank()) put("recording", e.recording)
             if (e.durMs > 0) put("dur_ms", e.durMs)
+            if (e.audioUntil > 0) put("audio_until", e.audioUntil)
         }
 
     private fun fromJson(o: JSONObject): HistoryEntry =
@@ -958,5 +1038,6 @@ object HistoryManager {
             failure = o.optString("failure", ""),
             recording = o.optString("recording", ""),
             durMs = o.optInt("dur_ms", 0),
+            audioUntil = o.optLong("audio_until", 0L),
         )
 }

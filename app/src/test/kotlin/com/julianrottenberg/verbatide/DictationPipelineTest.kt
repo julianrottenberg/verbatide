@@ -107,6 +107,22 @@ private class FakeRecording : RecordingSink {
         this.owner = owner
     }
 
+    /** What [keepForRetry] answers: false stands for no encrypted storage, or History off. */
+    var canKeepForRetry = true
+    val keptForRetry = mutableListOf<String>()
+
+    override fun keepForRetry(
+        pcm: ByteArray,
+        owner: Long,
+    ): Boolean {
+        if (!canKeepForRetry || this.owner > owner) return false
+        val newId = "retry-${++count}"
+        keptForRetry += newId
+        id = newId
+        this.owner = owner
+        return true
+    }
+
     override fun discard(owner: Long?) {
         if (owner != null && owner != this.owner) return
         val old = id ?: return
@@ -555,7 +571,7 @@ class DictationPipelineTest {
         assertEquals(1, entry.fallbackDepth)
         assertEquals(SafeError.summary("HTTP 503 down"), entry.failure)
         assertEquals("rec-1", entry.recording)
-        assertEquals(listOf("service_transcription_failed(failure_http(503,failure_http_provider))" to 5000L), ui.finished)
+        assertEquals(listOf("service_transcription_failed(failure_http(503,failure_http_provider))\nservice_retry_in_history" to 5000L), ui.finished)
     }
 
     @Test fun `a provider that never answers times out`() {
@@ -563,8 +579,68 @@ class DictationPipelineTest {
         dictate()
         threads.timer.fireLast()
         assertTrue(stt.calls[0].cancelled)
-        assertEquals(listOf("service_timeout(Mistral,45)" to 4000L), ui.finished)
+        assertEquals(listOf("service_timeout(Mistral,45)\nservice_retry_in_history" to 4000L), ui.finished)
         assertEquals("timeout", recording.recorded.single().failure)
+    }
+
+    // --- a failed cloud dictation's audio, with Keep recordings off ------------
+
+    @Test fun `with Keep recordings off, a failed cloud dictation keeps its audio for a retry for a day`() {
+        recording.keep = false
+        useCloud()
+        dictate()
+        assertTrue("nothing is written while the upload runs", recording.saved.isEmpty())
+        answer(stt, 0, null, "HTTP 503 down")
+
+        val entry = recording.recorded.single()
+        assertEquals(listOf("retry-1"), recording.keptForRetry)
+        assertEquals("retry-1", entry.recording)
+        assertEquals(clock.now + 24 * 3600_000L, entry.audioUntil)
+        assertEquals(SafeError.summary("HTTP 503 down"), entry.failure)
+        assertEquals(listOf("service_transcription_failed(failure_http(503,failure_http_provider))\nservice_retry_in_history" to 5000L), ui.finished)
+    }
+
+    @Test fun `with Keep recordings off, a cloud dictation that works keeps no audio`() {
+        recording.keep = false
+        useCloud()
+        dictate()
+        answer(stt, 0, "hello there")
+
+        assertTrue(recording.keptForRetry.isEmpty())
+        assertEquals("", recording.recorded.single().recording)
+        assertEquals(0L, recording.recorded.single().audioUntil)
+    }
+
+    @Test fun `with Keep recordings on, a failed dictation's audio is kept as before, with no expiry`() {
+        useCloud()
+        dictate()
+        answer(stt, 0, null, "HTTP 503 down")
+
+        assertTrue(recording.keptForRetry.isEmpty())
+        assertEquals("rec-1", recording.recorded.single().recording)
+        assertEquals(0L, recording.recorded.single().audioUntil)
+    }
+
+    @Test fun `when the audio cannot be kept for a retry, a failure leaves no entry, as before`() {
+        recording.keep = false
+        recording.canKeepForRetry = false
+        useCloud()
+        dictate()
+        answer(stt, 0, null, "HTTP 503 down")
+
+        assertTrue(recording.recorded.isEmpty())
+        assertEquals(listOf("service_transcription_failed(failure_http(503,failure_http_provider))" to 5000L), ui.finished)
+    }
+
+    @Test fun `a dictation cancelled before its failure arrives keeps no audio for a retry`() {
+        recording.keep = false
+        useCloud()
+        dictate()
+        pipeline.cancel()
+        answer(stt, 0, null, "HTTP 503 down")
+
+        assertTrue(recording.keptForRetry.isEmpty())
+        assertTrue(recording.recorded.isEmpty())
     }
 
     @Test fun `no provider with a key sends nothing`() {

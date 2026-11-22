@@ -473,6 +473,39 @@ class HistoryViewModelTest {
         assertEquals(1, httpCalls.size)
     }
 
+    @Test fun `a retry that works deletes the audio that was kept only for it`() {
+        groqStt()
+        RecordingStore.save(app, "retry-1", wav())
+        val failed = entry("", recording = "retry-1").copy(failure = "HTTP 503", audioUntil = System.currentTimeMillis() + 3600_000L)
+        store(failed)
+        open()
+        sttAnswer = 200 to """{"text":"said again"}"""
+
+        vm.retranscribe(state.entries.single())
+        await("reloaded") { state.busyOperation == null && state.entries.singleOrNull()?.text == "said again" }
+
+        val e = stored().single()
+        assertEquals("", e.recording)
+        assertEquals(0L, e.audioUntil)
+        assertFalse(RecordingStore.exists(app, "retry-1"))
+    }
+
+    @Test fun `a retry that fails again keeps the audio for its day`() {
+        groqStt()
+        RecordingStore.save(app, "retry-1", wav())
+        val until = System.currentTimeMillis() + 3600_000L
+        store(entry("", recording = "retry-1").copy(failure = "HTTP 503", audioUntil = until))
+        open()
+        sttAnswer = 500 to "{}"
+
+        vm.retranscribe(state.entries.single())
+        await("done") { messages.isNotEmpty() && state.busyOperation == null }
+
+        assertEquals("retry-1", stored().single().recording)
+        assertEquals(until, stored().single().audioUntil)
+        assertTrue(RecordingStore.exists(app, "retry-1"))
+    }
+
     @Test fun `a failed re-transcription leaves the entry as it was and shows the reason`() {
         keepAudio()
         groqStt()

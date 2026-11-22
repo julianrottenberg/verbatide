@@ -83,12 +83,17 @@ object RecordingStore {
         wav: ByteArray,
     ): String? = write(ctx, id) { it.write(wav) }
 
-    /** Keeps [pcm] as recording [id], with its WAV header written ahead of it; no joined copy is made. */
+    /**
+     * Keeps [pcm] as recording [id], with its WAV header written ahead of it;
+     * no joined copy is made. With [sealedOnly], nothing is written (null)
+     * where it could only be stored plain.
+     */
     fun savePcm(
         ctx: Context,
         id: String,
         pcm: ByteArray,
-    ): String? = write(ctx, id) { WavWriter.writeTo(it, pcm) }
+        sealedOnly: Boolean = false,
+    ): String? = write(ctx, id, sealedOnly) { WavWriter.writeTo(it, pcm) }
 
     /**
      * Writes one recording through a temp file and a rename. Sealed when the
@@ -99,12 +104,13 @@ object RecordingStore {
     private fun write(
         ctx: Context,
         id: String,
+        sealedOnly: Boolean = false,
         body: (java.io.OutputStream) -> Unit,
     ): String? {
         val crypto: LocalDataCrypto?
         when (val access = LocalData.access(ctx)) {
             is LocalData.Access.Ready -> crypto = access.crypto
-            LocalData.Access.Plain -> crypto = null
+            LocalData.Access.Plain -> if (sealedOnly) return null else crypto = null
             LocalData.Access.Unavailable -> return null
         }
         val ext = if (crypto != null) SEALED_EXT else PLAIN_EXT

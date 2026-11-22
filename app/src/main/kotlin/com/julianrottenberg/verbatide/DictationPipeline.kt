@@ -67,6 +67,16 @@ interface RecordingSink {
         owner: Long,
     )
 
+    /**
+     * Keeps [pcm] of dictation [owner], whose transcription failed, so it can
+     * be retried from History although the user keeps no recordings. Only
+     * where it can be stored encrypted and History is on. True when kept.
+     */
+    fun keepForRetry(
+        pcm: ByteArray,
+        owner: Long,
+    ): Boolean
+
     /** Deletes the kept audio; with [owner], only if it belongs to that dictation. */
     fun discard(owner: Long? = null)
 
@@ -413,12 +423,13 @@ class DictationPipeline<F>(
         }
         val language = prefs.getString(AppPrefs.KEY_STT_LANGUAGE, "auto")
         val vocabulary = lookups.outputTerms()
-        threads.post { startStt(audio, usable, language, vocabulary, token, fromLocalFallback) }
+        threads.post { startStt(audio, pcm, usable, language, vocabulary, token, fromLocalFallback) }
     }
 
     /** Main thread. The chain tries [usable] in order: the whole backup-provider rule lives in [ProviderChain]. */
     private fun startStt(
         audio: WavAudio,
+        pcm: ByteArray,
         usable: List<Provider>,
         language: String?,
         vocabulary: List<String>,
@@ -438,29 +449,25 @@ class DictationPipeline<F>(
                                 handleTranscription(o.text, hint, o.provider.name.lowercase(), ProviderConfig.sttModelFor(prefs, o.provider), o.index, o.ms, token, note)
                             }
                         }
-                        is ChainOutcome.Failed -> sttFailed(o, ProviderConfig.sttModelFor(prefs, o.provider), budget, token)
+                        is ChainOutcome.Failed -> sttFailed(o, ProviderConfig.sttModelFor(prefs, o.provider), budget, pcm, token)
                     }
                 }
     }
 
-    /** Main thread: the last provider failed. */
+    /** Main thread: the last provider failed. [pcm] is this dictation's audio. */
     private fun sttFailed(
         o: ChainOutcome.Failed,
         model: String,
         budgetMs: Long,
+        pcm: ByteArray,
         token: Long,
     ) {
         val summary = SafeError.summary(o.error)
         // Failed dictations still get an entry when the audio was kept, so
-        // the user can retry the recording from history.
-        if (recording.id != null) {
-            // entry() checks the file on disk: off the main thread.
-            threads.background("verbatide-history") {
-                // A cancel since the last reply: the dictation gets no entry.
-                if (token != attemptToken) return@background
-                recording.record(recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms).copy(failure = summary), epochOf(token), token)
-            }
-        }
+        // the user can retry the recording from history. With Keep recordings
+        // off the audio is written only now, after the failure, and only for
+        // RETRY_AUDIO_MS: a dictation that works never puts audio on disk.
+        // Disk work and entry() (it checks the file): off the main thread.
         val message =
             when {
                 o.timedOut -> strings.get(R.string.service_timeout, o.provider.displayName, budgetMs / 1000)
@@ -471,7 +478,20 @@ class DictationPipeline<F>(
                 // and the user gets that reason in their language.
                 else -> strings.get(R.string.service_transcription_failed, FailureText.describe(SafeError.summary(o.error), strings))
             }
-        finish(token, message, if (o.timedOut) 4000 else 5000)
+        val duration = if (o.timedOut) 4000L else 5000L
+        threads.background("verbatide-history") {
+            // A cancel since the last reply: no entry, and finish() drops the message.
+            if (token != attemptToken) return@background
+            val until = if (recording.id == null && recording.keepForRetry(pcm, token)) clock.nowMs() + RETRY_AUDIO_MS else 0L
+            if (recording.id == null) {
+                finish(token, message, duration)
+                return@background
+            }
+            val entry = recording.entry("", o.provider.name.lowercase(), model, null, o.index, o.ms)
+            recording.record(entry.copy(failure = summary, audioUntil = until), epochOf(token), token)
+            // Without this nobody knows the recording is waiting there.
+            finish(token, withNote(message, strings.get(R.string.service_retry_in_history)), duration)
+        }
     }
 
     /**
@@ -689,10 +709,13 @@ class DictationPipeline<F>(
         finish(token, full.ifBlank { strings.get(R.string.service_inserted) }, if (full.isBlank()) 1200 else 5000)
     }
 
-    private companion object {
-        const val SAMPLE_RATE = AudioCapture.SAMPLE_RATE
+    companion object {
+        private const val SAMPLE_RATE = AudioCapture.SAMPLE_RATE
 
         /** Longest one cleanup attempt may take: generous for a long text, short of "stuck". */
-        const val CLEANUP_ATTEMPT_MS = 60_000L
+        private const val CLEANUP_ATTEMPT_MS = 60_000L
+
+        /** How long a failed dictation's audio stays for a retry when the user keeps no recordings. */
+        const val RETRY_AUDIO_MS = 24 * 3600_000L
     }
 }

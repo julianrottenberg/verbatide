@@ -35,6 +35,10 @@ import com.julianrottenberg.verbatide.ui.VerbatideApp
 import com.julianrottenberg.verbatide.ui.screens.CleanupScreen
 import com.julianrottenberg.verbatide.ui.screens.ImportReviewDialog
 import com.julianrottenberg.verbatide.ui.screens.PrivacyScreen
+import com.julianrottenberg.verbatide.ui.screens.HistoryDetail
+import com.julianrottenberg.verbatide.ui.screens.HistoryUiState
+import com.julianrottenberg.verbatide.HistoryEntry
+import androidx.compose.material3.SnackbarHostState
 import com.julianrottenberg.verbatide.ui.theme.VerbatideTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -137,6 +141,23 @@ class UiFlowsTest {
         compose.waitForIdle()
         assertTrue("recordings must stay on until confirmed", prefs.getBoolean(RecordingStore.KEY_KEEP_AUDIO, false))
         assertEquals(1, RecordingStore.count(ctx))
+    }
+
+    private fun showDetail(entry: HistoryEntry) =
+        show { HistoryDetail(entry, HistoryUiState(), SnackbarHostState(), {}, {}, {}, {}, {}, {}) }
+
+    @Test fun `History says when audio kept only for a retry is deleted`() {
+        val until = java.util.Date(System.currentTimeMillis() + 3600_000L)
+        showDetail(HistoryEntry(ts = 1L, text = "", provider = "groq", failure = "HTTP 503", recording = "r", durMs = 3000, audioUntil = until.time))
+
+        val time = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(until)
+        compose.onNodeWithText("Yes (3s), kept for a retry until $time").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `History shows audio the user keeps without a deletion time`() {
+        showDetail(HistoryEntry(ts = 1L, text = "words", provider = "groq", recording = "r", durMs = 3000))
+
+        compose.onNodeWithText("Yes (3s)").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `an import that moves the Custom endpoint warns and removes the Custom key`() {

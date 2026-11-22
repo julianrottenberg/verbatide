@@ -72,6 +72,22 @@ class WhisperAccessibilityService : AccessibilityService() {
     private var overlay: BubbleOverlay? = null
     private var focusTracker: FocusTracker? = null
 
+    /** Deletes a failed dictation's audio, kept for a retry, when its day is up. */
+    private val retryAudio by lazy {
+        RetryAudioSchedule(
+            HandlerDictationThreads(handler),
+            due = { HistoryManager.retryAudioDue(this) },
+            now = System::currentTimeMillis,
+            expire = { HistoryManager.expireRetryAudio(this) },
+        )
+    }
+
+    // A field: SharedPreferences holds its listeners weakly.
+    private val retryDueListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == HistoryManager.KEY_RETRY_AUDIO_DUE) retryAudio.update()
+        }
+
     @Volatile private var capture: AudioCapture? = null
     private var recordingStartedAt = 0L
 
@@ -131,6 +147,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         LogStore.attach(this)
         // History retention also applies when nothing is dictated for weeks.
         Workers.run("verbatide-history") { HistoryManager.tidy(this) }
+        prefs().registerOnSharedPreferenceChangeListener(retryDueListener)
+        retryAudio.update()
         // The opt-in daily backup (a prefs read when it is off or not due).
         CloudBackup.maybeAutoBackup(this)
         overlay =
@@ -207,6 +225,8 @@ class WhisperAccessibilityService : AccessibilityService() {
         // A destroyed service must not keep the mic open or insert a late
         // response into another app.
         pipeline.cancel()
+        prefs().unregisterOnSharedPreferenceChangeListener(retryDueListener)
+        retryAudio.stop()
         handler.removeCallbacksAndMessages(null)
         capture?.discard()
         capture = null
