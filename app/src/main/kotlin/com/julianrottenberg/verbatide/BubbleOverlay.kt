@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -219,7 +218,7 @@ class BubbleOverlay(
 
     fun haptic(confirm: Boolean) {
         if (!prefs.getBoolean(AppPrefs.KEY_HAPTICS, true)) return
-        bubble?.performHapticFeedback(if (confirm) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
+        Haptics.play(service, confirm)
     }
 
     /** Accessibility-action movement: other edge, or a tenth of the screen up/down. */
