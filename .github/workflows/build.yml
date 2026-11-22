@@ -68,7 +68,9 @@ jobs:
         # trusted: Gradle checks every artifact against
         # verification-metadata.xml on every build, cached or not. The Gradle
         # distribution is left out, so the wrapper checks its SHA-256 each run.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        # Saved by the two "Save Gradle's downloads" steps below.
+        id: gradle-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.gradle/caches/modules-2
@@ -229,6 +231,32 @@ jobs:
             cp "$APK" "app/build/outputs/apk/debug/verbatide-v${VER}.apk"
             ls -lh app/build/outputs/apk/debug/
           fi
+
+      - name: Save Gradle's downloads
+        # A run that passed saves under the real key, so later runs restore
+        # it exactly and save nothing.
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      - name: Save Gradle's downloads (failed run)
+        # A failed run keeps what it downloaded too, under a key of its own:
+        # the next run starts from it (restore-keys) and fetches only the
+        # rest, but only a run that passes writes the real key, so a cache
+        # with a gap is never taken as complete.
+        if: failure() && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}-partial-${{ github.run_id }}
 
       - name: Upload APK
         # The v4 artifact API is GitHub-only; Forgejo has not implemented it
