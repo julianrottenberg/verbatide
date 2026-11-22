@@ -13,6 +13,11 @@
          the first download starts (Android 13+); the download is kept alive
          whether or not it may be shown. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only for the bubble's buzz on start, stop and discard (Haptics.kt).
+         View touch feedback needs no permission, but Android 13+ drops it
+         when the phone's Touch feedback setting is off. Granted at install,
+         no prompt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Make launcher apps visible to the per-app tone picker on Android 11+ -->
     <queries>

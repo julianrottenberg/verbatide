@@ -22,6 +22,6 @@ All pages are static. `index.html` and `privacy.html` use `style.css` and `main.
 
 ## A note on accuracy
 
-These docs describe `versionName 0.13.4` as built from this checkout. Every screen is Compose, settings import is reviewed before it is applied, and model downloads are checksum-verified. Where the docs name a file, that file is the place to check the claim.
+These docs describe `versionName 0.13.5` as built from this checkout. Every screen is Compose, settings import is reviewed before it is applied, and model downloads are checksum-verified. Where the docs name a file, that file is the place to check the claim.
 
 The site's colours come from the app palette in `ui/theme/Theme.kt`. Contrast pairs are checked against WCAG AA (4.5:1) in both schemes.
