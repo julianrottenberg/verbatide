@@ -21,7 +21,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A build with every dependency cached takes about 16 minutes on the
+    # Forgejo runner and one that downloads them about 19 (2026-11-22); 20
+    # left no margin: a slow day could time out a good build.
+    timeout-minutes: 30
     permissions:
       contents: read
       # The failure reporter below files an issue. Without this the token is
