@@ -51,6 +51,10 @@
     <string name="cloud_pick_custom">Eigener Server oder andere Option</string>
     <string name="cloud_pick_get_key">%1$s-API-Schlüssel holen</string>
     <string name="cloud_pick_next">Weiter</string>
+    <string name="home_history_plain_title">Verlauf kann auf diesem Telefon nicht verschlüsselt werden</string>
+    <string name="home_history_plain_body">Der sichere Schlüsselspeicher dieses Telefons (Android Keystore) funktioniert nicht. Verbatide könnte den Verlauf und, falls du sie aufbewahrst, Aufnahmen deshalb nur unverschlüsselt in seinem privaten Speicher ablegen. Bis du entscheidest, funktioniert das Diktieren, aber im Verlauf wird nichts gespeichert.</string>
+    <string name="home_history_plain_allow">Unverschlüsselt speichern</string>
+    <string name="home_history_plain_off">Verlauf ausschalten</string>
     <string name="home_keys_reentry_title">API-Schlüssel erneut eingeben</string>
     <string name="home_keys_reentry_body">Diese Version speichert API-Schlüssel in einem neuen, robusteren Schlüsselspeicher. Mit der alten Version gespeicherte Schlüssel ließen sich nicht übernehmen, daher brauchen Cloud-Transkription und Bereinigung sie erneut.</string>
     <string name="home_keys_reentry_open">Schlüssel hinzufügen</string>

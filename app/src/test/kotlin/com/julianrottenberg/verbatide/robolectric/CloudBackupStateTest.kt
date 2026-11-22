@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.LocalData
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.BackupCrypto
 import com.julianrottenberg.verbatide.CloudBackup
@@ -89,6 +90,8 @@ class CloudBackupStateTest {
                 start()
             }
         SecurePrefs.allowPlaintext(ctx)
+        // No Android Keystore under Robolectric: History is kept unencrypted, which the user agreed to.
+        LocalData.allowPlain(ctx)
         state = CloudBackupState(ctx, scope, { messages += it }, { restoredSettings += it })
     }
 

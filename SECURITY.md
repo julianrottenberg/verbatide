@@ -4,10 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| 0.13.x | Yes |
-| < 0.13 | No |
+| 0.14.x | Yes |
+| < 0.14 | No |
 
-Only the current `0.13.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
+Only the current `0.14.x` series is supported. The version is the `versionName` in `app/build.gradle.kts`; check it under **Settings › About**. Older builds are not patched.
 
 ## Reporting a vulnerability
 
@@ -33,7 +33,8 @@ These are implemented and checkable in the source.
 
 - History lines and kept recordings are encrypted with AES-256-GCM under a random data key that is itself held in the Keystore-backed key store (`LocalDataCrypto.kt`, `LocalData`). A history line is `v1:` + base64(IV | ciphertext | tag); a recording is `<id>.wav.enc`, sealed in 64 KiB AES-GCM segments that are bound to their position, to which one is last and to the entry id, so a truncated, reordered or changed file, or one moved to another id, does not open. The data key is its own slot, not an API key: it is never in an export, a backup or the key list.
 - Older plain history is converted by one rewrite on the first use with a working key; older `.wav` files stay readable. Playback decrypts segment by segment and re-transcription into memory only.
-- If this phone has no working encrypted store, history and recordings stay plain, as before, and **Privacy & data › API keys** shows the same state for keys.
+- If this phone has no working encrypted store, nothing new is written to history or recordings until the user agrees, on the Home screen, that they may be kept plain (`LocalData.allowPlain`); data older versions already wrote plain stays readable and deletable. **Privacy & data › API keys** shows the same state for keys.
+- With Keep recordings off, a failed cloud dictation's audio is written once, sealed only (`RecordingStore.savePcm` with `sealedOnly`), and deleted after 24 hours (`HistoryManager.expireRetryAudio`, timed by `RetryAudioSchedule` in the service) or once a retry works.
 - If the key is lost, the old history is set aside untouched (`.locked`), a new key starts, and Home says so once; Delete all history removes the old file.
 
 **Backups and exports**
@@ -83,7 +84,7 @@ These are implemented and checkable in the source.
 
 ## Known limitations
 
-- On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage, and history and recordings are plain there too. The app shows this state for keys, but does not block cloud use once the user has agreed.
+- On a phone with a broken keystore, a user who confirms the prompt has their keys stored unencrypted in app-private storage, and history and recordings are plain there too once they agree to that on the Home screen. The app shows this state for keys, but does not block cloud use once the user has agreed.
 - Sealing history and recordings protects a copy of the files, not a process running as Verbatide, and the text is plain in memory and on the clipboard while in use.
 - Plain `http://` to a server on a home network is refused on purpose (loopback only): the key and the audio would cross the network unencrypted. Use https through Tailscale or a reverse proxy such as Caddy; see [docs/security.md](docs/security.md).
 - Keys saved before 0.12 were in `androidx.security:security-crypto`'s store, which Google deprecated. 0.12 uses the Keystore directly and drops that library; keys from the old store cannot be read without it, so the old file and its key are deleted and the app asks once for the keys again.

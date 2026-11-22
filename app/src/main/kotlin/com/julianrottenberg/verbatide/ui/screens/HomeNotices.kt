@@ -45,6 +45,35 @@ internal fun HistoryLockedCard(onDismiss: () -> Unit) {
 }
 
 /**
+ * Shown while this phone can keep History only unencrypted (its Keystore does
+ * not work) and the user has not chosen: until then nothing new is saved to
+ * History. "Save unencrypted" records the yes ([LocalData.allowPlain]); "Turn
+ * History off" answers it the other way.
+ */
+@Composable
+internal fun HistoryPlainCard(
+    onAllow: () -> Unit,
+    onTurnOff: () -> Unit,
+) {
+    val ext = VerbatideThemeExt.colors
+    Surface(
+        color = ext.warningContainer,
+        contentColor = ext.onWarningContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_history_plain_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.home_history_plain_body), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAllow) { Text(stringResource(R.string.home_history_plain_allow)) }
+                TextButton(onClick = onTurnOff) { Text(stringResource(R.string.home_history_plain_off)) }
+            }
+        }
+    }
+}
+
+/**
  * Shown while [SecurePrefs.KEY_KEYS_NEED_REENTRY] is set: keys saved by a
  * version before 0.12 were in the deprecated key store and could not be carried
  * over, so the next cloud dictation would fail without a reason. Dismissing

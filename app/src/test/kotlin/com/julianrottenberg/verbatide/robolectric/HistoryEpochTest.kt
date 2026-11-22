@@ -3,6 +3,7 @@ package com.julianrottenberg.verbatide.robolectric
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.LocalData
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.HistoryEntry
 import com.julianrottenberg.verbatide.HistoryManager
@@ -11,6 +12,7 @@ import com.julianrottenberg.verbatide.RecordingStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -26,6 +28,11 @@ class HistoryEpochTest {
     private fun waitFor(condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    }
+
+    @Before fun agreeToPlainHistory() {
+        // No Android Keystore under Robolectric: History is kept unencrypted, which the user agreed to.
+        LocalData.allowPlain(ctx)
     }
 
     @Test fun `an entry started before a clear is not written after it`() {

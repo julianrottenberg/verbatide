@@ -51,6 +51,10 @@
     <string name="cloud_pick_custom">Your own server or another option</string>
     <string name="cloud_pick_get_key">Get a %1$s API key</string>
     <string name="cloud_pick_next">Next</string>
+    <string name="home_history_plain_title">History can\'t be encrypted on this phone</string>
+    <string name="home_history_plain_body">This phone\'s secure key storage (Android Keystore) isn\'t working, so Verbatide could save History, and recordings if you keep them, only unencrypted in its private storage. Until you choose, dictation works but nothing is saved to History.</string>
+    <string name="home_history_plain_allow">Save unencrypted</string>
+    <string name="home_history_plain_off">Turn History off</string>
     <string name="home_keys_reentry_title">Enter your API keys again</string>
     <string name="home_keys_reentry_body">This version keeps API keys in a new, more robust key store. Keys saved by the old version could not be carried over, so cloud transcription and cleanup need them again.</string>
     <string name="home_keys_reentry_open">Add keys</string>

@@ -131,6 +131,8 @@ class UiFlowsTest {
 
     @Test fun `turning off kept recordings asks first and cancel keeps them`() {
         prefs.edit().putBoolean(RecordingStore.KEY_KEEP_AUDIO, true).commit()
+        // No Keystore here: recordings are kept unencrypted, which the user agreed to.
+        com.julianrottenberg.verbatide.LocalData.allowPlain(ctx)
         RecordingStore.save(ctx, "test-1", ByteArray(44 + 3200))
         show { PrivacyScreen(it) }
         idleIo()
@@ -178,6 +180,36 @@ class UiFlowsTest {
             "",
             SecurePrefs.getSttApiKey(ctx, com.julianrottenberg.verbatide.Provider.CUSTOM),
         )
+    }
+
+    /** Home reloads its status on Dispatchers.IO; under a loaded test run that can take longer than [idleIo]. */
+    private fun awaitGone(text: String) =
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+
+    // Robolectric has no Android Keystore: this is a phone that can keep History only unencrypted.
+    @Test fun `Home asks before History is kept unencrypted, and the answer is stored`() {
+        show { VerbatideApp() }
+        idleIo()
+        compose.onNodeWithText("History can't be encrypted on this phone").assertIsDisplayed()
+
+        compose.onNodeWithText("Save unencrypted").performClick()
+        idleIo()
+
+        assertTrue(com.julianrottenberg.verbatide.LocalData.plainAllowed(ctx))
+        assertTrue(com.julianrottenberg.verbatide.HistoryManager.enabled(prefs))
+        awaitGone("History can't be encrypted on this phone")
+    }
+
+    @Test fun `turning History off answers the question too`() {
+        show { VerbatideApp() }
+        idleIo()
+
+        compose.onNodeWithText("Turn History off").performClick()
+        idleIo()
+
+        assertFalse(com.julianrottenberg.verbatide.HistoryManager.enabled(prefs))
+        assertFalse(com.julianrottenberg.verbatide.LocalData.plainAllowed(ctx))
+        awaitGone("History can't be encrypted on this phone")
     }
 
     @Test fun `the setup checklist asks for the microphone when it is missing`() {

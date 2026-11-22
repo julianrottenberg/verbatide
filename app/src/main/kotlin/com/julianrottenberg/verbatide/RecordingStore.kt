@@ -19,7 +19,7 @@ import java.io.File
  * a truncated, reordered or changed file, or one renamed to another entry's id,
  * does not open. Files written before that (`<id>.wav`) stay readable, and so do
  * the plain files on a phone without a working encrypted store, where new
- * recordings stay plain as well. The WAV header and the PCM are written straight
+ * recordings are written plain once the user agreed to that ([LocalData.allowPlain]). The WAV header and the PCM are written straight
  * into the sealing stream, which holds one segment at a time: no plaintext copy
  * of the audio is ever on disk. Re-transcription reads into memory once, exactly
  * the plaintext size; playback decrypts only the segments it plays
@@ -110,7 +110,8 @@ object RecordingStore {
         val crypto: LocalDataCrypto?
         when (val access = LocalData.access(ctx)) {
             is LocalData.Access.Ready -> crypto = access.crypto
-            LocalData.Access.Plain -> if (sealedOnly) return null else crypto = null
+            // Plain only where the user agreed to it, and never for sealedOnly.
+            LocalData.Access.Plain -> if (sealedOnly || !LocalData.plainAllowed(ctx)) return null else crypto = null
             LocalData.Access.Unavailable -> return null
         }
         val ext = if (crypto != null) SEALED_EXT else PLAIN_EXT

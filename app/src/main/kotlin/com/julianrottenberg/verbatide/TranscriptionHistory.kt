@@ -198,6 +198,9 @@ object HistoryManager {
     ): Boolean {
         val prefs = AppPrefs.of(ctx)
         if (!enabled(prefs)) return false
+        // Unencrypted only with the user's yes (Home asks); until then the
+        // dictation works, but nothing new lands on disk in plain.
+        if (LocalData.plainRefused(ctx)) return false
         synchronized(this) {
             if (startEpoch != null && startEpoch != epoch.get()) return false
             val store = store(ctx, prefs)
@@ -981,15 +984,16 @@ object HistoryManager {
     /**
      * Adds restored entries that are not on the phone yet (same timestamp =
      * same dictation), without their audio, then applies retention. Returns
-     * how many were added, or null when history is off or the file could not
-     * be read or written.
+     * how many were added, or null when history is off, could only be
+     * written unencrypted without the user's yes, or the file could not be
+     * read or written.
      */
     fun mergeRestored(
         ctx: Context,
         entries: List<HistoryEntry>,
     ): Int? {
         val prefs = AppPrefs.of(ctx)
-        if (!enabled(prefs)) return null
+        if (!enabled(prefs) || LocalData.plainRefused(ctx)) return null
         synchronized(this) {
             return try {
                 store(ctx, prefs).merge(entries.map { it.copy(recording = "", durMs = 0, audioUntil = 0) })

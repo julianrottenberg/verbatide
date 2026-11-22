@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.LocalData
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.CleanupLevel
 import com.julianrottenberg.verbatide.HistoryEntry
@@ -76,6 +77,8 @@ class HistoryViewModelTest {
     @Before
     fun setUp() {
         SecurePrefs.allowPlaintext(app)
+        // No Android Keystore under Robolectric: History is kept unencrypted, which the user agreed to.
+        LocalData.allowPlain(app)
         originalStt = TranscriberClient.client
         originalChat = PostProcessor.client
         val stub =

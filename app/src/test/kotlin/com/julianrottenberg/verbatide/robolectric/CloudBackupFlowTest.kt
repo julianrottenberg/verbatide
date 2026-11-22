@@ -3,6 +3,7 @@ package com.julianrottenberg.verbatide.robolectric
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.LocalData
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.BackupCrypto
 import com.julianrottenberg.verbatide.CloudBackup
@@ -52,6 +53,8 @@ class CloudBackupFlowTest {
             }
         // Robolectric has no Android Keystore: the user has agreed to plaintext.
         SecurePrefs.allowPlaintext(ctx)
+        // No Android Keystore under Robolectric: History is kept unencrypted, which the user agreed to.
+        LocalData.allowPlain(ctx)
         AppPrefs.of(ctx).edit()
             .putString(CloudBackup.KEY_URL, "http://127.0.0.1:${server.address.port}/dav/Verbatide")
             .putString(CloudBackup.KEY_USER, "me")
