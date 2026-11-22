@@ -200,6 +200,41 @@ class AtRestEncryptionInstrumentedTest {
         assertArrayEquals(wavOf(pcm), RecordingStore.read(ctx, id))
     }
 
+    /**
+     * With Keep recordings off, a failed dictation's audio is kept for a
+     * retry: sealed under the Keystore-wrapped key, readable, and gone (file
+     * and reference) once its time is up.
+     */
+    @Test
+    fun aFailedDictationsAudioIsKeptSealedForARetryAndGoesWhenItsDayIsUp() {
+        ready()
+        val prefs = AppPrefs.of(ctx)
+        val keepWas = prefs.getBoolean(RecordingStore.KEY_KEEP_AUDIO, RecordingStore.DEF_KEEP_AUDIO)
+        prefs.edit().putBoolean(RecordingStore.KEY_KEEP_AUDIO, false).commit()
+        try {
+            val pcm = pcm()
+            val rec = PendingRecording(ctx)
+            assertTrue("kept for a retry", rec.keepForRetry(pcm, owner = stamp))
+            val id = rec.id!!.also { recordingIds += it }
+            assertTrue(File(RecordingStore.dir(ctx), "$id.wav.enc").isFile)
+            assertFalse("never plain", File(RecordingStore.dir(ctx), "$id.wav").exists())
+            assertArrayEquals(wavOf(pcm), RecordingStore.read(ctx, id))
+
+            // Its entry, already past its time.
+            val e = rec.entry("", "instrumented-test", "none", null, 0, 0).copy(ts = stamp, failure = "HTTP 503", audioUntil = stamp - 1)
+            historyTs = e.ts
+            assertTrue(HistoryManager.append(ctx, e, HistoryManager.epoch()))
+            assertTrue(RecordingStore.exists(ctx, id))
+
+            HistoryManager.expireRetryAudio(ctx, System.currentTimeMillis())
+
+            assertFalse(RecordingStore.exists(ctx, id))
+            assertEquals("", HistoryManager.load(ctx).single { it.ts == e.ts }.recording)
+        } finally {
+            prefs.edit().putBoolean(RecordingStore.KEY_KEEP_AUDIO, keepWas).commit()
+        }
+    }
+
     private fun indexOf(
         haystack: ByteArray,
         needle: ByteArray,
