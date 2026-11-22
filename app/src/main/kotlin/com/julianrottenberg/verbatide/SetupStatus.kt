@@ -33,6 +33,8 @@ data class SetupStatus(
     /** Whether dictations are saved to History, and for how many days (0: until deleted). Shown on Home so the default is seen before the first dictation. */
     val historyOn: Boolean = HistoryManager.DEF_HISTORY_ENABLED,
     val historyDays: Int = HistoryManager.DEF_MAX_DAYS,
+    /** This phone can keep History only unencrypted, and the user has not said yes or no; Home asks. */
+    val historyNeedsConsent: Boolean = false,
     /** Updated from before 0.13 with the service on: see [ShortcutNotice]. */
     val shortcutChanged: Boolean = false,
 ) {
@@ -89,6 +91,7 @@ data class SetupStatus(
                     LocalData.access(context)
                     LocalData.lockedNoticePending(context)
                 },
+                historyNeedsConsent = HistoryManager.enabled(prefs) && LocalData.plainRefused(context),
                 shortcutChanged = serviceOn && ShortcutNotice.pending(context),
                 historyOn = HistoryManager.enabled(prefs),
                 historyDays = prefs.getInt(HistoryManager.KEY_HISTORY_MAX_DAYS, HistoryManager.DEF_MAX_DAYS),

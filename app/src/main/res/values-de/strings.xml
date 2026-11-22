@@ -51,6 +51,10 @@
     <string name="cloud_pick_custom">Eigener Server oder andere Option</string>
     <string name="cloud_pick_get_key">%1$s-API-Schlüssel holen</string>
     <string name="cloud_pick_next">Weiter</string>
+    <string name="home_history_plain_title">Verlauf kann auf diesem Telefon nicht verschlüsselt werden</string>
+    <string name="home_history_plain_body">Der sichere Schlüsselspeicher dieses Telefons (Android Keystore) funktioniert nicht. Verbatide könnte den Verlauf und, falls du sie aufbewahrst, Aufnahmen deshalb nur unverschlüsselt in seinem privaten Speicher ablegen. Bis du entscheidest, funktioniert das Diktieren, aber im Verlauf wird nichts gespeichert.</string>
+    <string name="home_history_plain_allow">Unverschlüsselt speichern</string>
+    <string name="home_history_plain_off">Verlauf ausschalten</string>
     <string name="home_keys_reentry_title">API-Schlüssel erneut eingeben</string>
     <string name="home_keys_reentry_body">Diese Version speichert API-Schlüssel in einem neuen, robusteren Schlüsselspeicher. Mit der alten Version gespeicherte Schlüssel ließen sich nicht übernehmen, daher brauchen Cloud-Transkription und Bereinigung sie erneut.</string>
     <string name="home_keys_reentry_open">Schlüssel hinzufügen</string>
@@ -194,7 +198,7 @@
     <string name="privacy_delete_all_history">Gesamten Verlauf löschen</string>
     <string name="privacy_nothing_saved">Nichts gespeichert</string>
     <string name="privacy_recordings_title">Aufnahmen</string>
-    <string name="privacy_recordings_footer">Aufbewahrte Aufnahmen lassen sich mit einem anderen Anbieter oder Modell erneut transkribieren. Standardmäßig aus.</string>
+    <string name="privacy_recordings_footer">Aufbewahrte Aufnahmen lassen sich mit einem anderen Anbieter oder Modell erneut transkribieren. Standardmäßig aus. Ist es aus und eine Cloud-Transkription schlägt fehl, bleibt genau diese Aufnahme 24 Stunden verschlüsselt erhalten, damit du sie im Verlauf erneut versuchen kannst; ein erfolgreicher Versuch löscht sie.</string>
     <string name="privacy_keep_recordings">Aufnahmen aufbewahren</string>
     <string name="privacy_recordings_off">Aus · nur Transkripte</string>
     <string name="privacy_recordings_paused">Pausiert, solange der Verlauf aus ist</string>
@@ -545,6 +549,7 @@
     <string name="history_label_failure">Fehler</string>
     <string name="history_label_stored_audio">Gespeichertes Audio</string>
     <string name="history_audio_yes">Ja (%1$ds)</string>
+    <string name="history_audio_until">Ja (%1$ds), für einen neuen Versuch aufbewahrt bis %2$s</string>
     <string name="history_audio_no">Nein</string>
     <string name="history_ms">%1$d ms</string>
     <string name="history_actions">Aktionen</string>
@@ -963,6 +968,7 @@
     <string name="service_no_key_single">Füge in Verbatide › Transkription einen API-Schlüssel hinzu.</string>
     <string name="service_local_fallback">Gerät nicht bereit. Nutze %1$s…</string>
     <string name="service_local_fallback_note">Gerät nicht bereit: %1$s verwendet</string>
+    <string name="service_retry_in_history">Du kannst es im Verlauf erneut versuchen.</string>
     <string name="service_timeout">%1$s hat nicht innerhalb von %2$d s geantwortet. Versuche es erneut.</string>
     <string name="service_password_field">Ein Passwortfeld ist ausgewählt. Verbatide diktiert keine Passwörter, daher wurde nichts transkribiert, gesendet oder kopiert.</string>
     <string name="service_locked">Entsperre dein Telefon, um zu diktieren.</string>

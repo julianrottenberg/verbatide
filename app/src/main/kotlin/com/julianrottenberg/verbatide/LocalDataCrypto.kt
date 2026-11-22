@@ -130,8 +130,9 @@ internal class LocalDataCrypto(
  *  - [Access.Ready]: seal and open.
  *  - [Access.Plain]: this phone has no working encrypted store (the user
  *    consented to plaintext key storage, or its Keystore is broken) and
- *    nothing on disk is encrypted. History and recordings stay plaintext, as
- *    they were before, rather than the app failing.
+ *    nothing on disk is encrypted. History and recordings are written
+ *    plaintext only once the user agreed ([allowPlain]; Home asks); until
+ *    then nothing new is written, and older plain data stays readable.
  *  - [Access.Unavailable]: the store failed just now but data on disk is
  *    encrypted. Nothing of it is read, rewritten or deleted until it works
  *    again, and nothing new is written in plain next to it.
@@ -182,6 +183,22 @@ internal object LocalData {
                 ?: if (hasSealedData(app)) Access.Unavailable else Access.Plain
         }
     }
+
+    /** Plain-prefs flag: the user agreed, for this phone, to keep History and recordings unencrypted. */
+    private const val KEY_ALLOW_PLAIN = "allow_plain_history"
+
+    fun plainAllowed(ctx: Context): Boolean = SecurePrefs.plainPrefs(ctx).getBoolean(KEY_ALLOW_PLAIN, false)
+
+    fun allowPlain(ctx: Context) {
+        SecurePrefs.plainPrefs(ctx).edit().putBoolean(KEY_ALLOW_PLAIN, true).apply()
+    }
+
+    /**
+     * True when nothing new may be written to History or recordings: this
+     * phone can only store them plain ([Access.Plain]) and the user has not
+     * agreed to that. What is already on disk stays readable and deletable.
+     */
+    fun plainRefused(ctx: Context): Boolean = access(ctx) == Access.Plain && !plainAllowed(ctx)
 
     /** True once, until [dismissLockedNotice]: older history could not be read on this phone. */
     fun lockedNoticePending(ctx: Context): Boolean = SecurePrefs.plainPrefs(ctx).getBoolean(KEY_LOCKED_NOTICE, false)

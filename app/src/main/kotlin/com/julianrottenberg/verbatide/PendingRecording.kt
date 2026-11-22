@@ -69,13 +69,37 @@ class PendingRecording(
     ) {
         val p = AppPrefs.of(ctx)
         if (!RecordingStore.enabled(p) || !HistoryManager.enabled(p)) return
+        keep(pcm, owner, sealedOnly = false)
+    }
+
+    /**
+     * With Keep recordings off, a failed dictation's audio is still kept, so
+     * it can be retried from History: encrypted only (never plain on a phone
+     * without a working key store), and only while History is on. The entry
+     * that takes it says when it goes ([HistoryEntry.audioUntil]).
+     */
+    override fun keepForRetry(
+        pcm: ByteArray,
+        owner: Long,
+    ): Boolean {
+        val p = AppPrefs.of(ctx)
+        if (RecordingStore.enabled(p) || !HistoryManager.enabled(p)) return false
+        return keep(pcm, owner, sealedOnly = true)
+    }
+
+    /** Writes the file and takes the handle for dictation [owner]. True when this dictation now holds kept audio. */
+    private fun keep(
+        pcm: ByteArray,
+        owner: Long,
+        sealedOnly: Boolean,
+    ): Boolean {
         val newId = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}"
         // Marked before the write: a prune running meanwhile (another entry's
         // retention) must not delete the file before an entry owns it.
         RecordingStore.registerInFlight(newId)
-        if (RecordingStore.savePcm(ctx, newId, pcm) == null) {
+        if (RecordingStore.savePcm(ctx, newId, pcm, sealedOnly) == null) {
             RecordingStore.releaseInFlight(newId)
-            return
+            return false
         }
         val superseded =
             synchronized(this) {
@@ -91,6 +115,7 @@ class PendingRecording(
                 }
             }
         if (superseded) deleteLater(newId)
+        return !superseded
     }
 
     /** A history record for one dictation; the timestamp is set on delivery. Checks the file on disk. */

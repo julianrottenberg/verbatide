@@ -324,8 +324,17 @@ internal class HistoryViewModel(
                             reasoning = "",
                             cleanupMs = 0,
                             failure = "",
-                        )
-                    val saved = withContext(Dispatchers.IO) { HistoryManager.replace(getApplication(), entry.ts, updated) }
+                        ).let { e ->
+                            // Audio kept only so this failure could be retried
+                            // (Keep recordings is off) has done its job.
+                            if (entry.audioUntil > 0) e.copy(recording = "", durMs = 0, audioUntil = 0) else e
+                        }
+                    val saved =
+                        withContext(Dispatchers.IO) {
+                            HistoryManager.replace(getApplication(), entry.ts, updated).also { ok ->
+                                if (ok && entry.audioUntil > 0) RecordingStore.delete(getApplication(), entry.recording)
+                            }
+                        }
                     _messages.emit(if (saved) str(R.string.history_retranscribed, providerLabel(getApplication<Application>().resources, outcome.provider)) else str(R.string.history_entry_gone))
                 }
             } catch (error: Exception) {

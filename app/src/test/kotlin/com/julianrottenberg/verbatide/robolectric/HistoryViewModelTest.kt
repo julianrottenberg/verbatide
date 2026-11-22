@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.julianrottenberg.verbatide.LocalData
 import com.julianrottenberg.verbatide.AppPrefs
 import com.julianrottenberg.verbatide.CleanupLevel
 import com.julianrottenberg.verbatide.HistoryEntry
@@ -76,6 +77,8 @@ class HistoryViewModelTest {
     @Before
     fun setUp() {
         SecurePrefs.allowPlaintext(app)
+        // No Android Keystore under Robolectric: History is kept unencrypted, which the user agreed to.
+        LocalData.allowPlain(app)
         originalStt = TranscriberClient.client
         originalChat = PostProcessor.client
         val stub =
@@ -471,6 +474,39 @@ class HistoryViewModelTest {
         assertEquals("", e.failure)
         assertEquals("the recording stays linked", "rec-1", e.recording)
         assertEquals(1, httpCalls.size)
+    }
+
+    @Test fun `a retry that works deletes the audio that was kept only for it`() {
+        groqStt()
+        RecordingStore.save(app, "retry-1", wav())
+        val failed = entry("", recording = "retry-1").copy(failure = "HTTP 503", audioUntil = System.currentTimeMillis() + 3600_000L)
+        store(failed)
+        open()
+        sttAnswer = 200 to """{"text":"said again"}"""
+
+        vm.retranscribe(state.entries.single())
+        await("reloaded") { state.busyOperation == null && state.entries.singleOrNull()?.text == "said again" }
+
+        val e = stored().single()
+        assertEquals("", e.recording)
+        assertEquals(0L, e.audioUntil)
+        assertFalse(RecordingStore.exists(app, "retry-1"))
+    }
+
+    @Test fun `a retry that fails again keeps the audio for its day`() {
+        groqStt()
+        RecordingStore.save(app, "retry-1", wav())
+        val until = System.currentTimeMillis() + 3600_000L
+        store(entry("", recording = "retry-1").copy(failure = "HTTP 503", audioUntil = until))
+        open()
+        sttAnswer = 500 to "{}"
+
+        vm.retranscribe(state.entries.single())
+        await("done") { messages.isNotEmpty() && state.busyOperation == null }
+
+        assertEquals("retry-1", stored().single().recording)
+        assertEquals(until, stored().single().audioUntil)
+        assertTrue(RecordingStore.exists(app, "retry-1"))
     }
 
     @Test fun `a failed re-transcription leaves the entry as it was and shows the reason`() {

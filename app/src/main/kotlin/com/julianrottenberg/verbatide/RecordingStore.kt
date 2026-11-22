@@ -19,7 +19,7 @@ import java.io.File
  * a truncated, reordered or changed file, or one renamed to another entry's id,
  * does not open. Files written before that (`<id>.wav`) stay readable, and so do
  * the plain files on a phone without a working encrypted store, where new
- * recordings stay plain as well. The WAV header and the PCM are written straight
+ * recordings are written plain once the user agreed to that ([LocalData.allowPlain]). The WAV header and the PCM are written straight
  * into the sealing stream, which holds one segment at a time: no plaintext copy
  * of the audio is ever on disk. Re-transcription reads into memory once, exactly
  * the plaintext size; playback decrypts only the segments it plays
@@ -83,12 +83,17 @@ object RecordingStore {
         wav: ByteArray,
     ): String? = write(ctx, id) { it.write(wav) }
 
-    /** Keeps [pcm] as recording [id], with its WAV header written ahead of it; no joined copy is made. */
+    /**
+     * Keeps [pcm] as recording [id], with its WAV header written ahead of it;
+     * no joined copy is made. With [sealedOnly], nothing is written (null)
+     * where it could only be stored plain.
+     */
     fun savePcm(
         ctx: Context,
         id: String,
         pcm: ByteArray,
-    ): String? = write(ctx, id) { WavWriter.writeTo(it, pcm) }
+        sealedOnly: Boolean = false,
+    ): String? = write(ctx, id, sealedOnly) { WavWriter.writeTo(it, pcm) }
 
     /**
      * Writes one recording through a temp file and a rename. Sealed when the
@@ -99,12 +104,14 @@ object RecordingStore {
     private fun write(
         ctx: Context,
         id: String,
+        sealedOnly: Boolean = false,
         body: (java.io.OutputStream) -> Unit,
     ): String? {
         val crypto: LocalDataCrypto?
         when (val access = LocalData.access(ctx)) {
             is LocalData.Access.Ready -> crypto = access.crypto
-            LocalData.Access.Plain -> crypto = null
+            // Plain only where the user agreed to it, and never for sealedOnly.
+            LocalData.Access.Plain -> if (sealedOnly || !LocalData.plainAllowed(ctx)) return null else crypto = null
             LocalData.Access.Unavailable -> return null
         }
         val ext = if (crypto != null) SEALED_EXT else PLAIN_EXT

@@ -10,14 +10,14 @@ There is no account, no sign-up, and no server run by this project. Nothing is c
 
 - **On-device mode:** your audio never leaves the phone. The text stays too, unless you turned on cleanup: then the transcript goes to your cleanup provider.
 - **Cloud mode:** the recording goes from the phone to the provider you picked. The transcript goes to your cleanup provider only if you turned cleanup on.
-- **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone. History and kept recordings are encrypted there (AES-256-GCM, under a key the Android Keystore protects); on a phone with no working Keystore they stay unencrypted.
+- **Everything else:** history, kept recordings, settings, keys and the diagnostic log live in app-private storage on the phone. History and kept recordings are encrypted there (AES-256-GCM, under a key the Android Keystore protects); on a phone with no working Keystore they are saved unencrypted only after you agree on the Home screen, and until then nothing new is saved to History.
 - **Four kinds of request happen outside dictation:** model downloads from GitHub when you ask for one, one check of an API key right after you save it, an optional daily usage check that sends the word `ok` to the providers you use, and an optional backup to your own WebDAV server. The usage check is off unless you turn it on in Diagnostics, and even then it only runs while you use the cloud (cloud transcription, the cloud fallback, or cleanup). The backup is off unless you set up a server under **Privacy & data**; then it runs when you start it, and once a day on Wi-Fi only if you turn that on.
 
 ## What exists, and where it lives
 
 | Data | Where it lives | Default |
 |---|---|---|
-| Recording of your voice | Memory during a dictation; an encrypted WAV file only if "Keep recordings" is on (`files/recordings/`) | Not kept |
+| Recording of your voice | Memory during a dictation; an encrypted WAV file if "Keep recordings" is on, or for 24 hours after a cloud transcription failed (`files/recordings/`) | Not kept |
 | Transcripts | `files/transcription_history.json`, one encrypted line per dictation | Kept, 90 days / 50 MB |
 | Damaged history lines | `files/transcription_history.json.corrupt`, written only when a crash cut a history write short, so the text in that line is not lost | Same period as history, at most 1 MB |
 | Unreadable old history | `files/transcription_history.json.locked`, only if the key that protects history was lost: the old file is set aside untouched | Until you delete all history |
@@ -52,6 +52,8 @@ Audio is recorded only between your tap to start and your tap to stop. It is hel
 fal.ai is different from the others: the app asks `rest.fal.ai` for an upload URL and sends the WAV there (a storage host fal chooses; the app requires https and refuses a URL with credentials in it), then asks the queue API to transcribe that stored file. The app does not delete the stored file afterwards. How long fal keeps it is governed by fal's own storage policy, which you should read before using fal.ai.
 
 If you turn on **Keep recordings**, Verbatide also writes a WAV per dictation to app-private storage so you can re-transcribe it later. Those files are encrypted on the phone (new ones; older ones from before this version stay as they were until they leave history) and are decrypted only in memory, as they are played or read for a re-run. They are deleted when the dictation leaves history, when you turn recordings off, and when you delete all history.
+
+With **Keep recordings** off, a cloud dictation whose transcription failed keeps that one recording, so you can retry it from History instead of saying it again. It is written only after the failure, only encrypted (never on a phone without a working Keystore), and only while History is on. It is deleted after 24 hours, or as soon as a retry works; the History entry shows until when it is kept. A dictation that works never puts its audio on disk.
 
 **On-device fallback:** if the on-device model is missing or still loading, nothing is sent anywhere unless you enabled "Use the cloud if the model isn't ready". That setting is off by default. When it triggers, the app says so on screen and records the fact in the diagnostic log.
 

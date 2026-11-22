@@ -154,6 +154,20 @@ fun HomeScreen(nav: AppNav) {
                 )
             }
         }
+        if (s.historyNeedsConsent) {
+            item(key = "history-plain") {
+                HistoryPlainCard(
+                    onAllow = {
+                        LocalData.allowPlain(context.applicationContext)
+                        resumes++
+                    },
+                    onTurnOff = {
+                        AppPrefs.of(context.applicationContext).edit().putBoolean(HistoryManager.KEY_HISTORY_ENABLED, false).apply()
+                        resumes++
+                    },
+                )
+            }
+        }
         if (s.shortcutChanged) {
             item(key = "shortcut-changed") {
                 ShortcutChangedCard(

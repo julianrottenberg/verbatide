@@ -187,7 +187,17 @@ internal fun HistoryDetail(
             DetailLine(stringResource(R.string.history_label_failure), failureText(entry.failure).ifBlank { "—" })
             DetailLine(
                 stringResource(R.string.history_label_stored_audio),
-                if (entry.recording.isNotBlank()) stringResource(R.string.history_audio_yes, entry.durMs / 1000) else stringResource(R.string.history_audio_no),
+                when {
+                    entry.recording.isBlank() -> stringResource(R.string.history_audio_no)
+                    // Kept only so this failure can be retried; it goes on its own.
+                    entry.audioUntil > 0 ->
+                        stringResource(
+                            R.string.history_audio_until,
+                            entry.durMs / 1000,
+                            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(entry.audioUntil)),
+                        )
+                    else -> stringResource(R.string.history_audio_yes, entry.durMs / 1000)
+                },
             )
         }
 

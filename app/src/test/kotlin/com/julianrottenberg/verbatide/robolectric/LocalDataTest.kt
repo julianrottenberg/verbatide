@@ -223,8 +223,9 @@ class LocalDataTest {
         assertEquals(2, HistoryManager.count(ctx))
     }
 
-    @Test fun `without a working encrypted store history and recordings stay plain, as before`() {
+    @Test fun `without a working encrypted store history and recordings are plain once the user agreed`() {
         useNoStore()
+        LocalData.allowPlain(ctx)
         assertTrue(HistoryManager.append(ctx, entry(1, "plain dictation")))
         assertTrue(file.readText().startsWith("{"))
         assertEquals("plain dictation", HistoryManager.latest(ctx)?.text)
