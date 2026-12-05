@@ -109,6 +109,81 @@ class TextInjectorTest {
     }
 
     @Test
+    fun `a placeholder the app reports as text does not end up in front of the dictation`() {
+        // WhatsApp's empty message box: the placeholder as its text, not flagged
+        // as a hint, no hint text, no caret. With the clipboard empty (the last
+        // dictation's clip is cleared), Android lists no Paste action.
+        val node = field(text = "Nachricht", paste = false)
+        val actions = recordActions(node)
+        makeLive(node)
+
+        val outcome = injector.insert(target(node), "Bin gleich da.", keepOnClipboard = false)
+
+        assertEquals(TextInjector.Outcome.PASTED, outcome)
+        assertTrue("never rewritten with the placeholder in it", actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        assertTrue(actions.any { it.id == AccessibilityNodeInfo.ACTION_PASTE })
+        // No space in front either: the field is empty.
+        assertEquals("Bin gleich da.", clipboard.primaryClipText())
+    }
+
+    @Test
+    fun `a placeholder field pastes without a space in front when something is on the clipboard`() {
+        val node = field(text = "Nachricht")
+        val actions = recordActions(node)
+        makeLive(node)
+        putSentinelClip()
+
+        val outcome = injector.insert(target(node), "Bin gleich da.", keepOnClipboard = false)
+
+        assertEquals(TextInjector.Outcome.PASTED, outcome)
+        assertTrue(actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        assertEquals("Bin gleich da.", clipboard.primaryClipText())
+    }
+
+    @Test
+    fun `a placeholder field that refuses the paste keeps the dictation on the clipboard`() {
+        val node = field(text = "Nachricht", paste = false)
+        val actions = recordActions(node, refuse = setOf(AccessibilityNodeInfo.ACTION_PASTE))
+        makeLive(node)
+
+        val outcome = injector.insert(target(node), "Bin gleich da.", keepOnClipboard = false)
+
+        assertEquals(TextInjector.Outcome.COPIED, outcome)
+        assertTrue("never rewritten with the placeholder in it", actions.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        assertEquals("Bin gleich da.", clipboard.primaryClipText())
+    }
+
+    @Test
+    fun `a set-text the field reports as failed is not sent again`() {
+        // An editor may report failure and still have taken the text; a second
+        // set-text would then put the dictation in twice.
+        val node = field(text = "abc", selectionStart = 3, selectionEnd = 3)
+        val actions =
+            recordActions(node, refuse = setOf(AccessibilityNodeInfo.ACTION_SET_TEXT, AccessibilityNodeInfo.ACTION_PASTE))
+        makeLive(node)
+
+        val outcome = injector.insert(target(node), "xyz", keepOnClipboard = false)
+
+        assertEquals(TextInjector.Outcome.COPIED, outcome)
+        assertEquals(1, actions.count { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT })
+        assertEquals("xyz", clipboard.primaryClipText())
+    }
+
+    @Test
+    fun `a field reporting its hint as text without the flag is filled directly`() {
+        val node = field(text = "Nachricht", hint = "Nachricht", paste = false)
+        val actions = recordActions(node)
+        makeLive(node)
+        putSentinelClip()
+
+        val outcome = injector.insert(target(node), "Bin gleich da.", keepOnClipboard = false)
+
+        assertEquals(TextInjector.Outcome.INSERTED, outcome)
+        assertEquals(listOf("Bin gleich da."), actions.setTextValues())
+        assertEquals("sentinel", clipboard.primaryClipText())
+    }
+
+    @Test
     fun `selected text is replaced by direct insertion`() {
         val node = field(text = "abc def", selectionStart = 4, selectionEnd = 7)
         val actions = recordActions(node)
@@ -380,6 +455,9 @@ class TextInjectorTest {
         selectionEnd: Int = -1,
         visible: Boolean = true,
         password: Boolean = false,
+        hint: CharSequence? = null,
+        // A TextView lists Paste only while the clipboard holds something.
+        paste: Boolean = true,
     ): AccessibilityNodeInfo =
         node(className = "android.widget.EditText").apply {
             isEditable = true
@@ -387,10 +465,11 @@ class TextInjectorTest {
             isVisibleToUser = visible
             isPassword = password
             this.text = text
+            hintText = hint
             setTextSelection(selectionStart, selectionEnd)
             addAction(AccessibilityNodeInfo.ACTION_SET_TEXT)
             addAction(AccessibilityNodeInfo.ACTION_SET_SELECTION)
-            addAction(AccessibilityNodeInfo.ACTION_PASTE)
+            if (paste) addAction(AccessibilityNodeInfo.ACTION_PASTE)
         }
 
     private fun makeLive(
@@ -443,10 +522,15 @@ class TextInjectorTest {
         }
     }
 
-    private fun recordActions(node: AccessibilityNodeInfo): MutableList<PerformedAction> {
+    /** Records every action on [node]; those in [refuse] fail, as an editor that will not take them. */
+    private fun recordActions(
+        node: AccessibilityNodeInfo,
+        refuse: Set<Int> = emptySet(),
+    ): MutableList<PerformedAction> {
         val actions = mutableListOf<PerformedAction>()
         shadowOf(node).setOnPerformActionListener { id, args ->
             actions += PerformedAction(id, args)
+            if (id in refuse) return@setOnPerformActionListener false
             when (id) {
                 AccessibilityNodeInfo.ACTION_SET_TEXT -> {
                     val text = args?.getCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE)

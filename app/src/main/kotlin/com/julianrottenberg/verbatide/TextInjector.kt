@@ -18,6 +18,10 @@ import android.view.accessibility.AccessibilityNodeInfo
  *    Searching the windows again when the result arrives, seconds later,
  *    could put the text into another app or another field.
  *  - Password fields are never a target and never show the bubble.
+ *  - A field's hint is not its content, also where the app reports it as
+ *    the text without saying so (WhatsApp's "Message"): a field whose text
+ *    may be a placeholder is pasted into, never rewritten with it
+ *    ([InsertionRules.fieldText]).
  *  - The clipboard is not touched when the field can take the text directly
  *    (ACTION_SET_TEXT into an empty or plain field, see
  *    [InsertionRules.canFillDirectly]). When a paste is needed, the clip is
@@ -146,13 +150,15 @@ class TextInjector(
             // Never paste dictation into a password field, not even via clipboard.
             return Outcome.REFUSED
         }
-        // A space where the dictation would otherwise run into the text
-        // around the caret; see InsertionRules.spacedForCaret.
-        val current = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
-        val spaced = InsertionRules.spacedForCaret(current, node.textSelectionStart, node.textSelectionEnd, text)
+        // What the field holds, or null when its text may be a placeholder
+        // (InsertionRules.fieldText). A space where the dictation would
+        // otherwise run into the text around the caret; none next to a
+        // placeholder (InsertionRules.spacedForCaret).
+        val current = fieldText(node)
+        val spaced = InsertionRules.spacedForCaret(current.orEmpty(), node.textSelectionStart, node.textSelectionEnd, text)
         val outcome =
             when {
-                tryDirect(node, spaced) -> Outcome.INSERTED
+                tryDirect(node, spaced, current) -> Outcome.INSERTED
                 tryPaste(node, spaced, keepOnClipboard) -> Outcome.PASTED
                 copy(text) -> Outcome.COPIED
                 else -> Outcome.NOT_DELIVERED
@@ -192,21 +198,26 @@ class TextInjector(
     private fun tryDirect(
         node: AccessibilityNodeInfo,
         text: String,
+        current: String?,
     ): Boolean {
+        // Text that may be a placeholder is never rewritten: it would stay in.
+        if (current == null) return false
         val canSet = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
-        val current = node.text
         // Spans that survive into the accessibility node (links, clickable
         // mentions) mean the field has formatting a full rewrite would lose.
         val formatted = hasFormatting(node)
-        val empty = node.isShowingHintText || current.isNullOrEmpty()
+        val empty = current.isEmpty()
         val caretKnown = node.textSelectionStart >= 0
         // Walking up the tree costs a few binder calls, so only for non-empty fields.
         val web = !empty && canSet && !formatted && caretKnown && isInWebContent(node)
         if (!InsertionRules.canFillDirectly(canSet, node.isShowingHintText, current, formatted, caretKnown, web)) return false
         // Insert at the caret (replacing a selection), keeping the rest of the
         // field as it is.
-        return setTextAtCaret(node, text)
+        return setTextAtCaret(node, text, current)
     }
+
+    private fun fieldText(node: AccessibilityNodeInfo): String? =
+        InsertionRules.fieldText(node.text, node.hintText, node.isShowingHintText, node.textSelectionStart, node.textSelectionEnd)
 
     /** True when [node] sits inside a WebView (a browser or an in-app web page). */
     private fun isInWebContent(node: AccessibilityNodeInfo): Boolean {
@@ -228,8 +239,8 @@ class TextInjector(
 
     /**
      * Whether ACTION_SET_TEXT, which replaces the whole field, keeps everything
-     * in it: a native field without exposed formatting. Insertion, the paste
-     * fallbacks and "delete that" all ask this before rewriting.
+     * in it: a native field without exposed formatting. "Delete that" asks
+     * this before rewriting.
      */
     private fun rewriteIsSafe(node: AccessibilityNodeInfo): Boolean = !hasFormatting(node) && !isInWebContent(node)
 
@@ -238,20 +249,24 @@ class TextInjector(
         text: String,
         keepOnClipboard: Boolean,
     ): Boolean {
-        val custom = customPasteAction(node)
-        val canPaste = custom != null || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_PASTE }
-        if (!canPaste) {
-            // Some editors only expose SET_TEXT; insert at the caret then, but
-            // never by rewriting a formatted or web field.
-            return rewriteIsSafe(node) && setTextAtCaret(node, text)
-        }
         // Paste only what was just copied: after a failed write the clipboard
         // still holds the user's previous clip, which must not land in the field.
-        if (!copy(text)) return rewriteIsSafe(node) && setTextAtCaret(node, text)
+        if (!copy(text)) return false
+        // A TextView offers Paste only while the clipboard holds something, and
+        // this node was read before the copy, usually with the clipboard empty
+        // (the last dictation's clip is cleared). So no Paste action in it does
+        // not mean the editor cannot paste: read it again, and try ACTION_PASTE
+        // either way. An editor that cannot paste refuses the action.
+        if (customPasteAction(node) == null && node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_PASTE }) {
+            runCatching { node.refresh() }
+        }
+        val custom = customPasteAction(node)
+        // No ACTION_SET_TEXT after a refused paste: where it could go in,
+        // tryDirect has already tried it, and an editor that reported a failed
+        // set-text may still have taken the text.
         val ok =
             (custom != null && node.performAction(custom.id)) ||
-                node.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
-                (rewriteIsSafe(node) && setTextAtCaret(node, text))
+                node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         if (ok && !keepOnClipboard) {
             // Clear shortly after so the transcript does not linger in the
             // clipboard. The delay covers editors that read the clipboard
@@ -262,12 +277,13 @@ class TextInjector(
         return ok
     }
 
+    /** Rewrites the field as [current] with [text] at the caret; [current] is what the field holds, its hint left out. */
     private fun setTextAtCaret(
         node: AccessibilityNodeInfo,
         text: String,
+        current: String,
     ): Boolean {
         if (node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }) return false
-        val current = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         val (updated, caret) = InsertionRules.insertAtCaret(current, node.textSelectionStart, node.textSelectionEnd, text)
         val args =
             Bundle().apply {

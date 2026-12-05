@@ -31,8 +31,8 @@ android {
         applicationId = "com.julianrottenberg.verbatide"
         minSdk = 30
         targetSdk = 36
-        versionCode = 49
-        versionName = "0.14.0"
+        versionCode = 50
+        versionName = "0.14.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

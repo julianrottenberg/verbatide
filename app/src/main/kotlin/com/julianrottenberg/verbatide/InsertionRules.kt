@@ -24,6 +24,33 @@ object InsertionRules {
     }
 
     /**
+     * What the field really holds, judged from what its accessibility node
+     * reports: "" for an empty field, null when the reported text may be a
+     * placeholder rather than the field's content, else that text.
+     *
+     * Android reports an empty field's hint as its text. A plain EditText
+     * flags that ([showingHint]) and names the [hint], but not every app does:
+     * WhatsApp's message box reports "Message" ("Nachricht") with neither, and
+     * the dictation went in after it. What gives such a field away is the
+     * caret: a View reports a selection only when its real text is not empty,
+     * so text without one cannot be taken for the field's content; equal to
+     * the [hint], it is the hint. With a caret the text is real, even when it
+     * reads like the hint: the user typed it.
+     */
+    fun fieldText(
+        text: CharSequence?,
+        hint: CharSequence?,
+        showingHint: Boolean,
+        selectionStart: Int,
+        selectionEnd: Int,
+    ): String? {
+        if (showingHint || text.isNullOrEmpty()) return ""
+        val shown = text.toString()
+        if (selectionStart >= 0 && selectionEnd >= 0) return shown
+        return if (!hint.isNullOrBlank() && shown == hint.toString()) "" else null
+    }
+
+    /**
      * True when the text can go in with ACTION_SET_TEXT, without touching the
      * clipboard: an empty field (or one showing just its hint), or a plain
      * native field. Setting the text rewrites the whole field, so a non-empty

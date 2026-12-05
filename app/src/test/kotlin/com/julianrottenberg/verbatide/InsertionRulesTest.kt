@@ -19,6 +19,28 @@ class InsertionRulesTest {
         assertFalse(InsertionRules.isTextInput(false, false, "android.widget.TextView", false, false))
     }
 
+    @Test fun `a hint, flagged or not, is not the field's content`() {
+        assertEquals("", InsertionRules.fieldText("Message", "Message", showingHint = true, -1, -1))
+        assertEquals("", InsertionRules.fieldText(null, null, showingHint = false, -1, -1))
+        assertEquals("", InsertionRules.fieldText("", null, showingHint = false, 0, 0))
+        // The hint reported as text without the flag, and without a caret.
+        assertEquals("", InsertionRules.fieldText("Nachricht", "Nachricht", showingHint = false, -1, -1))
+    }
+
+    @Test fun `text without a caret may be a placeholder, so it is not taken for content`() {
+        // WhatsApp's empty message box: its placeholder as text, no flag, no hint, no caret.
+        assertNull(InsertionRules.fieldText("Nachricht", null, showingHint = false, -1, -1))
+        assertNull(InsertionRules.fieldText("Nachricht", "Nachricht schreiben", showingHint = false, -1, -1))
+    }
+
+    @Test fun `text with a caret is the field's content, also when it reads like the hint`() {
+        assertEquals("Hi Anna", InsertionRules.fieldText("Hi Anna", "Nachricht", showingHint = false, 7, 7))
+        assertEquals("Nachricht", InsertionRules.fieldText("Nachricht", null, showingHint = false, 9, 9))
+        // Typed out, the caret at its end or moved back to the start.
+        assertEquals("Nachricht", InsertionRules.fieldText("Nachricht", "Nachricht", showingHint = false, 9, 9))
+        assertEquals("Nachricht", InsertionRules.fieldText("Nachricht", "Nachricht", showingHint = false, 0, 0))
+    }
+
     @Test fun `plain fields are filled without the clipboard, formatted ones are pasted`() {
         assertTrue(InsertionRules.canFillDirectly(true, showingHint = false, current = ""))
         assertTrue(InsertionRules.canFillDirectly(true, showingHint = true, current = "Message"))
