@@ -66,7 +66,8 @@ This happens when the captured field is no longer usable at insertion time:
 
 - you switched apps, or the field's window closed;
 - the field disappeared (a dialog dismissed, a screen navigated);
-- the app refused both paste and set-text.
+- the app refused both paste and set-text;
+- the field gave no cursor position and refused a paste. Its text might be the app's placeholder, so Verbatide does not overwrite it.
 
 The app says "You left the field, so it's on the clipboard. Paste it where you want it." or "No text field was selected. It's on the clipboard." Paste it manually; nothing else is lost.
 

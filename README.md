@@ -68,12 +68,13 @@ Built on [Phone Whisper](https://github.com/kafkasl/phone-whisper) by kafkasl.
 The rules come from `TextInjector.kt`:
 
 - **Spacing:** the text gets a space in front when it would otherwise run into the word before the cursor, and one after when it lands right before a word. Nothing is added next to existing spaces, before punctuation you dictated, or in scripts written without spaces (Chinese, Japanese, Thai).
-- **Empty field:** filled directly with `ACTION_SET_TEXT` when the field supports it. The clipboard is not touched.
+- **Empty field:** filled directly with `ACTION_SET_TEXT` when the field supports it. The clipboard is not touched. A field showing only its hint counts as empty when the app reports the hint as one.
 - **Plain field with text in it:** inserted at the caret with `ACTION_SET_TEXT`, also without the clipboard.
+- **Field whose text may be a placeholder:** some apps report their placeholder as the field's text and give no cursor position (WhatsApp's "Message"). Such a field is pasted into and never overwritten, so the placeholder cannot end up in front of your words. If it takes no paste, the text stays on the clipboard.
 - **Formatted or web editor** (links, mentions, a browser page): pasted through the clipboard, because setting the text would rewrite the whole field. When it pastes, the clip is flagged sensitive so keyboards and clipboard previews can hide it, and cleared about 0.6 seconds later, unless you turned on "Keep a copy on the clipboard". Either way the paste replaces whatever you had copied before: Android does not let a background service read the clipboard, so the previous clip cannot be put back. Plain fields are not affected.
 - **Field is gone or refuses the text:** the transcript stays on the clipboard and the app tells you to paste it yourself.
 - **Password field:** never a target. The bubble does not appear and nothing is pasted into it. If you start dictation from the tile while a password field has focus, Verbatide says so and does not record; a recording stopped while one has focus is dropped. Nothing is transcribed, sent to a provider, or copied.
-- Some editors expose neither a paste action nor `ACTION_SET_TEXT`; those cannot receive dictation.
+- Some editors take neither a paste nor `ACTION_SET_TEXT`; their dictation stays on the clipboard.
 
 ## Providers
 

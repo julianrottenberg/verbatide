@@ -58,7 +58,7 @@ These are implemented and checkable in the source.
 - Password fields are never targets and never show the bubble.
 - From the tile or shortcut, dictation does not start while a password field has focus, and a recording stopped while one has focus is dropped: not transcribed, not sent, not copied.
 - Dictation does not start on the lock screen: the Quick Settings tile asks to unlock first, and the bubble refuses while the phone is locked.
-- Empty fields, and plain native fields (no links or mentions, known caret, not a web page), are filled with `ACTION_SET_TEXT` at the caret without touching the clipboard.
+- Empty fields, and plain native fields (no links or mentions, known caret, not a web page), are filled with `ACTION_SET_TEXT` at the caret without touching the clipboard. A field that gives no caret may be showing a placeholder as its text, so it gets a paste instead.
 - When a paste is needed, the clip is flagged `IS_SENSITIVE` and cleared about 600 ms after the paste, unless "Keep a copy on the clipboard" is on. Where Android lets the service read the clipboard, a clip that no longer holds the transcript (one you copied in those 600 ms) is left alone.
 - If insertion fails, the text stays on the clipboard and the user is told to paste it.
 
