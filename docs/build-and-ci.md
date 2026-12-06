@@ -11,7 +11,7 @@
 
 ## Golden screenshots
 
-`goldenScreenshotTest` compares Home, Settings, History with two fixed entries, Tones, Dictionary and Privacy in dark theme, Settings in light, and Home at 200% font scale. References are the eight PNGs in `app/src/test/resources/goldens/`, about 1.3 MB in total. The suite pins the English locale, UTC, wall clock, display metrics, font scale and animation scales. A pixel fails when any ARGB channel differs by more than 8 levels; there is no allowance for a percentage of changed pixels.
+`goldenScreenshotTest` compares Home, Settings, History with two fixed entries, Tones, Dictionary and Privacy in dark theme, Settings in light, and Home at 200% font scale. References are the eight PNGs in `app/src/test/resources/goldens/`, about 1.3 MB in total. The suite pins the English locale, UTC, wall clock, display metrics, font scale and animation scales. A pixel fails when any ARGB channel differs by more than 8 levels; there is no allowance for a percentage of changed pixels. The task always runs under Robolectric, one JVM per screen, so `-Pverbatide.robolectric` is optional for it; `-Pverbatide.testHeap` sets the heap (768 MB by default).
 
 ```bash
 ./gradlew goldenScreenshotTest -Pverbatide.robolectric -Pverbatide.testHeap=768m

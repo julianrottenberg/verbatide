@@ -169,11 +169,13 @@ tasks.withType<Test>().configureEach {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         showStackTraces = true
     }
-    if (name != goldenTaskName && robolectric) {
+    // The golden task always runs under Robolectric, with or without the flag.
+    val golden = name == goldenTaskName
+    if (!golden && robolectric) {
         exclude("**/*GoldenScreenshotTest.class")
         if (!screenshots) exclude("**/screenshots/**")
     }
-    if (robolectric) {
+    if (robolectric || golden) {
         maxHeapSize = providers.gradleProperty("verbatide.testHeap").orNull ?: "2g"
         dependsOn(syncRobolectricRuntime)
         systemProperty("robolectric.offline", "true")
