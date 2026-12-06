@@ -187,6 +187,16 @@ jobs:
           awk -v b="$BRANCH" -v f="$BRANCH_FLOOR" 'BEGIN { exit (b + 0 < f + 0) }' \
             || { echo "::error::branch coverage $BRANCH % is below the floor of $BRANCH_FLOOR %"; exit 1; }
 
+      - name: Golden screenshot comparisons
+        shell: bash
+        # One JVM per screen keeps native Compose rendering state isolated.
+        # Each worker gets the same 768 MB heap as the main Robolectric run.
+        run: |
+          set -euo pipefail
+          exec > >(tee -a /tmp/verbatide-build.log) 2>&1
+          ./gradlew goldenScreenshotTest \
+            -Pverbatide.robolectric -Pverbatide.testHeap=768m --stacktrace --no-daemon
+
       - name: Lint
         shell: bash
         # Android Lint errors fail the build (app/build.gradle.kts, lint {}).

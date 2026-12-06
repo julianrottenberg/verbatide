@@ -125,17 +125,10 @@ android {
     }
 }
 
-// The test worker is its own JVM and does not inherit the Gradle daemon's heap.
-// On CI that second JVM is what pushed the 2 GiB container over the edge after
-// the daemon had already been squeezed down.
-//
-// Robolectric tests (screenshots under test/.../screenshots, UI interaction
-// tests under test/.../robolectric) only run when asked for:
+// Robolectric tests under test/.../robolectric only run when asked for:
 //   ./gradlew testDebugUnitTest -Pverbatide.robolectric
-// (-Pverbatide.screenshots is the same switch.) Screenshots land in
-// app/build/screenshots for review. CI runs the interaction tests in a
-// separate step with -Pverbatide.testHeap=768m, which fits the 2 GiB
-// container; the screenshot suite needs more and stays local.
+// -Pverbatide.screenshots also runs the local visual-review renderer. Golden
+// comparisons have their own task below so each screen gets a fresh JVM.
 val robolectric =
     providers.gradleProperty("verbatide.robolectric").isPresent ||
         providers.gradleProperty("verbatide.screenshots").isPresent
@@ -154,10 +147,8 @@ val syncRobolectricRuntime =
         from(robolectricRuntime)
         into(robolectricRuntimeDir)
     }
-// -Pverbatide.robolectric alone runs the interaction tests but not the
-// screenshot suite (which needs more memory than CI has); -Pverbatide.screenshots
-// runs everything.
 val screenshots = providers.gradleProperty("verbatide.screenshots").isPresent
+val goldenTaskName = "goldenScreenshotTest"
 // Robolectric loads the app's classes through its own class loader, which
 // JaCoCo skips unless told to; without this the coverage report leaves out
 // everything the interaction tests exercise. AGP applies the JaCoCo plugin
@@ -178,18 +169,35 @@ tasks.withType<Test>().configureEach {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         showStackTraces = true
     }
-    if (robolectric && !screenshots) exclude("**/screenshots/**")
+    if (name != goldenTaskName && robolectric) {
+        exclude("**/*GoldenScreenshotTest.class")
+        if (!screenshots) exclude("**/screenshots/**")
+    }
     if (robolectric) {
         maxHeapSize = providers.gradleProperty("verbatide.testHeap").orNull ?: "2g"
         dependsOn(syncRobolectricRuntime)
         systemProperty("robolectric.offline", "true")
         systemProperty("robolectric.dependency.dir", robolectricRuntimeDir.get().asFile.absolutePath)
         systemProperty("verbatide.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+        systemProperty("verbatide.goldenDir", layout.projectDirectory.dir("src/test/resources/goldens").asFile.absolutePath)
+        systemProperty("verbatide.recordScreenshots", providers.gradleProperty("verbatide.recordScreenshots").isPresent.toString())
     } else {
         maxHeapSize = "512m"
         exclude("**/screenshots/**")
         exclude("**/robolectric/**")
     }
+}
+
+tasks.register<Test>(goldenTaskName) {
+    group = "verification"
+    description = "Compares Compose screens with committed golden PNGs."
+    val defaultTest = tasks.named<Test>("testDebugUnitTest").get()
+    testClassesDirs = defaultTest.testClassesDirs
+    classpath = defaultTest.classpath
+    include("**/*GoldenScreenshotTest.class")
+    forkEvery = 1
+    maxHeapSize = providers.gradleProperty("verbatide.testHeap").orNull ?: "768m"
+    jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
 }
 
 // The release APK's resolved runtime dependencies in Gradle lockfile format,

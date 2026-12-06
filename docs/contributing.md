@@ -28,13 +28,27 @@ The `Makefile` still points `JAVA_HOME` and `ANDROID_HOME` at macOS Homebrew pat
 ./gradlew testDebugUnitTest
 ```
 
-Some tests exercise pure logic with a `FakePrefs`; screenshot tests render Compose screens with Robolectric and are excluded by default because they need more memory than CI has:
+Some tests exercise pure logic with a `FakePrefs`. The golden suite renders Home, Settings, History with two entries, Tones, Dictionary and Privacy in dark theme, Settings in light, and Home at 200% font scale. It compares each screen with its reference PNG:
 
 ```bash
-./gradlew testDebugUnitTest -Pverbatide.screenshots --tests '*Screenshot*'
+./gradlew goldenScreenshotTest -Pverbatide.robolectric -Pverbatide.testHeap=768m
 ```
 
-Run the unit tests before every push. CI runs `assembleDebug` and `testDebugUnitTest` on `main` and on pull requests.
+Each ARGB channel may differ by at most 8 levels. A larger difference fails the test and writes the actual image and a red diff to `app/build/screenshots/`. The references live in `app/src/test/resources/goldens/`. Time, timezone, locale, display size, font scale, animation settings and fixture data are pinned. Each screen runs in a fresh test JVM so native rendering state cannot leak into the next screen.
+
+The older `ScreenshotTest` renders many more screens for visual review without comparing them. It remains opt-in:
+
+```bash
+./gradlew testDebugUnitTest -Pverbatide.screenshots --tests '*ScreenshotTest'
+```
+
+After an intentional visual change, inspect the actual and diff images. Re-record only if the new rendering is correct, then review the changed PNGs in Git:
+
+```bash
+./gradlew goldenScreenshotTest -Pverbatide.robolectric -Pverbatide.testHeap=768m -Pverbatide.recordScreenshots
+```
+
+Run the unit tests and golden comparisons before every push. CI also runs lint.
 
 ## Where things live
 
@@ -79,7 +93,7 @@ Resources that matter: `res/xml/accessibility_service_config.xml`, `network_secu
 
 `.github/workflows/build.yml` runs on Forgejo and GitHub:
 
-- On push to `main` and on pull requests: wrapper and AAR checks, `assembleDebug`, `testDebugUnitTest`.
+- On push to `main` and on pull requests: wrapper and AAR checks, `assembleDebug`, `testDebugUnitTest`, `goldenScreenshotTest` and `lintDebug`.
 - On a `v*` tag: the same, then `assembleRelease` with the CI keystore, rename to `verbatide-v<versionName>.apk`, and publish a release through the host's API with `curl`.
 - On failure: the captured log is posted as an issue, with secret values scrubbed.
 
